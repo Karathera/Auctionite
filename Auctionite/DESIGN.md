@@ -1,347 +1,226 @@
-# Auctionite — Design
+# DESIGN
 
-Auctionite is the **core addon** of the Auctionite suite. Every other addon whose
-folder name starts with `Auctionite` is an **Auctionite Module**: a child addon
-that depends on the core and registers itself with it. The core does not use Ace3
-or any other framework library.
+Design decisions for Auctionite: *why* the project is built the way it is. API reference is in [API_AUCTIONITE.md](API_AUCTIONITE.md) (Auctionite) and [API_BLIZZARD.md](API_BLIZZARD.md) (Blizzard); planned work is in [TODO.md](TODO.md). There is no README; this file is the entry point.
 
-## Files
+Priorities when decisions conflict, in order: **accuracy, readability, clarity, modularity**.
 
-| File | Purpose |
+## 1. Purpose
+
+Auctionite is a toolkit for building your own Auction House UI, plus a few self-contained Auctionite modules. It:
+
+1. **Takes over Blizzard's tab contents.** `AuctioniteFrame` safely hooks Blizzard's `AuctionHouseFrame` and replaces the content of its three tabs (buy, sell, auctions) with empty Auctionite containers.
+2. **Wraps the Auction House API** (`Auctionite.Module.AH`).
+3. **Ships a widget toolkit** (`Auctionite.Module.Widgets`). None of the widgets fill the tab containers: **the containers stay empty on purpose**; you design the UI with the pieces provided.
+4. **Hosts Auctionite modules**: separate addons named `Auctionite<Name>` that the core discovers and loads. Today: `AuctioniteAuctions` (items 1 and 2), `AuctioniteConfig` (settings), `AuctioniteCharts` (braille charts) and `AuctioniteSync` (peer-to-peer scan data).
+
+Who builds what is tracked in [TODO.md](TODO.md): Scan, Stats, Charts and Sync are yours to implement (Charts and Sync already exist as a starting point); Upgrades is built together.
+
+## 2. Source of truth
+
+Blizzard-facing decisions are checked against `BlizzardInterfaceCode_forever_1_60_1_71037.zip` (WoW Forever 1.60.1, build 71037, Interface 16001, game type `camelot`), not against memory of other versions. [API_BLIZZARD.md](API_BLIZZARD.md) cites the file for each API.
+
+Auctionite also targets **retail** (Interface 120000). There is no retail dump in the project, so retail behaviour is **verify in game**. The tocs declare `## Interface: 16001, 120000`; whether Forever accepts a comma-separated Interface line cannot be shown from the dump (no Blizzard toc in it uses one) and is **verify in game**.
+
+The first iteration of the Auction House code was written from general knowledge and then rebuilt against the dump; see [section 15](#15-decisions-that-changed).
+
+## 3. Project layout
+
+```
+Auctionite/                       core, always loaded; owns AuctioniteDB and AuctioniteCFG
+  Auctionite.toc
+  Core.lua                        enums, AddOn API, Util, logging, saved variables, scan data,
+                                  callbacks, module system, addon-module loader, Settings
+                                  category, main window, slash commands
+  Frames/Templates.xml            Auctionite* wrappers of Blizzard templates + own templates
+  Modules/Widgets.lua             modules Widgets and Gallery
+  DESIGN.md  API_AUCTIONITE.md  API_BLIZZARD.md  TODO.md
+AuctioniteAuctions/               load-on-demand: AH, Frame, Tabs, Debug, AuctioniteFrame
+AuctioniteConfig/                 load-on-demand: Config (settings panel, /nite config)
+AuctioniteCharts/                 load-on-demand: Charts (braille chart widget, bundled font)
+AuctioniteSync/                   always loaded when enabled: Sync
+tests/                            plain Lua 5.1 tests with a WoW API mock (not shipped)
+```
+
+```
+Auctionite (core: Widgets, Gallery)
+ ^ ## Dependencies: Auctionite
+ |-- AuctioniteAuctions  (AH, Frame, Tabs -> Frame, Debug -> Frame)
+ |-- AuctioniteConfig    (Config)
+ |-- AuctioniteCharts    (Charts)
+ '-- AuctioniteSync      (Sync)
+```
+
+- **Few, long files.** Files are grouped by module; a new file is created only to group modules. `Enums.lua` and `MainFrame.xml` from v0.1.0 were merged away (enums now live at the top of the file that uses them; the main window is a `Widgets` window).
+- **The core knows nothing about the Auction House** beyond the `AUCTION_HOUSE_SHOW` load policy. `Widgets` reaches `AH` only at call time.
+- **Documentation is four files with strict roles** in `Auctionite/`: design, Auctionite API, Blizzard API, plans. The per-addon `DESIGN.md` files of v0.1.0 were merged into them.
+- **Tests stay outside the addon folders** so they are never shipped; the zip contains only the addon folders.
+
+## 4. Module system
+
+### 4.1 Namespaces
+
+A module is a plain table registered with `Auctionite:NewModule(name, opts)` and reachable as `Auctionite.Module[name]`. Modules live in their own table, so a module name can never shadow a core function. Inside the core the namespace is aliased `Nite`; modules use `local A = Auctionite` or `local Nite = Auctionite`.
+
+### 4.2 Registration and initialization
+
+The client loads only files named in a toc, so each module file registers itself with `NewModule` at load and runs no game logic. On the core's `ADDON_LOADED`, `Auctionite:Initialize()` creates the saved variables and calls `InitializeModules()`, which sorts modules by `deps`, gives each its config group and calls `OnInitialize`. The same idempotent function runs again whenever an addon module loads.
+
+### 4.3 Enabling waits for login
+
+v0.2.0 enabled modules at `ADDON_LOADED`; v0.1.0 enabled them at `PLAYER_LOGIN`. The merge keeps the later point: `OnEnable` never runs before `PLAYER_LOGIN`, because realm and player data (`GetNormalizedRealmName`, `UnitName`) are only reliable then and Sync needs them. Modules initialized after login are enabled at once. Each module's saved state is applied once (`enableAttempted`), so a module the user disabled is never re-enabled by a later initialization.
+
+### 4.4 Toggleable modules and dependencies
+
+Self-contained functionality is toggleable and stores `Enabled` in its config group. Disabling cascades to dependants. A core module cannot depend on a module of a load-on-demand addon (it does not exist at core initialization; initialization asserts).
+
+| Module (addon) | Toggleable | Default | Why |
+|---|---|---|---|
+| `Widgets` (core) | no | on | Library; disabling it would break callers. |
+| `Gallery` (core) | yes | on | Showcase and smoke test. |
+| `AH` (Auctions) | no | on | Library. |
+| `Frame` (Auctions) | yes | on | Turning it off must give the player Blizzard's Auction House back. |
+| `Tabs` (Auctions) | yes | on | Depends on `Frame`. |
+| `Debug` (Auctions) | yes | **off** | Developer aid. |
+| `Config` (Config) | no | on | Only loaded when settings are opened. |
+| `Charts` (Charts) | no | on | Library. |
+| `Sync` (Sync) | yes | on | Network activity must be switchable without disabling the addon. |
+
+### 4.5 Callbacks and events
+
+One event frame serves everything. `RegisterCallback` accepts WoW events (ALL_CAPS, registered through `pcall` so an unknown event on some client does not error) and Auctionite events (anything else). Handlers run through `SafeCall` over a snapshot, so one failing handler cannot break the others and handlers may unregister themselves. Handlers receive the event arguments only. v0.1.0's per-module event frames and `SCAN_DATA_UPDATED`-style names were replaced by this mechanism and CamelCase internal names (`ScanDataUpdated`, `ConfigChanged`).
+
+### 4.6 Addon modules
+
+The core manages every installed addon whose name starts with `Auctionite` (your stated intent), instead of v0.2.0's hard-coded table:
+
+- **Discovery:** `ScanAddOnModules` walks the addon list by index and records each module addon's state.
+- **Triggers live in the module's toc** (`## X-Auctionite-LoadOn: AUCTION_HOUSE_SHOW, Blizzard_AuctionHouseUI`), so adding a module never touches the core. ALL_CAPS tokens are events; others are addons whose `ADDON_LOADED` triggers the load.
+- **Fallback policy:** a load-on-demand module without the field follows `ModuleLoadPolicy` (`Manual`, `OnLogin`, `OnAuctionHouseShow`), kept from v0.1.0.
+- **`AuctioniteConfig` is loaded by the core itself** (Settings window, main window, `/nite config`), never by the policy.
+- **One initialization path:** `AddOnModuleLoaded` is idempotent and is reached both from `LoadAddOnModule` and from the client's `ADDON_LOADED`, so the design does not depend on whether `ADDON_LOADED` is dispatched inside `LoadAddOn`.
+- **Failure is quiet:** a failed load is printed once and not retried automatically; a disabled addon is not reported at all.
+- **"Unloading" does not exist** in the client: a loaded addon stays loaded until `/reload`. Disabling a module (`OnDisable`) is how a loaded addon module is made inert.
+
+## 5. Saved variables and enums
+
+- **Two saved variables, both declared in the core toc:** `AuctioniteDB` holds scan data, `AuctioniteCFG` holds configuration grouped by module (`AuctioniteCFG.Auctionite` for the core, `AuctioniteCFG[moduleName]` for each module). `AuctioniteConfig` owns the *UI and commands* for configuration but not the saved variable: an addon's saved variables load only with that addon, and `AuctioniteConfig` is load-on-demand, so every module's settings would be missing at login.
+- **`Auctionite.Config` is `AuctioniteCFG`** (the same table), and `module.config` is the module's group. Writes persist without a commit step. Resets wipe tables in place so references stay valid.
+- **Versioned from the first commit.** Each saved variable has a positive integer `version` (1). Migration steps are keyed by the version they upgrade from. A missing or invalid version is treated as new data; a version newer than the code is left untouched with a warning.
+- **Keys are PascalCase**, `version` lowercase as specified. v0.2.0's camelCase settings (`hideBlizzardContent`, `layout.left`) were renamed in the merge.
+- **Enums** follow Blizzard's `Enum` style (`Key = integer`) and are used wherever a boolean cannot express the state. Each enum is defined at the top of the file that uses it and appended to `Auctionite.Enums` with `AddEnums` when that file loads, so an addon module's enums exist only while it is loaded. `AddEnums` asserts on a name collision.
+
+## 6. Settings window and slash commands
+
+- **The core owns the Settings category** (an empty canvas registered at initialization), so "Auctionite" is listed before `AuctioniteConfig` loads. `AuctioniteConfig` fills the canvas when it loads. It loads when Blizzard's `SettingsPanel` is shown (`HookScript`), when the Auctionite page or main window is shown, or on `/nite config`.
+- **Commands belong to modules.** `/auctionite` and `/nite` (v0.2.0's `/aucn` was replaced) dispatch to commands registered with `RegisterCommand`; a command registered with a module name exists only while that module is enabled. `/nite sync` is registered without a gate so `/nite sync on` works while Sync is off.
+- **Config appends its commands when loaded.** The core registers a bootstrap `config` command that loads `AuctioniteConfig`; the addon replaces it with the full command (`list`, `reset`, get/set by group and key path, enum names accepted) and the bootstrap forwards the first call.
+
+## 7. Client-version independence
+
+Auctionite code runs on Forever and retail. Where APIs differ, the function is resolved once at file load and the differences are handled explicitly; there are no `pcall` chains around verified APIs.
+
+| Difference | Handling |
 |---|---|
-| `Auctionite.toc` | Addon metadata, `## SavedVariables: AuctioniteDB`, load order. |
-| `Enums.lua` | Lua-styled enums (`Nite.Enum.*`) and enum helpers. Loaded first. |
-| `Core.lua` | Main file: globals, saved variables, events, module system, Settings integration, slash commands, main window logic. |
-| `Frames/MainFrame.xml` | Virtual frame template `AuctioniteMainFrameTemplate` (layout only). |
+| `C_AddOns` vs legacy globals | `local A = C_AddOns or _G`; each function bound once. |
+| `GetAddOnEnableState` argument order: `(name, character)` vs `(character, name)` | Branches on `C_AddOns`. |
+| `DoesAddOnExist` new-only | Falls back to `GetAddOnInfo(name)` returning a `nil` name. |
+| `IsAddOnLoaded` returns `loadedOrLoading, loaded` on newer clients | Only the first value is used. |
+| `LoadAddOn` return values differ | Only the first value is tested. |
+| `GetAutoCompleteRealms` is `C_AutoComplete.GetAutoCompleteRealms` on Forever; the global is a deprecation fallback | `C_AutoComplete` first, then the global. |
+| `C_ChatInfo` vs legacy globals; `SendAddonMessage` returns nothing, a boolean or `Enum.SendAddonMessageResult` | Normalized to `Enums.SyncSendResult`. |
 
-Load order (from the TOC): `Enums.lua` → `Core.lua` → `Frames/MainFrame.xml`.
-The XML template is only instantiated lazily (`Nite:GetMainFrame()`), long after
-every file has loaded, so Lua can come before XML here.
+Addon state is decided in a fixed order: exists, loaded, disabled, load-on-demand, otherwise unloaded. `IsAddOnLoaded` is false for both disabled and unloaded load-on-demand addons, and a disabled load-on-demand addon must not be reported as loadable. `GetAddOnInfo` is not used for state because its return shape and reason strings changed across clients.
 
-Reference: [TOC format](https://warcraft.wiki.gg/wiki/TOC_format).
+## 8. The override (`Frame` module, AuctioniteAuctions)
 
-## Globals and namespace
+- **Overlay, not replacement.** Blizzard's `AuctionHouseFrame` keeps the window chrome, tab buttons, money display and UI panel logic; `AuctioniteFrame` fills the content area, hides Blizzard's content frames and shows one container per tab.
+- **Hook, never replace.** Only `hooksecurefunc` (`SetDisplayMode`) and `HookScript` (`OnShow` of the frame and content frames). Replacing methods of a UI panel taints the panel manager. Hooks are installed once and are inert while the module is disabled.
+- **Lazy attachment.** `Blizzard_AuctionHouseUI` is load-on-demand, so `TryAttach` is idempotent and runs from `OnEnable`, the Blizzard addon's `ADDON_LOADED` and `AUCTION_HOUSE_SHOW`. If the client never loads the Blizzard addon, nothing attaches and nothing errors.
+- **Tab from the selected index,** not the display mode: item and commodity buy modes are not mapped to a tab, but the Buy tab stays selected.
+- **Restoring** shows the current display mode's frames directly, because `SetDisplayMode(sameMode)` returns early.
+- **Layout insets** are derived from Blizzard's anchors and saved (`Frame.config.Layout`), with `/nite layout` to tune them.
+- **`Tabs`** is a separate module holding three empty builders, run once per container, so re-enabling never duplicates UI.
 
-The addon only defines the globals it needs:
+## 9. Auction House wrappers (`AH` module)
 
-| Global | Kind | Description |
-|---|---|---|
-| `Auctionite` | Lua table | The private addon namespace, exposed globally. |
-| `AuctioniteDB` | SavedVariable | Persistent account-wide data. |
-| `SLASH_AUCTIONITE1/2`, `SlashCmdList.AUCTIONITE` | Required by WoW | Slash command registration; WoW only reads these from globals. |
+Thin and faithful: each wrapper forwards to the `C_AuctionHouse` function of the same name, with Blizzard's argument shapes and no `pcall`. Convenience only where Blizzard's split is awkward (commodity vs item results and deposits). Blizzard constants are re-exported (`AH.SortOrder`, ...); Auctionite's own `AuctionDuration` enum is at the top of `AuctionHouse.lua` and also exposed as `AH.Duration`. Categories are converted from Blizzard's own category data, never rebuilt from item classes. `AH:OnInitialize` reads the interaction state because the addon is loaded from inside `AUCTION_HOUSE_SHOW`.
 
-Every addon file receives `(addonName, namespace)` through `...`. Core files
-alias the namespace as `Nite`:
+## 10. AuctioniteSync
 
-```lua
-local addonName, Nite = ...
-_G.Auctionite = Nite
-```
+Peer-to-peer sync of `AuctioniteDB.ScanData` over addon messages, with no server. It is your starting point for the Sync feature; [TODO.md](TODO.md) lists the planned changes (provenance, category timestamps, friends and target, `C_EncodingUtil`).
 
-Modules have their own namespace, so they reach the core through the global:
-`local Nite = Auctionite`.
+- **Merge rule:** each entry is a last-writer-wins register (newer `Time`, then higher `Price`, then higher `Quantity`), so entries can arrive in any order, any number of times, and every peer converges. Entries more than 5 minutes in the future are dropped so a peer cannot make one win forever.
+- **Finding differences cheaply:** item keys are hashed into 256 leaves in 16 buckets; a leaf checksum is the sum of its entry hashes mod 2^32 (order-independent and updatable incrementally). Peers exchange bucket sums, then leaf sums of differing buckets, then the entries of differing leaves in both directions. Data for a leaf is sent newest first.
+- **Protocol:** prefix `AuctioniteSync`; text messages `<code><version>~<realm>~<payload>` with codes `H` (Hello, broadcast on GUILD and PARTY/RAID), `L` (Leaves), `R` (Request) and `D` (Data), the last three whispered. `~` is used because `|` is the chat escape character; numbers are base 36.
+- **Throttling:** a token bucket (burst 8, 1 message per second) with control messages before data; data transfers are encoded only when they reach the front of the queue and capped (`MaxQueue`); anything not sent is caught by the next Hello. Sending pauses in combat, in instances and during chat messaging lockdown.
+- **Trust:** whispers are accepted only from peers with an open session (opened by their Hello on an enabled channel, or by their reply shortly after our Hello); at most `MaxSessions` at once. A guild or group member can still send false prices with plausible timestamps.
+- **Measured** in the plain-Lua simulation (`tests/test_sync.lua`): three peers starting with 1,500, 1,000 and 0 entries converge in about 21 minutes; at rest Sync costs one Hello per `AnnounceInterval`.
 
-Frames are created **unnamed** from **virtual** XML templates, so they never add
-globals. Template names live in the template registry, not in `_G`.
+## 11. AuctioniteCharts
 
-References:
-[Using the AddOn namespace](https://warcraft.wiki.gg/wiki/Using_the_AddOn_namespace),
-[Creating a slash command](https://warcraft.wiki.gg/wiki/Creating_a_slash_command).
+A braille chart widget; your starting point for the Charts feature ([TODO.md](TODO.md) adds per-chart tooltips).
 
-## Saved variables and `Nite.Config`
+- **Braille** characters (U+2800 to U+28FF) are 2x4 dot cells; the client's Lua has no UTF-8 helper, so the 256 glyphs are precomputed as 3-byte strings. Empty cells use U+2800 so columns align.
+- **Font:** the game's fonts are not known to contain braille glyphs, so a subset of DejaVu Sans with only the braille block is bundled (23 KB, license in `Fonts/LICENSE-DejaVu.txt`). DejaVu Sans Mono has no braille glyphs; all braille glyphs in DejaVu Sans share one width. The font is applied per FontString because a named `<Font>` object would add a global.
+- **Size from the parent container:** the template uses `setAllPoints`, and the grid is re-measured and redrawn on `OnSizeChanged` and `OnShow`.
+- **No mixin global:** the template's `OnLoad` reaches the module through `Auctionite.Module.Charts`.
+- **Colour** is per braille character (escape sequences); overlapping series share a character, and the last series drawn sets its colour.
+- **`Braille.lua` is pure Lua** so it is tested outside the game.
 
-`AuctioniteDB` layout:
+## 12. Widgets and XML
 
-```lua
-AuctioniteDB = {
-    Version = 1,              -- schema version, see Nite:MigrateDB
-    Config  = { ... },        -- core settings (Nite.Config)
-    Modules = { [name] = {} },-- per-module settings (Nite:GetModuleConfig)
-    ScanData = { [realmKey] = { [itemKey] = { Time, Price, Quantity } } },
-}
-```
+- **Structure in XML, behaviour in Lua.** Templates in `Frames/` declare structure and parent keys (a contract the Lua relies on); Lua wires scripts and data.
+- **Blizzard templates are wrapped** (`Auctionite*Template`), not copied: restyling one Blizzard piece is a single-node edit, and no Lua names a Blizzard template directly.
+- **One verified template per widget,** no fallback chains.
+- **Unique frame names** for templated widgets (`Widgets:NextName`), because templates with `$parent`-named children collide when created anonymously.
+- **Registry plus factory** (`Widgets:Register`, `Widgets:Create`), one options convention (`Widgets.Finish`) and one event convention (`On`, `Emit`).
+- **`HookScript`, not `SetScript`,** on templated frames so the templates' own scripts keep working.
+- **Virtualized lists** (`ScrollTable`, `TreeGroup`) on Blizzard's ScrollBox; rows are pooled, so initializers are idempotent.
+- **The main window** (`AuctioniteMainWindow`) is a `Widgets` `Window` rather than its own XML template.
 
-- `Nite.Defaults` holds the default layout. `ApplyDefaults` fills in missing
-  keys recursively and never overwrites existing values.
-- `Nite:InitializeDB()` runs on the core's `ADDON_LOADED`. It is idempotent and
-  also called lazily by `GetModuleConfig`, so a module can safely ask for its
-  config at file-load time.
-- **`Nite.Config` is the same table as `AuctioniteDB.Config`** (reference
-  assignment). Any write to `Auctionite.Config.X` is saved. Before
-  `ADDON_LOADED`, `Nite.Config` holds a copy of the defaults.
-- `Nite:ResetConfig()` wipes and refills the table in place so existing
-  references stay valid.
-- `Nite:MigrateDB(db)` is the hook for future schema changes; bump `DB_VERSION`
-  and add a step.
+## 13. Conventions
 
-Core settings (`Nite.Config`):
+- **Comments only for nuances and traps, each prefixed `WARN:`.** Descriptions of what code does belong in [API_AUCTIONITE.md](API_AUCTIONITE.md). Section divider comments in long files stay.
+- **No Ace3 and no third-party code.** If a library is ever needed, only an MIT-licensable one. The bundled font is data under its own license.
+- **Hook, never replace** Blizzard functions and scripts.
+- **Ask before architecture changes;** features you implement yourself get guidance in [TODO.md](TODO.md), not code.
+- **Documentation is checked against the code and the dump.**
 
-| Key | Type | Default |
-|---|---|---|
-| `ShowLoginMessage` | boolean | `true` |
-| `LogLevel` | `Enum.LogLevel` | `Info` |
-| `ModuleLoadPolicy` | `Enum.ModuleLoadPolicy` | `OnAuctionHouseShow` |
-| `MainFrame` | `{ Point, X, Y }` | centered |
+## 14. Known limitations and open questions
 
-SavedVariables are only available once the addon's own `ADDON_LOADED` fires.
+- **Not run in game.** Checked with `luac -p`, XML parsing, the plain-Lua tests in `tests/` and the dump; client behaviour is unverified.
+- **Forever and the Auction House addon:** `Blizzard_AuctionHouseUI.toc` lists `AllowLoadGameType: mainline, cata, mists` while shipping Camelot data files; whether Forever loads it is **verify in game**. Auctionite degrades to "nothing happens".
+- **Multi-version Interface line** (`16001, 120000`) on Forever: **verify in game**.
+- **Retail** was not checked against a dump.
+- **Categories need one Auction House visit** after login.
+- **Loading an addon from inside `AUCTION_HOUSE_SHOW`** and a possible combat restriction on `LoadAddOn` are untested.
+- **The `[Auctions]` title colour `0F0C11`** is nearly black on the addon list.
+- **Policy and trigger changes** take effect after `/reload`.
+- **Sync** trusts guild and group members; message length (255 bytes) is assumed, not documented in the dump.
 
-References:
-[Saving variables between game sessions](https://warcraft.wiki.gg/wiki/Saving_variables_between_game_sessions),
-[ADDON_LOADED](https://warcraft.wiki.gg/wiki/ADDON_LOADED),
-[CopyTable](https://warcraft.wiki.gg/wiki/API_CopyTable).
+## 15. Decisions that changed
 
-## Scan data
+From the first Auction House iteration to v0.2.0 (checked against the dump):
 
-`AuctioniteDB.ScanData` holds auction observations, shared by every module
-(a scanner writes it, AuctioniteSync exchanges it, charts read it):
-
-```lua
-AuctioniteDB.ScanData[realmKey][itemKey] = {
-    Time     = 1732999999, -- server time the price was seen (GetServerTime)
-    Price    = 125000,     -- lowest buyout, copper
-    Quantity = 12,
-}
-```
-
-- **`realmKey`** — `Nite:GetRealmKey()`: the alphabetically first realm of the
-  player's connected-realm group (from `GetNormalizedRealmName` and
-  `GetAutoCompleteRealms`), so every character sharing an auction house uses the
-  same key.
-- **`itemKey`** — a string matching `^[%w:%-]+$`, e.g. `"12345"`.
-- **Merge rule** — each entry is a last-writer-wins register:
-  `Nite.IsNewerScanEntry(current, time, price, quantity)` prefers the newer
-  `Time`, then the higher `Price`, then the higher `Quantity`. Because ties are
-  broken the same way everywhere, data merged from any source in any order ends
-  up identical.
-- **Writing** — call `Nite:MergeScanEntry(realmKey, itemKey, time, price, quantity)`
-  per item (returns `changed, previousCopy`), then fire
-  `SCAN_DATA_UPDATED (realmKey, changedCount, source)` once per batch.
-- **Reading** — `Nite:GetScanData([realmKey])` returns the realm's table and key.
-
-References:
-[GetServerTime](https://warcraft.wiki.gg/wiki/API_GetServerTime),
-[GetNormalizedRealmName](https://warcraft.wiki.gg/wiki/API_GetNormalizedRealmName),
-[GetAutoCompleteRealms](https://warcraft.wiki.gg/wiki/API_GetAutoCompleteRealms).
-
-## Enums
-
-Enums follow the style of Blizzard's global `Enum` table: a table of
-`Key = integer`. Booleans are used only for true on/off settings.
-
-| Enum | Values |
+| Before | Now |
 |---|---|
-| `Nite.Enum.LogLevel` | `Debug`=1, `Info`=2, `Warning`=3, `Error`=4, `None`=5 |
-| `Nite.Enum.ModuleState` | `Missing`=0, `Disabled`=1, `Loaded`=2, `Unloaded`=3, `LoadOnDemand`=4, `Loading`=5, `Failed`=6 |
-| `Nite.Enum.ModuleLoadPolicy` | `Manual`=0, `OnLogin`=1, `OnAuctionHouseShow`=2 |
+| Tab guessed from display-mode names. | Selected tab index. |
+| Disabling re-ran `SetDisplayMode`. | Current mode's frames shown directly. |
+| Categories built from item classes. | Converted from Blizzard's category data. |
+| Commodity purchase started with a unit price. | Item and quantity only, as the API does. |
+| Template fallback chains and `pcall` everywhere. | One verified template; no defensive wrappers. |
+| Many small files. | Few long files, XML in `Frames/`. |
 
-Helpers: `Nite:GetEnumKey(enum, value)` (reverse lookup) and
-`Nite:IsEnumValue(enum, value)`.
+From v0.1.0 + v0.2.0 to the merged v0.2.0 (this version):
 
-Inside `Core.lua` the enum table is aliased as `NiteEnum`, not `Enum`, so it
-never shadows Blizzard's global `Enum`.
-
-## Addon API, independent of client version
-
-Retail 10.2 moved the AddOn functions into the `C_AddOns` namespace; older
-clients (and Classic builds of that era) only have globals. The core resolves
-each function **once**:
-
-```lua
-local A = C_AddOns or _G
-local IsLoaded, IsLoD, EnableState, LoadAddOn = A.IsAddOnLoaded, A.IsAddOnLoadOnDemand, A.GetAddOnEnableState, A.LoadAddOn
-local Exists = (C_AddOns and C_AddOns.DoesAddOnExist)
-    or function(name) return (GetAddOnInfo(name)) ~= nil end
-```
-
-Differences between clients that the code handles:
-
-| API | Difference | Handling |
-|---|---|---|
-| `GetAddOnEnableState` | `C_AddOns` takes `(name, character)`; the legacy global takes `(character, name)`. | `IsDisabled()` branches on `C_AddOns`. `0` = disabled, `1`/`2` = enabled for some/all characters. |
-| `DoesAddOnExist` | New clients only. | Falls back to `GetAddOnInfo(name)` returning a `nil` name. |
-| `IsAddOnLoaded` | New clients return a second value (`finished`). | Only the first value is used: `(IsLoaded(name))`. |
-| `LoadAddOn` | Return values vary slightly. | Only the first value (`loaded`) is tested. |
-| `GetAddOnMetadata`, `GetNumAddOns`, `GetAddOnInfo`, `IsAddOnLoadOnDemand` | Namespaced on new clients. | Resolved through `A`. |
-
-`Nite:GetAddonState(name)` checks in a fixed order:
-
-1. Doesn't exist → `Missing`
-2. Loaded → `Loaded` (checked first: `IsAddOnLoaded` is false for both disabled
-   and unloaded load-on-demand addons)
-3. Disabled → `Disabled` (checked before load-on-demand, so a disabled
-   load-on-demand addon isn't reported as loadable)
-4. Load-on-demand → `LoadOnDemand`
-5. Otherwise → `Unloaded` (enabled but not loaded: failed dependency or pending `/reload`)
-
-`Nite:LoadIfPossible(name)` only calls `LoadAddOn` when the state is
-`LoadOnDemand`.
-
-References:
-[C_AddOns.GetAddOnEnableState](https://warcraft.wiki.gg/wiki/API_C_AddOns.GetAddOnEnableState),
-[C_AddOns.DoesAddOnExist](https://warcraft.wiki.gg/wiki/API_C_AddOns.DoesAddOnExist),
-[C_AddOns.IsAddOnLoaded](https://warcraft.wiki.gg/wiki/API_C_AddOns.IsAddOnLoaded),
-[C_AddOns.IsAddOnLoadOnDemand](https://warcraft.wiki.gg/wiki/API_C_AddOns.IsAddOnLoadOnDemand),
-[C_AddOns.LoadAddOn](https://warcraft.wiki.gg/wiki/API_C_AddOns.LoadAddOn),
-[C_AddOns.GetAddOnInfo](https://warcraft.wiki.gg/wiki/API_C_AddOns.GetAddOnInfo),
-[C_AddOns.GetAddOnMetadata](https://warcraft.wiki.gg/wiki/API_C_AddOns.GetAddOnMetadata),
-[C_AddOns.GetNumAddOns](https://warcraft.wiki.gg/wiki/API_C_AddOns.GetNumAddOns),
-[UnitName](https://warcraft.wiki.gg/wiki/API_UnitName),
-[Patch 10.2.0/API changes](https://warcraft.wiki.gg/wiki/Patch_10.2.0/API_changes).
-
-## Module system
-
-A module is any addon where `Nite:IsModuleName(name)` is true: the name starts
-with `Auctionite` and isn't the core.
-
-### Writing a module
-
-```
-## Dependencies: Auctionite
-## LoadOnDemand: 1   -- optional
-```
-
-```lua
-local addonName = ...
-local Nite = Auctionite
-local MyModule = Nite:NewModule(addonName)
-
-function MyModule:OnInitialize()  -- after this module's ADDON_LOADED
-    self.Config = Nite:GetModuleConfig(addonName, { Enabled = true })
-end
-
-function MyModule:OnEnable()      -- at PLAYER_LOGIN, or right away if loaded later
-end
-```
-
-### Registry
-
-`Nite.Modules[name]` holds an entry per module:
-
-| Field | Meaning |
+| Before | Now |
 |---|---|
-| `Name`, `Title`, `Notes` | From the addon list. |
-| `LoadOnDemand` | `IsAddOnLoadOnDemand(name)`. |
-| `State` | `Nite.Enum.ModuleState`. |
-| `Object` | The table returned by `NewModule`, once registered. |
-| `Initialized`, `Enabled` | Lifecycle flags so hooks run once. |
-
-### Lifecycle
-
-```
-core files load → AuctioniteDB available → ADDON_LOADED(Auctionite)
-    InitializeDB, ScanModules, RegisterSettingsCategory, HookSettingsPanel
-module files load → Nite:NewModule() → ADDON_LOADED(module)
-    OnInitialize(); OnEnable() too if already logged in
-PLAYER_LOGIN
-    OnInitialize()/OnEnable() for loaded modules not yet run
-    apply ModuleLoadPolicy (OnLogin → LoadAllModules, OnAuctionHouseShow → wait for AUCTION_HOUSE_SHOW)
-```
-
-- `Nite:LoadModule(name)` returns `loaded, state`. It sets `Loading` while
-  `LoadAddOn` runs and `Failed` if it fails; a failed module isn't retried until
-  the UI reloads.
-- `Nite:LoadAllModules()` loads every `LoadOnDemand` module except
-  AuctioniteConfig, which has its own triggers.
-- Lifecycle hooks run through `securecallfunction`, so an error in one module
-  doesn't stop the others.
-
-References:
-[ADDON_LOADED](https://warcraft.wiki.gg/wiki/ADDON_LOADED),
-[PLAYER_LOGIN](https://warcraft.wiki.gg/wiki/PLAYER_LOGIN),
-[AUCTION_HOUSE_SHOW](https://warcraft.wiki.gg/wiki/AUCTION_HOUSE_SHOW),
-[IsLoggedIn](https://warcraft.wiki.gg/wiki/API_IsLoggedIn),
-[securecallfunction](https://warcraft.wiki.gg/wiki/API_securecallfunction).
-
-## Events and internal messages
-
-**Game events:** one hidden frame (`CreateFrame("Frame")`) dispatches events.
-`Nite:RegisterEvent(event[, handler])` defaults to the method named after the
-event (`Nite:ADDON_LOADED`, ...). `Nite:UnregisterEvent(event)` removes it.
-
-**Internal messages:** a small callback bus between the core and modules,
-separate from game events.
-
-| Message | Arguments |
-|---|---|
-| `CORE_LOADED` | — |
-| `MODULE_LOADED` | `name, module` |
-| `MODULE_ENABLED` | `name, module` |
-| `CONFIG_CHANGED` | `key, value` (fired by AuctioniteConfig) |
-| `CONFIG_RESET` | — |
-| `SCAN_DATA_UPDATED` | `realmKey, changedCount, source` (source = addon or scanner name) |
-
-API: `Nite:RegisterCallback(message, owner[, func])`,
-`Nite:UnregisterCallback(message, owner)`, `Nite:Fire(message, ...)`.
-
-References:
-[CreateFrame](https://warcraft.wiki.gg/wiki/API_CreateFrame),
-[Frame:RegisterEvent](https://warcraft.wiki.gg/wiki/API_Frame_RegisterEvent).
-
-## Settings integration (loading AuctioniteConfig)
-
-The core owns the Settings category so "Auctionite" is always listed, even
-before the load-on-demand AuctioniteConfig addon has loaded:
-
-1. `RegisterSettingsCategory()` creates an empty canvas frame and registers it
-   with `Settings.RegisterCanvasLayoutCategory` + `Settings.RegisterAddOnCategory`.
-2. `HookSettingsPanel()` hooks `SettingsPanel`'s `OnShow` to call
-   `Nite:LoadConfig()`. If `Blizzard_Settings` loads after the core, both steps
-   run again on its `ADDON_LOADED`.
-3. The Auctionite main window's `OnShow` also calls `LoadConfig()`.
-4. The canvas's own `OnShow` is a fallback.
-5. `Nite:OpenConfig()` loads AuctioniteConfig and calls
-   `Settings.OpenToCategory(category:GetID())`.
-
-AuctioniteConfig then builds its panel inside `Nite.SettingsCanvas`.
-
-References:
-[Settings API](https://warcraft.wiki.gg/wiki/Settings_API),
-[Settings.RegisterCanvasLayoutCategory](https://warcraft.wiki.gg/wiki/API_Settings.RegisterCanvasLayoutCategory),
-[Settings.RegisterAddOnCategory](https://warcraft.wiki.gg/wiki/API_Settings.RegisterAddOnCategory),
-[Settings.OpenToCategory](https://warcraft.wiki.gg/wiki/API_Settings.OpenToCategory),
-[ScriptObject:HookScript](https://warcraft.wiki.gg/wiki/API_ScriptObject_HookScript).
-
-## Main window
-
-- `Frames/MainFrame.xml` defines `AuctioniteMainFrameTemplate`, a **virtual**
-  frame inheriting `BasicFrameTemplateWithInset`, with `parentKey` children
-  `Title` and `Content`. Its `OnLoad` calls `RegisterForDrag("LeftButton")`.
-- `Nite:GetMainFrame()` creates one unnamed instance on first use, restores its
-  position from `Config.MainFrame`, saves it on drag stop, and loads AuctioniteConfig
-  on show.
-- `Nite:ToggleMainFrame()` shows or hides it (`/nite show`).
-- Because the frame is unnamed, it isn't added to `UISpecialFrames`, so Escape
-  doesn't close it.
-
-References:
-[XML user interface](https://warcraft.wiki.gg/wiki/XML_user_interface),
-[Frame:RegisterForDrag](https://warcraft.wiki.gg/wiki/API_Frame_RegisterForDrag),
-[Frame:StartMoving](https://warcraft.wiki.gg/wiki/API_Frame_StartMoving).
-
-## Slash commands
-
-`/auctionite` and `/nite`:
-
-| Command | Action |
-|---|---|
-| *(none)*, `config`, `options` | Open the Auctionite Settings page (`options` is an alias). |
-| `show` | Toggle the main window. |
-| `modules` | List installed modules and their state. |
-| `load <Name>` | Load a module. |
-| `help` | List commands. |
-
-Modules add subcommands with `Nite:RegisterSlashCommand(command, handler, usage)`;
-`handler(arg)` receives the rest of the line and `usage` is listed in `/nite help`.
-AuctioniteSync adds `/nite sync`.
-
-## Logging
-
-`Nite:Print(...)` writes to chat with an `Auctionite:` prefix.
-`Nite:Log(level, ...)` prints only when `level >= Config.LogLevel`; shortcuts
-`Debug`, `Warn`, `Error`.
-
-## Client compatibility
-
-- `## Interface: 120000` — set to your client's build.
-- The addon-loading code works on both `C_AddOns` and legacy clients.
-- The Settings integration needs the Settings API (retail 10.0+).
+| Two kernels: v0.1.0 `Core.lua` (one module per addon) and v0.2.0 `Auctionite.lua` (deps, toggles). | One `Core.lua` with v0.2.0's module system; modules at `Auctionite.Module[name]`. |
+| `AuctioniteDB` held both settings and data. | `AuctioniteDB` (scan data) and `AuctioniteCFG` (config by module), each with `version`. |
+| `Auctionite.Enum` from a separate `Enums.lua`. | `Auctionite.Enums`, each enum at the top of the file that uses it. |
+| Hard-coded `Auctionite.addonModules` table. | Prefix discovery with toc `X-Auctionite-LoadOn` triggers and a fallback load policy. |
+| `/aucn`. | `/nite`. |
+| Modules enabled at `ADDON_LOADED`. | Enabled at `PLAYER_LOGIN`. |
+| Retail-only (v0.1.0) or Forever-only (v0.2.0). | Both, with load-time API resolution. |
+| `AuctioniteOptions`. | `AuctioniteConfig`. |
+| `GetAutoCompleteRealms` global. | `C_AutoComplete.GetAutoCompleteRealms` first (found in the dump). |
