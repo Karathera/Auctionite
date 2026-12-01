@@ -278,6 +278,9 @@ local function NormalizeRealm(name)
     return (name and name:gsub("[%s%-]", "")) or ""
 end
 
+-- WARN: newer clients only have C_AutoComplete.GetAutoCompleteRealms; the global is a deprecation fallback.
+local GetAutoCompleteRealms = (C_AutoComplete and C_AutoComplete.GetAutoCompleteRealms) or _G.GetAutoCompleteRealms
+
 function Nite:GetRealmKey()
     local key = NormalizeRealm(GetNormalizedRealmName and GetNormalizedRealmName() or GetRealmName())
     if GetAutoCompleteRealms then
@@ -720,7 +723,9 @@ eventFrame:SetScript("OnEvent", function(_, event, ...)
         if name == addonName then
             Nite:Initialize()
         elseif Nite.DB then
-            if name == "Blizzard_Settings" then
+            -- WARN: Blizzard_Settings_Shared (Settings, SettingsPanel) loads before addons on the clients checked;
+            -- this only covers a client where it loads later.
+            if name == "Blizzard_Settings_Shared" then
                 Nite:RegisterSettingsCategory()
                 Nite:HookSettingsPanel()
             end
