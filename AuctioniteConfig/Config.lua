@@ -1,5 +1,5 @@
 --[[
-    AuctioniteOptions - Options.lua
+    AuctioniteConfig - Config.lua
 
     Load-on-demand Auctionite Module providing the settings panel.
     The core loads it when the Settings window or the Auctionite window
@@ -11,7 +11,7 @@ local addonName = ...
 local Nite = Auctionite
 local NiteEnum = Nite.Enum
 
-local Options = Nite:NewModule(addonName)
+local ConfigModule = Nite:NewModule(addonName)
 
 -- Display labels for enum values.
 local LogLevelLabels = {
@@ -51,9 +51,9 @@ local function SetupEnumDropdown(dropdown, enum, labels, configKey)
     end)
 end
 
-function Options:CreatePanel()
+function ConfigModule:CreatePanel()
     -- Fill the Settings canvas the core registered (Nite.SettingsCanvas).
-    local panel = CreateFrame("Frame", nil, Nite.SettingsCanvas, "AuctioniteOptionsPanelTemplate")
+    local panel = CreateFrame("Frame", nil, Nite.SettingsCanvas, "AuctioniteConfigPanelTemplate")
     panel:SetAllPoints()
 
     panel.Title:SetText("Auctionite")
@@ -73,17 +73,17 @@ function Options:CreatePanel()
     panel.ResetButton:SetText("Reset to defaults")
     panel.ResetButton:SetScript("OnClick", function()
         Nite:ResetConfig()
-        Options:Refresh()
+        ConfigModule:Refresh()
     end)
 
-    panel:SetScript("OnShow", function() Options:Refresh() end)
+    panel:SetScript("OnShow", function() ConfigModule:Refresh() end)
 
     self.Panel = panel
     return panel
 end
 
 --- Syncs the widgets with the current Nite.Config (AuctioniteDB.Config).
-function Options:Refresh()
+function ConfigModule:Refresh()
     local panel = self.Panel
     if not panel then return end
     panel.ShowLoginMessage:SetChecked(Nite.Config.ShowLoginMessage)
@@ -91,11 +91,11 @@ function Options:Refresh()
     panel.LoadPolicyDropdown:GenerateMenu()
 end
 
-function Options:Open()
-    Nite:OpenOptions()
+function ConfigModule:Open()
+    Nite:OpenConfig()
 end
 
-function Options:OnInitialize()
+function ConfigModule:OnInitialize()
     self:CreatePanel()
     self:Refresh()
 end

@@ -55,7 +55,7 @@ end
 Nite.Name          = addonName
 Nite.Version       = GetAddOnMetadata(addonName, "Version") or "dev"
 Nite.ModulePrefix  = "Auctionite"
-Nite.OptionsModule = "AuctioniteOptions"
+Nite.ConfigModule  = "AuctioniteConfig"
 
 local DB_VERSION = 1
 local CHAT_PREFIX = "|cff33ccffAuctionite|r: "
@@ -425,7 +425,7 @@ function Nite:LoadAllModules()
     self:ScanModules()
     for name, entry in pairs(self.Modules) do
         if entry.LoadOnDemand
-            and name ~= self.OptionsModule
+            and name ~= self.ConfigModule
             and entry.State == NiteEnum.ModuleState.LoadOnDemand then
             self:LoadModule(name)
         end
@@ -452,11 +452,11 @@ local function EnableModule(entry)
 end
 
 ----------------------------------------------------------------------
--- Options (AuctioniteOptions, load on demand)
+-- Settings (AuctioniteConfig, load on demand)
 ----------------------------------------------------------------------
 
 -- The core owns the Settings category so "Auctionite" is always listed in the
--- Settings window. AuctioniteOptions builds its panel inside this canvas when
+-- Settings window. AuctioniteConfig builds its panel inside this canvas when
 -- it loads, which happens when the Settings window or the Auctionite window opens.
 
 --- Registers the (initially empty) Auctionite canvas in the Settings window.
@@ -464,32 +464,32 @@ function Nite:RegisterSettingsCategory()
     if self.SettingsCategory or not Settings then return end
 
     local canvas = CreateFrame("Frame")
-    canvas:SetScript("OnShow", function() Nite:LoadOptions() end) -- fallback
+    canvas:SetScript("OnShow", function() Nite:LoadConfig() end) -- fallback
     self.SettingsCanvas = canvas
     self.SettingsCategory = Settings.RegisterCanvasLayoutCategory(canvas, "Auctionite")
     Settings.RegisterAddOnCategory(self.SettingsCategory)
 end
 
---- Loads AuctioniteOptions when the Blizzard Settings window opens.
+--- Loads AuctioniteConfig when the Blizzard Settings window opens.
 function Nite:HookSettingsPanel()
     if self.SettingsPanelHooked or not SettingsPanel then return end
     self.SettingsPanelHooked = true
-    SettingsPanel:HookScript("OnShow", function() Nite:LoadOptions() end)
+    SettingsPanel:HookScript("OnShow", function() Nite:LoadConfig() end)
 end
 
---- Loads the AuctioniteOptions module if needed.
+--- Loads the AuctioniteConfig module if needed.
 ---@return boolean loaded
-function Nite:LoadOptions()
-    local loaded, state = self:LoadModule(self.OptionsModule)
+function Nite:LoadConfig()
+    local loaded, state = self:LoadModule(self.ConfigModule)
     if not loaded then
-        self:Error("Unable to load options:", self:GetEnumKey(NiteEnum.ModuleState, state))
+        self:Error("Unable to load settings:", self:GetEnumKey(NiteEnum.ModuleState, state))
     end
     return loaded
 end
 
 --- Opens the Settings window on the Auctionite category.
-function Nite:OpenOptions()
-    if not self:LoadOptions() or not self.SettingsCategory then return end
+function Nite:OpenConfig()
+    if not self:LoadConfig() or not self.SettingsCategory then return end
     Settings.OpenToCategory(self.SettingsCategory:GetID())
 end
 
@@ -509,7 +509,7 @@ function Nite:GetMainFrame()
     frame:ClearAllPoints()
     frame:SetPoint(pos.Point, UIParent, pos.Point, pos.X, pos.Y)
 
-    frame:SetScript("OnShow", function() Nite:LoadOptions() end)
+    frame:SetScript("OnShow", function() Nite:LoadConfig() end)
     frame:SetScript("OnDragStart", frame.StartMoving)
     frame:SetScript("OnDragStop", function(f)
         f:StopMovingOrSizing()
@@ -575,7 +575,7 @@ function Nite:PLAYER_LOGIN()
     end
 
     if self.Config.ShowLoginMessage then
-        self:Print("v" .. self.Version, "loaded. Type /nite for options.")
+        self:Print("v" .. self.Version, "loaded. Type /nite for settings.")
     end
 end
 
@@ -603,11 +603,12 @@ local function PrintModules()
     end
 end
 
-local slashHelp = { "options", "show", "modules", "load <ModuleName>" }
+local slashHelp = { "config", "show", "modules", "load <ModuleName>" }
 
 local slashCommands = {
-    [""]        = function() Nite:OpenOptions() end,
-    ["options"] = function() Nite:OpenOptions() end,
+    [""]        = function() Nite:OpenConfig() end,
+    ["config"]  = function() Nite:OpenConfig() end,
+    ["options"] = function() Nite:OpenConfig() end, -- alias of config
     ["show"]    = function() Nite:ToggleMainFrame() end,
     ["modules"] = PrintModules,
     ["load"]    = function(arg)
