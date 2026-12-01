@@ -241,7 +241,7 @@ PLAYER_LOGIN
   `LoadAddOn` runs and `Failed` if it fails; a failed module isn't retried until
   the UI reloads.
 - `Nite:LoadAllModules()` loads every `LoadOnDemand` module except
-  AuctioniteOptions, which has its own triggers.
+  AuctioniteConfig, which has its own triggers.
 - Lifecycle hooks run through `securecallfunction`, so an error in one module
   doesn't stop the others.
 
@@ -266,7 +266,7 @@ separate from game events.
 | `CORE_LOADED` | — |
 | `MODULE_LOADED` | `name, module` |
 | `MODULE_ENABLED` | `name, module` |
-| `CONFIG_CHANGED` | `key, value` (fired by AuctioniteOptions) |
+| `CONFIG_CHANGED` | `key, value` (fired by AuctioniteConfig) |
 | `CONFIG_RESET` | — |
 | `SCAN_DATA_UPDATED` | `realmKey, changedCount, source` (source = addon or scanner name) |
 
@@ -277,22 +277,22 @@ References:
 [CreateFrame](https://warcraft.wiki.gg/wiki/API_CreateFrame),
 [Frame:RegisterEvent](https://warcraft.wiki.gg/wiki/API_Frame_RegisterEvent).
 
-## Settings integration (loading AuctioniteOptions)
+## Settings integration (loading AuctioniteConfig)
 
 The core owns the Settings category so "Auctionite" is always listed, even
-before the load-on-demand options addon has loaded:
+before the load-on-demand AuctioniteConfig addon has loaded:
 
 1. `RegisterSettingsCategory()` creates an empty canvas frame and registers it
    with `Settings.RegisterCanvasLayoutCategory` + `Settings.RegisterAddOnCategory`.
 2. `HookSettingsPanel()` hooks `SettingsPanel`'s `OnShow` to call
-   `Nite:LoadOptions()`. If `Blizzard_Settings` loads after the core, both steps
+   `Nite:LoadConfig()`. If `Blizzard_Settings` loads after the core, both steps
    run again on its `ADDON_LOADED`.
-3. The Auctionite main window's `OnShow` also calls `LoadOptions()`.
+3. The Auctionite main window's `OnShow` also calls `LoadConfig()`.
 4. The canvas's own `OnShow` is a fallback.
-5. `Nite:OpenOptions()` loads the options and calls
+5. `Nite:OpenConfig()` loads AuctioniteConfig and calls
    `Settings.OpenToCategory(category:GetID())`.
 
-AuctioniteOptions then builds its panel inside `Nite.SettingsCanvas`.
+AuctioniteConfig then builds its panel inside `Nite.SettingsCanvas`.
 
 References:
 [Settings API](https://warcraft.wiki.gg/wiki/Settings_API),
@@ -307,7 +307,7 @@ References:
   frame inheriting `BasicFrameTemplateWithInset`, with `parentKey` children
   `Title` and `Content`. Its `OnLoad` calls `RegisterForDrag("LeftButton")`.
 - `Nite:GetMainFrame()` creates one unnamed instance on first use, restores its
-  position from `Config.MainFrame`, saves it on drag stop, and loads the options
+  position from `Config.MainFrame`, saves it on drag stop, and loads AuctioniteConfig
   on show.
 - `Nite:ToggleMainFrame()` shows or hides it (`/nite show`).
 - Because the frame is unnamed, it isn't added to `UISpecialFrames`, so Escape
@@ -324,7 +324,7 @@ References:
 
 | Command | Action |
 |---|---|
-| *(none)*, `options` | Open the Auctionite Settings page. |
+| *(none)*, `config`, `options` | Open the Auctionite Settings page (`options` is an alias). |
 | `show` | Toggle the main window. |
 | `modules` | List installed modules and their state. |
 | `load <Name>` | Load a module. |

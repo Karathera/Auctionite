@@ -1,6 +1,6 @@
-# AuctioniteOptions — Design
+# AuctioniteConfig — Design
 
-AuctioniteOptions is a **load-on-demand Auctionite Module** that provides the
+AuctioniteConfig is a **load-on-demand Auctionite Module** that provides the
 settings panel for the core addon. Keeping it separate means its UI code isn't
 loaded until someone actually opens the settings.
 
@@ -11,12 +11,12 @@ saved variables.
 
 | File | Purpose |
 |---|---|
-| `AuctioniteOptions.toc` | `## Dependencies: Auctionite`, `## LoadOnDemand: 1`, load order. |
-| `Frames/OptionsPanel.xml` | Virtual frame template `AuctioniteOptionsPanelTemplate` (layout only). |
-| `Options.lua` | Module registration, widget behaviour, binding to `Nite.Config`. |
+| `AuctioniteConfig.toc` | `## Dependencies: Auctionite`, `## LoadOnDemand: 1`, load order. |
+| `Frames/ConfigPanel.xml` | Virtual frame template `AuctioniteConfigPanelTemplate` (layout only). |
+| `Config.lua` | Module registration, widget behaviour, binding to `Nite.Config`. |
 
-Load order: `Frames/OptionsPanel.xml` → `Options.lua`. Here the XML must come
-first, because `Options.lua` instantiates the template as soon as the module
+Load order: `Frames/ConfigPanel.xml` → `Config.lua`. Here the XML must come
+first, because `Config.lua` instantiates the template as soon as the module
 initializes.
 
 References:
@@ -26,12 +26,12 @@ References:
 ## When it loads
 
 The addon never loads at login. The core (`Auctionite/Core.lua`) loads it with
-`Nite:LoadOptions()` when:
+`Nite:LoadConfig()` when:
 
 1. the Blizzard **Settings window** is shown (`SettingsPanel` `OnShow` hook),
 2. the **Auctionite main window** is shown,
 3. the Auctionite Settings canvas itself is shown (fallback),
-4. the player types `/nite` or `/nite options` (`Nite:OpenOptions()`).
+4. the player types `/nite` or `/nite config` (`Nite:OpenConfig()`).
 
 `Nite:LoadAllModules()` (driven by `ModuleLoadPolicy`) deliberately skips this
 addon, since it has its own triggers.
@@ -51,24 +51,24 @@ References:
 
 None of its own. It reads the core through the `Auctionite` global
 (`local Nite = Auctionite`) and its panel is an unnamed frame. The template
-name `AuctioniteOptionsPanelTemplate` lives in the template registry, not `_G`.
+name `AuctioniteConfigPanelTemplate` lives in the template registry, not `_G`.
 
 ## Module lifecycle
 
 ```lua
 local addonName = ...
 local Nite = Auctionite
-local Options = Nite:NewModule(addonName)
+local ConfigModule = Nite:NewModule(addonName)
 ```
 
 | Hook / method | When | What |
 |---|---|---|
-| `Options:OnInitialize()` | After this addon's `ADDON_LOADED` (during `LoadAddOn`) | `CreatePanel()`, then `Refresh()`. |
-| `Options:Open()` | On request | Delegates to `Nite:OpenOptions()`. |
-| `Options:Refresh()` | Panel `OnShow`, after reset | Syncs widgets with `Nite.Config`. |
+| `ConfigModule:OnInitialize()` | After this addon's `ADDON_LOADED` (during `LoadAddOn`) | `CreatePanel()`, then `Refresh()`. |
+| `ConfigModule:Open()` | On request | Delegates to `Nite:OpenConfig()`. |
+| `ConfigModule:Refresh()` | Panel `OnShow`, after reset | Syncs widgets with `Nite.Config`. |
 
 `ADDON_LOADED` fires synchronously inside `LoadAddOn`, so the panel exists by
-the time `Nite:OpenOptions()` calls `Settings.OpenToCategory`.
+the time `Nite:OpenConfig()` calls `Settings.OpenToCategory`.
 
 References:
 [ADDON_LOADED](https://warcraft.wiki.gg/wiki/ADDON_LOADED),
@@ -77,7 +77,7 @@ References:
 ## Panel
 
 `CreatePanel()` does
-`CreateFrame("Frame", nil, Nite.SettingsCanvas, "AuctioniteOptionsPanelTemplate")`
+`CreateFrame("Frame", nil, Nite.SettingsCanvas, "AuctioniteConfigPanelTemplate")`
 and `SetAllPoints()` to fill the core's canvas.
 
 Template children (`parentKey`):

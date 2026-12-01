@@ -1,5 +1,5 @@
 ## Interface: 120000
-## Title: Auctionite Options
+## Title: Auctionite Config
 ## Notes: Configuration panel for Auctionite. Loaded on demand.
 ## Author: Auctionite
 ## Version: 0.1.0
@@ -8,5 +8,5 @@
 ## X-Category: Auction
 
 # XML templates must load before the Lua that instantiates them.
-Frames/OptionsPanel.xml
-Options.lua
+Frames/ConfigPanel.xml
+Config.lua

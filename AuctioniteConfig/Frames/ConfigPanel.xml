@@ -4,9 +4,9 @@
 
     <!--
         Virtual template for the Auctionite settings canvas.
-        Layout only; behaviour is wired up in Options.lua.
+        Layout only; behaviour is wired up in Config.lua.
     -->
-    <Frame name="AuctioniteOptionsPanelTemplate" virtual="true">
+    <Frame name="AuctioniteConfigPanelTemplate" virtual="true">
         <Layers>
             <Layer level="ARTWORK">
                 <FontString parentKey="Title" inherits="GameFontNormalLarge" justifyH="LEFT">
