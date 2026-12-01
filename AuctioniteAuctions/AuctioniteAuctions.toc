@@ -1,0 +1,12 @@
+## Interface: 16001, 120000
+## Title: Auctionite |cff0F0C11[Auctions]|r
+## Notes: Auction House module for Auctionite: C_AuctionHouse wrappers and AuctioniteFrame, which replaces the tab contents of Blizzard's AuctionHouseFrame.
+## Version: 0.2.0
+## Dependencies: Auctionite
+## LoadOnDemand: 1
+## X-Auctionite-LoadOn: AUCTION_HOUSE_SHOW, Blizzard_AuctionHouseUI
+## IconTexture: Interface\Icons\INV_Misc_Coin_01
+
+Frames\AuctioniteFrame.xml
+Modules\AuctionHouse.lua
+Modules\Frame.lua
