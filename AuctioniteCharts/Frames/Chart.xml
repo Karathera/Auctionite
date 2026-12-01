@@ -1,29 +1,16 @@
 <Ui xmlns="http://www.blizzard.com/wow/ui/"
     xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
     xsi:schemaLocation="http://www.blizzard.com/wow/ui/ https://raw.githubusercontent.com/Gethe/wow-ui-source/live/Interface/AddOns/Blizzard_SharedXML/UI.xsd">
-
-    <!--
-        Braille chart widget.
-
-        setAllPoints="true" makes the chart fill its parent, so the parent XML
-        container's width and height decide the braille grid size.
-
-        Behaviour is applied in OnLoad from Charts.lua (ChartMixin), reached
-        through the Auctionite global so this template adds no globals.
-
-        Usage inside a container:
-            <Frame parentKey="Chart" inherits="AuctioniteChartTemplate"/>
-    -->
     <Frame name="AuctioniteChartTemplate" virtual="true" setAllPoints="true">
         <Layers>
             <Layer level="ARTWORK">
-                <!-- The chart: one line of braille per row, centered in the container. -->
+                <!-- WARN: setAllPoints on the template makes the parent container decide the grid size. -->
                 <FontString parentKey="Text" inherits="GameFontHighlightSmall" justifyH="LEFT" justifyV="TOP">
                     <Anchors>
                         <Anchor point="CENTER"/>
                     </Anchors>
                 </FontString>
-                <!-- Invisible helper used to measure one braille character. -->
+                <!-- WARN: Measure must stay shown (alpha 0); hidden font strings may report zero size. -->
                 <FontString parentKey="Measure" inherits="GameFontHighlightSmall" alpha="0">
                     <Anchors>
                         <Anchor point="TOPLEFT"/>
@@ -33,7 +20,7 @@
         </Layers>
         <Scripts>
             <OnLoad>
-                Auctionite:GetModule("AuctioniteCharts"):Attach(self);
+                Auctionite.Module.Charts:Attach(self);
             </OnLoad>
         </Scripts>
     </Frame>

@@ -1,11 +1,10 @@
-## Interface: 120000
+## Interface: 16001, 120000
 ## Title: Auctionite Sync
 ## Notes: Peer-to-peer synchronization of Auctionite scan data with guild and group members.
 ## Author: Auctionite
-## Version: 0.1.0
+## Version: 0.2.0
 ## Dependencies: Auctionite
 ## X-Category: Auction
 
-# Not load-on-demand: always loaded when the addon is enabled.
 Protocol.lua
 Sync.lua

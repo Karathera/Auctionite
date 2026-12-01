@@ -1,0 +1,74 @@
+-- Run from the repository root: lua5.1 tests/test_charts.lua
+local root = (arg[0]:match("^(.-)tests/[^/]*$") or "")
+local ns = {}
+local B = assert(loadfile(root .. "AuctioniteCharts/Braille.lua"))("AuctioniteCharts", ns)
+
+-- Encoding checks
+assert(B.Encode(0) == "\226\160\128", "U+2800")
+assert(B.Encode(255) == "\226\163\191", "U+28FF")
+assert(B.Encode(0x47) == "\226\161\135", "U+2847")
+local c = B.NewCanvas(2, 1)
+c:SetDot(0,0); c:SetDot(0,3); c:SetDot(1,1); c:SetDot(3,3)
+assert(c.Bits[1] == 0x01 + 0x40 + 0x10, "bits " .. c.Bits[1]); assert(c.Bits[2] == 0x80)
+c:SetDot(0,0) -- idempotent
+assert(c.Bits[1] == 0x51)
+c:SetDot(-1,0); c:SetDot(4,0); c:SetDot(0,4) -- out of bounds ignored
+
+-- Mock WoW API
+local function newFS() local fs = {text=""}
+  function fs:SetFont() return true end function fs:SetSpacing() end
+  function fs:SetText(t) self.text = t end
+  function fs:GetUnboundedStringWidth() local n = select(2, self.text:gsub("\226[\160-\163].", "")) return n * 8.8 end
+  function fs:GetStringWidth() return self:GetUnboundedStringWidth() end
+  function fs:GetStringHeight() local _, nl = self.text:gsub("\n", "") return (nl + 1) * 12 + 2 end
+  return fs end
+_G.Mixin = function(o, m) for k, v in pairs(m) do o[k] = v end return o end
+_G.wipe = function(t) for k in pairs(t) do t[k] = nil end return t end
+local W, H = 300, 120
+_G.CreateFrame = function(_, _, parent, template)
+  local f = { Text = newFS(), Measure = newFS(), scripts = {} }
+  function f:SetScript(k, fn) self.scripts[k] = fn end
+  function f:GetSize() return W, H end
+  _G.Auctionite.Module.Charts:Attach(f) -- template OnLoad
+  return f end
+local enum = {}
+_G.Auctionite = { Enums = enum, Module = {},
+  AddEnums = function(self, e) for k, v in pairs(e) do self.Enums[k] = v end end,
+  NewModule = function(self, n, opts) local m = { name = n, config = opts.defaults } self.Module[n] = m return m end,
+  GetModule = function(self, n) return self.Module[n] end,
+  Error = function(self, ...) print("ERROR", ...) end }
+assert(loadfile(root .. "AuctioniteCharts/Charts.lua"))("AuctioniteCharts", ns)
+local Charts = Auctionite.Module.Charts
+
+local chart = Charts:Create({})
+chart:Layout()
+local cols, rows, pw, ph = chart:GetGridSize()
+print("grid", cols, rows, pw, ph)
+assert(cols == math.floor(300/8.8) and rows == math.floor(120/12))
+
+local vals = {}
+for i = 1, 40 do vals[i] = math.sin(i / 4) * 10 + i / 2 end
+chart:SetSeries(1, vals)
+local out = chart.Text.text
+assert(out:find("|cff33CCFF"), "color escape")
+local plain = chart.Canvas:Render(false)
+print("Line:\n" .. plain)
+
+chart:SetStyle(enum.ChartStyle.Bar)
+chart:SetData({3, 7, 2, 9, 5, 6, 1, 8})
+print("Bar:\n" .. chart.Canvas:Render(false))
+
+chart:SetStyle(enum.ChartStyle.Scatter)
+chart:SetSeries(2, {n = 5, 1, nil, 4, 2, 5}, {1, 0, 0})
+assert(chart.Series[2].Color == "FF0000")
+print("Scatter (2 series):\n" .. chart.Canvas:Render(false))
+
+chart:SetStyle(enum.ChartStyle.Line)
+chart:SetData({n = 6, 1, 2, nil, 4, 5, 6})
+print("Line with gap:\n" .. chart.Canvas:Render(false))
+
+-- Resize: grid follows the container
+W, H = 100, 48; chart:Layout()
+print("resized grid", chart:GetGridSize())
+assert(chart.Canvas.Cols == 11 and chart.Canvas.Rows == 4)
+print("all tests passed")

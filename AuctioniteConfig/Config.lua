@@ -1,50 +1,52 @@
---[[
-    AuctioniteConfig - Config.lua
-
-    Load-on-demand Auctionite Module providing the settings panel.
-    The core loads it when the Settings window or the Auctionite window
-    is shown (and via /nite). The panel fills the Settings canvas the core
-    registered, so the category exists before this addon loads.
-]]
-
-local addonName = ...
 local Nite = Auctionite
-local NiteEnum = Nite.Enum
+local Enums = Nite.Enums
 
-local ConfigModule = Nite:NewModule(addonName)
+local ConfigModule = Nite:NewModule("Config", {
+    description = "Settings panel and /nite config option commands",
+})
 
--- Display labels for enum values.
 local LogLevelLabels = {
-    [NiteEnum.LogLevel.Debug]   = "Debug",
-    [NiteEnum.LogLevel.Info]    = "Info",
-    [NiteEnum.LogLevel.Warning] = "Warning",
-    [NiteEnum.LogLevel.Error]   = "Error",
-    [NiteEnum.LogLevel.None]    = "None",
+    [Enums.LogLevel.Debug]   = "Debug",
+    [Enums.LogLevel.Info]    = "Info",
+    [Enums.LogLevel.Warning] = "Warning",
+    [Enums.LogLevel.Error]   = "Error",
+    [Enums.LogLevel.None]    = "None",
 }
 
 local LoadPolicyLabels = {
-    [NiteEnum.ModuleLoadPolicy.Manual]             = "Manually",
-    [NiteEnum.ModuleLoadPolicy.OnLogin]            = "On login",
-    [NiteEnum.ModuleLoadPolicy.OnAuctionHouseShow] = "When the Auction House opens",
+    [Enums.ModuleLoadPolicy.Manual]             = "Manually",
+    [Enums.ModuleLoadPolicy.OnLogin]            = "On login",
+    [Enums.ModuleLoadPolicy.OnAuctionHouseShow] = "When the Auction House opens",
 }
 
---- Builds a radio-style dropdown bound to an enum-valued Nite.Config key.
-local function SetupEnumDropdown(dropdown, enum, labels, configKey)
+ConfigModule.EnumOptions = {
+    [Nite.Name] = { LogLevel = "LogLevel", ModuleLoadPolicy = "ModuleLoadPolicy" },
+}
+
+function ConfigModule:RegisterEnumOption(group, path, enumName)
+    self.EnumOptions[group] = self.EnumOptions[group] or {}
+    self.EnumOptions[group][path] = enumName
+end
+
+local function SetCoreOption(key, value)
+    Nite:GetConfig()[key] = value
+    Nite:Fire("ConfigChanged", Nite.Name, key, value)
+end
+
+---------------------------------------------------------------------------
+-- Settings panel (layout in Frames/ConfigPanel.xml)
+---------------------------------------------------------------------------
+
+local function SetupEnumDropdown(dropdown, enum, labels, key)
     dropdown:SetupMenu(function(_, rootDescription)
         local values = {}
-        for _, value in pairs(enum) do
-            values[#values + 1] = value
-        end
+        for _, value in pairs(enum) do values[#values + 1] = value end
         table.sort(values)
-
         for _, value in ipairs(values) do
             rootDescription:CreateRadio(
                 labels[value] or Nite:GetEnumKey(enum, value),
-                function(v) return Nite.Config[configKey] == v end,
-                function(v)
-                    Nite.Config[configKey] = v
-                    Nite:Fire("CONFIG_CHANGED", configKey, v)
-                end,
+                function(v) return Nite:GetConfig()[key] == v end,
+                function(v) SetCoreOption(key, v) end,
                 value
             )
         end
@@ -52,7 +54,6 @@ local function SetupEnumDropdown(dropdown, enum, labels, configKey)
 end
 
 function ConfigModule:CreatePanel()
-    -- Fill the Settings canvas the core registered (Nite.SettingsCanvas).
     local panel = CreateFrame("Frame", nil, Nite.SettingsCanvas, "AuctioniteConfigPanelTemplate")
     panel:SetAllPoints()
 
@@ -63,12 +64,11 @@ function ConfigModule:CreatePanel()
 
     panel.ShowLoginMessage.Text:SetText("Show login message")
     panel.ShowLoginMessage:SetScript("OnClick", function(button)
-        Nite.Config.ShowLoginMessage = button:GetChecked()
-        Nite:Fire("CONFIG_CHANGED", "ShowLoginMessage", Nite.Config.ShowLoginMessage)
+        SetCoreOption("ShowLoginMessage", button:GetChecked() and true or false)
     end)
 
-    SetupEnumDropdown(panel.LogLevelDropdown, NiteEnum.LogLevel, LogLevelLabels, "LogLevel")
-    SetupEnumDropdown(panel.LoadPolicyDropdown, NiteEnum.ModuleLoadPolicy, LoadPolicyLabels, "ModuleLoadPolicy")
+    SetupEnumDropdown(panel.LogLevelDropdown, Enums.LogLevel, LogLevelLabels, "LogLevel")
+    SetupEnumDropdown(panel.LoadPolicyDropdown, Enums.ModuleLoadPolicy, LoadPolicyLabels, "ModuleLoadPolicy")
 
     panel.ResetButton:SetText("Reset to defaults")
     panel.ResetButton:SetScript("OnClick", function()
@@ -77,16 +77,14 @@ function ConfigModule:CreatePanel()
     end)
 
     panel:SetScript("OnShow", function() ConfigModule:Refresh() end)
-
     self.Panel = panel
     return panel
 end
 
---- Syncs the widgets with the current Nite.Config (AuctioniteDB.Config).
 function ConfigModule:Refresh()
     local panel = self.Panel
     if not panel then return end
-    panel.ShowLoginMessage:SetChecked(Nite.Config.ShowLoginMessage)
+    panel.ShowLoginMessage:SetChecked(Nite:GetConfig().ShowLoginMessage)
     panel.LogLevelDropdown:GenerateMenu()
     panel.LoadPolicyDropdown:GenerateMenu()
 end
@@ -95,7 +93,134 @@ function ConfigModule:Open()
     Nite:OpenConfig()
 end
 
+---------------------------------------------------------------------------
+-- /nite config
+---------------------------------------------------------------------------
+
+local function FindGroup(name)
+    for group, value in pairs(Nite.Config) do
+        if type(value) == "table" and group:lower() == name:lower() then return group end
+    end
+end
+
+-- WARN: paths only reach existing keys; new keys are never created from the command line.
+local function Resolve(group, path)
+    local parent, key = Nite.Config[group], nil
+    for part in path:gmatch("[^%.]+") do
+        if key then
+            if type(parent[key]) ~= "table" then return nil end
+            parent = parent[key]
+        end
+        key = nil
+        for existing in pairs(parent) do
+            if type(existing) == "string" and existing:lower() == part:lower() then key = existing end
+        end
+        if not key then return nil end
+    end
+    return parent, key
+end
+
+local function FormatValue(group, path, value)
+    local enumName = ConfigModule.EnumOptions[group] and ConfigModule.EnumOptions[group][path]
+    local enum = enumName and Enums[enumName]
+    if enum then return (Nite:GetEnumKey(enum, value) or "?") .. " (" .. tostring(value) .. ")" end
+    return tostring(value)
+end
+
+local function PrintGroup(group, tbl, prefix)
+    local keys = {}
+    for key in pairs(tbl) do keys[#keys + 1] = key end
+    table.sort(keys, function(a, b) return tostring(a) < tostring(b) end)
+    for _, key in ipairs(keys) do
+        local path = prefix and (prefix .. "." .. key) or tostring(key)
+        if type(tbl[key]) == "table" then
+            PrintGroup(group, tbl[key], path)
+        else
+            Nite:Print("  " .. path .. " = " .. FormatValue(group, path, tbl[key]))
+        end
+    end
+end
+
+local function ParseValue(group, path, current, text)
+    local enumName = ConfigModule.EnumOptions[group] and ConfigModule.EnumOptions[group][path]
+    local enum = enumName and Enums[enumName]
+    if enum then
+        for key, value in pairs(enum) do
+            if key:lower() == text:lower() then return value end
+        end
+        local n = tonumber(text)
+        if n and Nite:IsEnumValue(enum, n) then return n end
+        return nil
+    end
+    local kind = type(current)
+    if kind == "boolean" then
+        text = text:lower()
+        if text == "true" or text == "on" or text == "1" then return true end
+        if text == "false" or text == "off" or text == "0" then return false end
+    elseif kind == "number" then
+        return tonumber(text)
+    elseif kind == "string" then
+        return text
+    end
+end
+
+local function ConfigCommand(arg)
+    local first, rest = (arg or ""):match("^(%S*)%s*(.-)$")
+    if first == "" then return Nite:OpenConfig() end
+
+    if first:lower() == "list" then
+        local groups = {}
+        for group, value in pairs(Nite.Config) do
+            if type(value) == "table" then groups[#groups + 1] = group end
+        end
+        table.sort(groups)
+        return Nite:Print("config groups: " .. table.concat(groups, ", "))
+    end
+
+    if first:lower() == "reset" then
+        local group = rest ~= "" and FindGroup(rest) or Nite.Name
+        if not group or not Nite:ResetConfig(group) then return Nite:Print("unknown config group '" .. rest .. "'") end
+        ConfigModule:Refresh()
+        return Nite:Print(group .. " settings reset")
+    end
+
+    local group = FindGroup(first)
+    if not group then return Nite:Print("unknown config group '" .. first .. "' (try /nite config list)") end
+
+    local path, valueText = rest:match("^(%S*)%s*(.-)$")
+    if path == "" then
+        Nite:Print(group .. ":")
+        return PrintGroup(group, Nite.Config[group])
+    end
+
+    local parent, key = Resolve(group, path)
+    if not parent or type(parent[key]) == "table" then
+        return Nite:Print("unknown option '" .. path .. "' in " .. group)
+    end
+    local canonical = path:gsub("[^%.]+$", key)
+    if valueText == "" then
+        return Nite:Print(group .. " " .. canonical .. " = " .. FormatValue(group, canonical, parent[key]))
+    end
+
+    local value = ParseValue(group, canonical, parent[key], valueText)
+    if value == nil then return Nite:Print("invalid value '" .. valueText .. "' for " .. canonical) end
+    local module = Nite.Module[group]
+    -- WARN: a module's Enabled flag must go through Enable/DisableModule so OnEnable/OnDisable run.
+    if canonical == "Enabled" and module and module.toggleable then
+        local ok, reason
+        if value then ok, reason = Nite:EnableModule(group) else ok, reason = Nite:DisableModule(group) end
+        if not ok then return Nite:Print(group .. ": " .. tostring(reason)) end
+    else
+        parent[key] = value
+    end
+    Nite:Fire("ConfigChanged", group, canonical, value)
+    ConfigModule:Refresh()
+    Nite:Print(group .. " " .. canonical .. " = " .. FormatValue(group, canonical, value))
+end
+
 function ConfigModule:OnInitialize()
     self:CreatePanel()
     self:Refresh()
+    Nite:RegisterCommand("config",
+        ConfigCommand, "config [list | reset [group] | <group> [option [value]]] (no argument opens settings)")
 end

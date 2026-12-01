@@ -1,0 +1,122 @@
+-- Shared mock of the WoW API for plain Lua 5.1 tests; H.NewPeer(name, opts) loads the real addon files.
+local root = ROOT or ""
+H = { clock = 0, serverClock = 1700000000, bus = {}, peers = {}, sent = 0 }
+
+local function deepcopy(t) local r = {} for k, v in pairs(t) do r[k] = type(v) == "table" and deepcopy(v) or v end return r end
+
+-- addons: list of { name=, lod=, enabled=, loadOn= }
+function H.NewPeer(name, opts)
+  opts = opts or {}
+  local env = setmetatable({}, { __index = _G })
+  env._G = env
+  local frames, timers = {}, {}
+  env.timers = timers
+  local function NewFrame()
+    local f = { events = {}, scripts = {} }
+    function f:RegisterEvent(e) self.events[e] = true end
+    function f:UnregisterEvent(e) self.events[e] = nil end
+    function f:SetScript(k, fn) self.scripts[k] = fn end
+    function f:HookScript(k, fn) self.scripts[k] = fn end
+    return f
+  end
+  env.CreateFrame = function() local f = NewFrame() frames[#frames + 1] = f return f end
+  env.FireEvent = function(e, ...) for _, f in ipairs(frames) do if f.events[e] and f.scripts.OnEvent then f.scripts.OnEvent(f, e, ...) end end end
+  local addons = opts.addons or {}
+  local loaded = { Auctionite = true }
+  env.loadedAddOns = loaded
+  local files = opts.files or {}
+  local function find(n) for i, a in ipairs(addons) do if a.name == n or i == n then return a end end end
+  env.C_AddOns = {
+    GetAddOnMetadata = function(n, f) local a = find(n) if f == "Version" then return "0.2.0" end return a and a.loadOn end,
+    GetNumAddOns = function() return #addons end,
+    GetAddOnInfo = function(n) local a = find(n) if a then return a.name, a.name, "", true end end,
+    IsAddOnLoaded = function(n) local a = find(n) local key = a and a.name or n return loaded[key] or false, loaded[key] or false end,
+    IsAddOnLoadOnDemand = function(n) local a = find(n) return a and a.lod or false end,
+    GetAddOnEnableState = function(n) local a = find(n) return (a and a.enabled == false) and 0 or 2 end,
+    DoesAddOnExist = function(n) return find(n) ~= nil or n == "Auctionite" end,
+    LoadAddOn = function(n)
+      local a = find(n); if not a then return false, "MISSING" end
+      env.LoadFiles(a.name); loaded[a.name] = true; env.FireEvent("ADDON_LOADED", a.name); return true
+    end,
+  }
+  env.LoadFiles = function(addon)
+    local ns = {}
+    for _, file in ipairs(files[addon] or {}) do
+      local chunk = assert(loadfile(root .. file)); setfenv(chunk, env); chunk(addon, ns)
+    end
+  end
+  env.CopyTable = deepcopy
+  env.wipe = function(t) for k in pairs(t) do t[k] = nil end return t end
+  env.strjoin = function(sep, ...) return table.concat({...}, sep) end
+  env.tostringall = function(...) local t = {...} for i = 1, select("#", ...) do t[i] = tostring(t[i]) end return unpack(t, 1, select("#", ...)) end
+  env.geterrorhandler = function() return function(e) error(e, 0) end end
+  env.Mixin = function(o, ...) for _, m in ipairs({...}) do for k, v in pairs(m) do o[k] = v end end return o end
+  env.CreateFromMixins = function(...) return env.Mixin({}, ...) end
+  env.SlashCmdList = {}
+  env.StaticPopupDialogs = {}
+  env.UISpecialFrames = {}
+  env.printed = {}
+  env.print = function(...) local s = table.concat({ env.tostringall(...) }, " ") table.insert(env.printed, s) if opts.verbose then print(name .. ":", s) end end
+  env.GetTime = function() return H.clock end
+  env.GetServerTime = function() return H.serverClock + math.floor(H.clock) end
+  env.GetNormalizedRealmName = function() return "Realm" end
+  env.GetRealmName = function() return "Realm" end
+  env.GetAutoCompleteRealms = function() return {} end
+  env.UnitName = function() return name end
+  env.InCombatLockdown = function() return false end
+  env.IsInInstance = function() return false end
+  env.IsInGuild = function() return true end
+  env.IsInRaid = function() return false end
+  env.IsInGroup = function() return false end
+  env.GetNumGroupMembers = function() return 0 end
+  env.Settings = nil
+  local function timer(d, fn, every) local t = { at = H.clock + d, fn = fn, every = every } function t:Cancel() self.cancelled = true end timers[#timers + 1] = t return t end
+  env.C_Timer = { After = function(d, fn) timer(d, fn) end, NewTimer = function(d, fn) return timer(d, fn) end, NewTicker = function(d, fn) return timer(d, fn, d) end }
+  env.C_ChatInfo = {
+    RegisterAddonMessagePrefix = function() return 0 end,
+    InChatMessagingLockdown = function() return false end,
+    SendAddonMessage = function(prefix, text, channel, target)
+      assert(#text <= 255, "message too long: " .. #text)
+      assert(not text:find("|", 1, true), "pipe in message")
+      H.sent = H.sent + 1
+      H.bus[#H.bus + 1] = { from = name, prefix = prefix, text = text, channel = channel, target = target }
+      return 0
+    end,
+  }
+  env.Enum = { SendAddonMessageResult = { Success = 0, AddonMessageThrottle = 3, ChannelThrottle = 8 } }
+  env.AuctioniteDB, env.AuctioniteCFG = opts.db, opts.cfg
+
+  env.LoadFiles("Auctionite")
+  env.FireEvent("ADDON_LOADED", "Auctionite")
+  for _, a in ipairs(addons) do
+    if not a.lod and a.enabled ~= false then env.LoadFiles(a.name); loaded[a.name] = true; env.FireEvent("ADDON_LOADED", a.name) end
+  end
+  if not opts.noLogin then env.FireEvent("PLAYER_LOGIN") end
+  env.Name = name
+  H.peers[name] = env
+  return env
+end
+
+function H.Deliver()
+  local queue = H.bus; H.bus = {}
+  for _, m in ipairs(queue) do
+    for pname, env in pairs(H.peers) do
+      local to = (m.channel == "GUILD") and pname ~= m.from or (m.channel == "WHISPER" and m.target == pname .. "-Realm")
+      if to then env.FireEvent("CHAT_MSG_ADDON", m.prefix, m.text, m.channel, m.from .. "-Realm") end
+    end
+  end
+end
+
+function H.Step(dt)
+  H.clock = H.clock + dt
+  for _, env in pairs(H.peers) do
+    local due = {}
+    for i = #env.timers, 1, -1 do local t = env.timers[i]
+      if t.cancelled then table.remove(env.timers, i)
+      elseif t.at <= H.clock then due[#due + 1] = t; if t.every then t.at = t.at + t.every else table.remove(env.timers, i) end end end
+    for _, t in ipairs(due) do t.fn() end
+  end
+  H.Deliver()
+end
+
+function H.Run(seconds) for _ = 1, seconds * 4 do H.Step(0.25) end end
