@@ -1,0 +1,196 @@
+<Ui xmlns="http://www.blizzard.com/wow/ui/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.blizzard.com/wow/ui/
+..\..\Blizzard_SharedXML\UI.xsd">
+
+	<!-- WARN: every Blizzard template Auctionite uses is reached through an Auctionite* wrapper below.
+	     Widgets in Modules/Widgets.lua never name a Blizzard template directly, so restyling or replacing
+	     one means editing a single node here. Parent-key names (Text, Low, High, Content, ...) are the
+	     contract the Lua code relies on. -->
+
+	<!-- ===== Wrappers around Blizzard templates ===== -->
+
+	<Button name="AuctioniteButtonTemplate" inherits="UIPanelButtonTemplate" virtual="true"/>
+	<CheckButton name="AuctioniteCheckButtonTemplate" inherits="UICheckButtonTemplate" virtual="true"/>
+	<EditBox name="AuctioniteEditBoxTemplate" inherits="InputBoxTemplate" autoFocus="false" virtual="true"/>
+	<EditBox name="AuctioniteSearchBoxTemplate" inherits="SearchBoxTemplate" virtual="true"/>
+	<DropdownButton name="AuctioniteDropdownTemplate" inherits="WowStyle1DropdownTemplate" virtual="true"/>
+	<Slider name="AuctioniteSliderTemplate" inherits="OptionsSliderTemplate" virtual="true"/>
+	<Frame name="AuctioniteMoneyInputTemplate" inherits="MoneyInputFrameTemplate" virtual="true"/>
+	<Button name="AuctioniteTabButtonTemplate" inherits="PanelTabButtonTemplate" virtual="true"/>
+	<ScrollFrame name="AuctioniteScrollFrameTemplate" inherits="ScrollFrameTemplate" virtual="true"/>
+
+	<ItemButton name="AuctioniteItemButtonTemplate" virtual="true">
+		<Size x="37" y="37"/>
+	</ItemButton>
+
+	<!-- WARN: BasicFrameTemplateWithInset supplies TitleText and CloseButton parent keys. -->
+	<Frame name="AuctioniteWindowTemplate" inherits="BasicFrameTemplateWithInset" frameStrata="DIALOG" movable="true" enableMouse="true" clampedToScreen="true" hidden="true" virtual="true">
+		<Size x="400" y="300"/>
+		<Frames>
+			<Frame parentKey="Content">
+				<Anchors>
+					<Anchor point="TOPLEFT" x="10" y="-30"/>
+					<Anchor point="BOTTOMRIGHT" x="-10" y="10"/>
+				</Anchors>
+			</Frame>
+		</Frames>
+	</Frame>
+
+	<!-- ===== Auctionite-owned templates ===== -->
+
+	<Frame name="AuctionitePanelBaseTemplate" virtual="true">
+		<Layers>
+			<Layer level="OVERLAY">
+				<FontString parentKey="Title" inherits="GameFontNormal" hidden="true">
+					<Anchors>
+						<Anchor point="TOPLEFT" x="8" y="-6"/>
+					</Anchors>
+				</FontString>
+			</Layer>
+		</Layers>
+		<Frames>
+			<Frame parentKey="Content">
+				<Anchors>
+					<Anchor point="TOPLEFT" x="6" y="-6"/>
+					<Anchor point="BOTTOMRIGHT" x="-6" y="6"/>
+				</Anchors>
+			</Frame>
+		</Frames>
+	</Frame>
+
+	<Frame name="AuctionitePanelTemplate" inherits="InsetFrameTemplate, AuctionitePanelBaseTemplate" virtual="true"/>
+
+	<Frame name="AuctioniteFlatPanelTemplate" inherits="AuctionitePanelBaseTemplate" virtual="true">
+		<Layers>
+			<Layer level="BACKGROUND">
+				<Texture parentKey="Background" setAllPoints="true">
+					<Color r="0" g="0" b="0" a="0.45"/>
+				</Texture>
+			</Layer>
+		</Layers>
+	</Frame>
+
+	<Frame name="AuctioniteLabelTemplate" virtual="true">
+		<Layers>
+			<Layer level="OVERLAY">
+				<FontString parentKey="Text" inherits="GameFontHighlight" justifyH="LEFT" justifyV="TOP">
+					<Anchors>
+						<Anchor point="TOPLEFT"/>
+					</Anchors>
+				</FontString>
+			</Layer>
+		</Layers>
+	</Frame>
+
+	<Frame name="AuctioniteMoneyDisplayTemplate" virtual="true">
+		<Layers>
+			<Layer level="OVERLAY">
+				<FontString parentKey="Text" inherits="GameFontHighlight" justifyH="LEFT">
+					<Anchors>
+						<Anchor point="LEFT"/>
+					</Anchors>
+				</FontString>
+			</Layer>
+		</Layers>
+	</Frame>
+
+	<Frame name="AuctioniteDividerTemplate" virtual="true">
+		<Size x="100" y="1"/>
+		<Layers>
+			<Layer level="ARTWORK">
+				<Texture parentKey="Line" setAllPoints="true">
+					<Color r="1" g="1" b="1" a="0.15"/>
+				</Texture>
+			</Layer>
+		</Layers>
+	</Frame>
+
+	<StatusBar name="AuctioniteStatusBarTemplate" virtual="true">
+		<Size x="200" y="16"/>
+		<BarTexture file="Interface\TargetingFrame\UI-StatusBar"/>
+		<Layers>
+			<Layer level="BACKGROUND">
+				<Texture parentKey="Background" setAllPoints="true">
+					<Color r="0" g="0" b="0" a="0.5"/>
+				</Texture>
+			</Layer>
+			<Layer level="OVERLAY">
+				<FontString parentKey="Text" inherits="GameFontHighlightSmall">
+					<Anchors>
+						<Anchor point="CENTER"/>
+					</Anchors>
+				</FontString>
+			</Layer>
+		</Layers>
+	</StatusBar>
+
+	<!-- ===== Rows and cells for ScrollTable / TreeGroup ===== -->
+
+	<Button name="AuctioniteRowTemplate" registerForClicks="LeftButtonUp, RightButtonUp" virtual="true">
+		<Layers>
+			<Layer level="BACKGROUND">
+				<Texture parentKey="SelectedTexture" setAllPoints="true" hidden="true">
+					<Color r="1" g="0.82" b="0" a="0.18"/>
+				</Texture>
+			</Layer>
+			<Layer level="HIGHLIGHT">
+				<Texture parentKey="HoverTexture" setAllPoints="true">
+					<Color r="1" g="1" b="1" a="0.08"/>
+				</Texture>
+			</Layer>
+		</Layers>
+	</Button>
+
+	<Button name="AuctioniteTreeRowTemplate" inherits="AuctioniteRowTemplate" virtual="true">
+		<Layers>
+			<Layer level="ARTWORK">
+				<Texture parentKey="ToggleTexture" hidden="true">
+					<Size x="12" y="12"/>
+				</Texture>
+				<Texture parentKey="Icon" hidden="true"/>
+				<FontString parentKey="Label" inherits="GameFontHighlightSmall" justifyH="LEFT" wordwrap="false"/>
+			</Layer>
+		</Layers>
+	</Button>
+
+	<Frame name="AuctioniteTableCellTemplate" virtual="true">
+		<Layers>
+			<Layer level="ARTWORK">
+				<Texture parentKey="Icon" hidden="true"/>
+				<FontString parentKey="Text" inherits="GameFontHighlight" justifyH="LEFT" wordwrap="false"/>
+			</Layer>
+		</Layers>
+	</Frame>
+
+	<Button name="AuctioniteColumnHeaderTemplate" virtual="true">
+		<Layers>
+			<Layer level="BORDER">
+				<Texture parentKey="Underline">
+					<Size x="0" y="1"/>
+					<Anchors>
+						<Anchor point="BOTTOMLEFT"/>
+						<Anchor point="BOTTOMRIGHT"/>
+					</Anchors>
+					<Color r="1" g="1" b="1" a="0.2"/>
+				</Texture>
+			</Layer>
+			<Layer level="ARTWORK">
+				<FontString parentKey="Label" inherits="GameFontNormalSmall" wordwrap="false">
+					<Anchors>
+						<Anchor point="LEFT" x="6" y="0"/>
+						<Anchor point="RIGHT" x="-16" y="0"/>
+					</Anchors>
+				</FontString>
+				<Texture parentKey="Arrow" atlas="auctionhouse-ui-sortarrow" useAtlasSize="true" hidden="true">
+					<Anchors>
+						<Anchor point="RIGHT" x="-4" y="0"/>
+					</Anchors>
+				</Texture>
+			</Layer>
+			<Layer level="HIGHLIGHT">
+				<Texture parentKey="HoverTexture" setAllPoints="true">
+					<Color r="1" g="1" b="1" a="0.08"/>
+				</Texture>
+			</Layer>
+		</Layers>
+	</Button>
+</Ui>
