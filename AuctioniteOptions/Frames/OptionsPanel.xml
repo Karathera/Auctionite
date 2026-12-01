@@ -1,0 +1,61 @@
+<Ui xmlns="http://www.blizzard.com/wow/ui/"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:schemaLocation="http://www.blizzard.com/wow/ui/ https://raw.githubusercontent.com/Gethe/wow-ui-source/live/Interface/AddOns/Blizzard_SharedXML/UI.xsd">
+
+    <!--
+        Virtual template for the Auctionite settings canvas.
+        Layout only; behaviour is wired up in Options.lua.
+    -->
+    <Frame name="AuctioniteOptionsPanelTemplate" virtual="true">
+        <Layers>
+            <Layer level="ARTWORK">
+                <FontString parentKey="Title" inherits="GameFontNormalLarge" justifyH="LEFT">
+                    <Anchors>
+                        <Anchor point="TOPLEFT" x="16" y="-16"/>
+                    </Anchors>
+                </FontString>
+                <FontString parentKey="Version" inherits="GameFontDisableSmall" justifyH="LEFT">
+                    <Anchors>
+                        <Anchor point="LEFT" relativeKey="$parent.Title" relativePoint="RIGHT" x="8" y="0"/>
+                    </Anchors>
+                </FontString>
+                <FontString parentKey="LogLevelLabel" inherits="GameFontNormal" justifyH="LEFT">
+                    <Anchors>
+                        <Anchor point="TOPLEFT" relativeKey="$parent.Title" relativePoint="BOTTOMLEFT" x="0" y="-60"/>
+                    </Anchors>
+                </FontString>
+                <FontString parentKey="LoadPolicyLabel" inherits="GameFontNormal" justifyH="LEFT">
+                    <Anchors>
+                        <Anchor point="TOPLEFT" relativeKey="$parent.LogLevelLabel" relativePoint="BOTTOMLEFT" x="0" y="-30"/>
+                    </Anchors>
+                </FontString>
+            </Layer>
+        </Layers>
+        <Frames>
+            <CheckButton parentKey="ShowLoginMessage" inherits="UICheckButtonTemplate">
+                <Size x="26" y="26"/>
+                <Anchors>
+                    <Anchor point="TOPLEFT" relativeKey="$parent.Title" relativePoint="BOTTOMLEFT" x="-4" y="-16"/>
+                </Anchors>
+            </CheckButton>
+            <DropdownButton parentKey="LogLevelDropdown" inherits="WowStyle1DropdownTemplate">
+                <Size x="200" y="26"/>
+                <Anchors>
+                    <Anchor point="LEFT" relativeKey="$parent.LogLevelLabel" relativePoint="LEFT" x="180" y="0"/>
+                </Anchors>
+            </DropdownButton>
+            <DropdownButton parentKey="LoadPolicyDropdown" inherits="WowStyle1DropdownTemplate">
+                <Size x="200" y="26"/>
+                <Anchors>
+                    <Anchor point="LEFT" relativeKey="$parent.LoadPolicyLabel" relativePoint="LEFT" x="180" y="0"/>
+                </Anchors>
+            </DropdownButton>
+            <Button parentKey="ResetButton" inherits="UIPanelButtonTemplate">
+                <Size x="140" y="22"/>
+                <Anchors>
+                    <Anchor point="TOPLEFT" relativeKey="$parent.LoadPolicyLabel" relativePoint="BOTTOMLEFT" x="0" y="-30"/>
+                </Anchors>
+            </Button>
+        </Frames>
+    </Frame>
+</Ui>
