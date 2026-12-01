@@ -1,12 +1,11 @@
-## Interface: 120000
+## Interface: 16001, 120000
 ## Title: Auctionite Config
-## Notes: Configuration panel for Auctionite. Loaded on demand.
+## Notes: Settings panel and /nite config option commands for Auctionite. Loaded on demand.
 ## Author: Auctionite
-## Version: 0.1.0
+## Version: 0.2.0
 ## Dependencies: Auctionite
 ## LoadOnDemand: 1
 ## X-Category: Auction
 
-# XML templates must load before the Lua that instantiates them.
 Frames/ConfigPanel.xml
 Config.lua
