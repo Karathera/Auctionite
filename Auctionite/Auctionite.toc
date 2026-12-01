@@ -1,12 +1,11 @@
-## Interface: 120000
+## Interface: 16001, 120000
 ## Title: Auctionite
-## Notes: Core addon for the Auctionite suite. Parent of all Auctionite Modules.
+## Notes: Build your own Auction House UI. Core: module system, widget toolkit, saved variables and loader for Auctionite addon modules.
 ## Author: Auctionite
-## Version: 0.1.0
-## SavedVariables: AuctioniteDB
-## X-Category: Auction
+## Version: 0.2.0
+## SavedVariables: AuctioniteDB, AuctioniteCFG
+## IconTexture: Interface\Icons\INV_Misc_Coin_01
 
-# Load order matters: enums first, then the core, then XML templates.
-Enums.lua
+Frames\Templates.xml
 Core.lua
-Frames/MainFrame.xml
+Modules\Widgets.lua
