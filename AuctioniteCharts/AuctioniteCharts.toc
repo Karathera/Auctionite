@@ -1,0 +1,13 @@
+## Interface: 120000
+## Title: Auctionite Charts
+## Notes: Braille charting widget for Auctionite Modules.
+## Author: Auctionite
+## Version: 0.1.0
+## Dependencies: Auctionite
+## LoadOnDemand: 1
+## X-Category: Auction
+
+# Lua defines the chart behaviour; the XML template is instantiated later.
+Braille.lua
+Charts.lua
+Frames/Chart.xml

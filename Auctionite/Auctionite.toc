@@ -1,0 +1,12 @@
+## Interface: 120000
+## Title: Auctionite
+## Notes: Core addon for the Auctionite suite. Parent of all Auctionite Modules.
+## Author: Auctionite
+## Version: 0.1.0
+## SavedVariables: AuctioniteDB
+## X-Category: Auction
+
+# Load order matters: enums first, then the core, then XML templates.
+Enums.lua
+Core.lua
+Frames/MainFrame.xml
