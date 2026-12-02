@@ -2,7 +2,7 @@
 ROOT = (arg[0]:match("^(.-)tests/[^/]*$") or "")
 dofile(ROOT .. "tests/harness.lua")
 local files = {
-  Auctionite = { "Auctionite/Core.lua" },
+  Auctionite = { "Auctionite/Core.lua", "Auctionite/Config.lua" },
   AuctioniteFrame = { "AuctioniteFrame/Components/Widgets.lua" },
   AuctioniteAuctions = { "AuctioniteAuctions/Components/AuctionHouse.lua", "AuctioniteAuctions/Components/AuctionFrame.lua",
                          "AuctioniteAuctions/Components/Market.lua" },

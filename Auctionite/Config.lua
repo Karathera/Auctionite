@@ -1,10 +1,5 @@
-local addonName = ...
 local nite = Auctionite
 local Enums = nite.Enums
-
-local Config = nite:RegisterModule(addonName, {
-    description = "Settings window page and /nite config",
-})
 
 local LogLevelLabels = {
     [Enums.LogLevel.Debug]   = "Debug",
@@ -26,12 +21,8 @@ local function SetCoreOption(key, value)
 end
 
 ---------------------------------------------------------------------------
--- Panel: the "Auctionite" page in Blizzard's Settings window
+-- Settings page: "Auctionite" in Blizzard's Settings window
 ---------------------------------------------------------------------------
-
-local Panel = Config:NewComponent("Panel", {
-    description = "Auctionite page in the Settings window (layout in Frames/ConfigPanel.xml)",
-})
 
 local function SetupEnumDropdown(dropdown, enum, labels, key)
     dropdown:SetupMenu(function(_, rootDescription)
@@ -49,13 +40,13 @@ local function SetupEnumDropdown(dropdown, enum, labels, key)
     end)
 end
 
--- WARN: this module is always loaded so the category exists before the Settings window first opens.
--- Clients without the Settings API get no page; /nite config still works.
-function Panel:OnInitialize()
-    if not Settings then return end
+-- WARN: runs on the core's Initialized event; clients without the Settings API get no page,
+-- and /nite config still works there.
+function nite:CreateSettingsPage()
+    if self.SettingsPage or not Settings then return end
     local frame = CreateFrame("Frame", nil, nil, "AuctioniteConfigPanelTemplate")
     frame.Title:SetText("Auctionite")
-    frame.Version:SetText("v" .. nite.Version)
+    frame.Version:SetText("v" .. self.Version)
     frame.LogLevelLabel:SetText("Log level")
     frame.LoadPolicyLabel:SetText("Load modules")
     frame.ShowLoginMessage.Text:SetText("Show login message")
@@ -67,44 +58,42 @@ function Panel:OnInitialize()
     frame.ResetButton:SetText("Reset to defaults")
     frame.ResetButton:SetScript("OnClick", function()
         nite:ResetConfig()
-        Panel:Refresh()
+        nite:RefreshSettingsPage()
     end)
-    frame:SetScript("OnShow", function() Panel:Refresh() end)
+    frame:SetScript("OnShow", function() nite:RefreshSettingsPage() end)
 
-    self.frame = frame
-    self.category = Settings.RegisterCanvasLayoutCategory(frame, "Auctionite")
-    Settings.RegisterAddOnCategory(self.category)
+    self.SettingsPage = frame
+    self.SettingsCategory = Settings.RegisterCanvasLayoutCategory(frame, "Auctionite")
+    Settings.RegisterAddOnCategory(self.SettingsCategory)
 end
 
-function Panel:Refresh()
-    local frame = self.frame
+function nite:RefreshSettingsPage()
+    local frame = self.SettingsPage
     if not frame then return end
-    frame.ShowLoginMessage:SetChecked(nite:GetConfig().ShowLoginMessage)
+    frame.ShowLoginMessage:SetChecked(self:GetConfig().ShowLoginMessage)
     frame.LogLevelDropdown:GenerateMenu()
     frame.LoadPolicyDropdown:GenerateMenu()
 end
 
-function Panel:Open()
-    if not self.category then
-        return nite:Print("this client has no Settings window page; use /nite config <path> [value]")
+function nite:OpenSettings()
+    if not self.SettingsCategory then
+        return self:Print("this client has no Settings window page; use /nite config <path> [value]")
     end
-    Settings.OpenToCategory(self.category:GetID())
+    Settings.OpenToCategory(self.SettingsCategory:GetID())
 end
 
+nite:RegisterCallback("Initialized", function() nite:CreateSettingsPage() end)
+
 ---------------------------------------------------------------------------
--- Options: /nite config over AuctioniteCFG
+-- /nite config over AuctioniteCFG
 ---------------------------------------------------------------------------
 
-local Options = Config:NewComponent("Options", {
-    description = "/nite config: list, read and change saved options",
-})
-
-Options.EnumOptions = {
+nite.EnumOptions = {
     [nite.Name .. ".LogLevel"]         = "LogLevel",
     [nite.Name .. ".ModuleLoadPolicy"] = "ModuleLoadPolicy",
 }
 
-function Options:RegisterEnumOption(path, enumName)
+function nite:RegisterEnumOption(path, enumName)
     self.EnumOptions[path] = enumName
 end
 
@@ -127,7 +116,7 @@ local function Resolve(path)
 end
 
 local function EnumFor(path)
-    local name = Options.EnumOptions[path]
+    local name = nite.EnumOptions[path]
     return name and Enums[name]
 end
 
@@ -180,48 +169,47 @@ local function SetValue(parent, key, path, value)
     local moduleName, componentName = path:match("^([^%.]+)%.([^%.]+)%.Enabled$")
     local component = moduleName and nite:GetComponent(moduleName .. "." .. componentName)
     if component and component.toggleable then
-        local ok, reason
-        if value then ok, reason = nite:EnableComponent(component) else ok, reason = nite:DisableComponent(component) end
-        return ok, reason
+        if value then return nite:EnableComponent(component) end
+        return nite:DisableComponent(component)
     end
     parent[key] = value
     return true
 end
 
-function Options:Run(arg)
+function nite:RunConfigCommand(arg)
     local first, rest = (arg or ""):match("^(%S*)%s*(.-)$")
-    if first == "" then return Panel:Open() end
+    if first == "" then return self:OpenSettings() end
 
     if first:lower() == "list" then
-        nite:Print("AuctioniteCFG:")
-        return PrintTree(nite.Config)
+        self:Print("AuctioniteCFG:")
+        return PrintTree(self.Config)
     end
 
     if first:lower() == "reset" then
         local moduleName, componentName = rest:match("^([^%.%s]*)%.?(%S*)$")
         if moduleName == "" then moduleName = nil end
         if componentName == "" then componentName = nil end
-        if not nite:ResetConfig(moduleName, componentName) then return nite:Print("unknown '" .. rest .. "'") end
-        Panel:Refresh()
-        return nite:Print((rest ~= "" and rest or nite.Name) .. " reset")
+        if not self:ResetConfig(moduleName, componentName) then return self:Print("unknown '" .. rest .. "'") end
+        self:RefreshSettingsPage()
+        return self:Print((rest ~= "" and rest or self.Name) .. " reset")
     end
 
     local parent, key, path = Resolve(first)
-    if not parent then return nite:Print("unknown option '" .. first .. "' (try /nite config list)") end
+    if not parent then return self:Print("unknown option '" .. first .. "' (try /nite config list)") end
     if type(parent[key]) == "table" then
-        nite:Print(path .. ":")
+        self:Print(path .. ":")
         return PrintTree(parent[key], path)
     end
-    if rest == "" then return nite:Print(path .. " = " .. FormatValue(path, parent[key])) end
+    if rest == "" then return self:Print(path .. " = " .. FormatValue(path, parent[key])) end
 
     local value = ParseValue(path, parent[key], rest)
-    if value == nil then return nite:Print("invalid value '" .. rest .. "' for " .. path) end
+    if value == nil then return self:Print("invalid value '" .. rest .. "' for " .. path) end
     local ok, reason = SetValue(parent, key, path, value)
-    if not ok then return nite:Print(path .. ": " .. tostring(reason)) end
-    nite:Fire("ConfigChanged", path, value)
-    Panel:Refresh()
-    nite:Print(path .. " = " .. FormatValue(path, value))
+    if not ok then return self:Print(path .. ": " .. tostring(reason)) end
+    self:Fire("ConfigChanged", path, value)
+    self:RefreshSettingsPage()
+    self:Print(path .. " = " .. FormatValue(path, value))
 end
 
-nite:RegisterCommand("config", function(arg) Options:Run(arg) end,
-    "config [list | reset [Module[.Component]] | <path> [value]] (no argument opens settings)", Options)
+nite:RegisterCommand("config", function(arg) nite:RunConfigCommand(arg) end,
+    "config [list | reset [Module[.Component]] | <path> [value]] (no argument opens settings)")
