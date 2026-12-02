@@ -1,13 +1,17 @@
-local A = Auctionite
-local Util = A.Util
-local W = A:NewModule("Widgets", { description = "Widget toolkit (scroll tables, trees, inputs, ...)" })
+local addonName = ...
+local nite = Auctionite
+local Util = nite.Util
+
+local Frame = nite:RegisterModule(addonName, { description = "Widget toolkit, widget gallery and the Auctionite window" })
+local W = Frame:NewComponent("Widgets", { description = "Widget toolkit (scroll tables, trees, inputs, ...)" })
 
 W.registry = {}
 W.order = {}
 W.counter = 0
 
--- WARN: templates with $parent-named children (search box, money input, check button, item button...)
--- collide on global names when created anonymously, so every templated widget gets a unique name.
+-- WARN: templated widgets get a unique frame name because Blizzard templates with $parent-named children
+-- (and their variants on older clients, which the Forever dump cannot rule out) need one. These names are
+-- the only frame globals Auctionite creates.
 function W:NextName(prefix)
     self.counter = self.counter + 1
     return "Auctionite" .. prefix .. self.counter
@@ -47,7 +51,7 @@ end
 function W.Mixin:Emit(event, ...)
     local list = self.handlers and self.handlers[event]
     if not list then return end
-    for _, handler in ipairs(list) do A.SafeCall(handler, self, ...) end
+    for _, handler in ipairs(list) do nite.SafeCall(handler, self, ...) end
 end
 
 local function showHoverTooltip(frame)
@@ -179,7 +183,7 @@ end)
 ---------------------------------------------------------------------------
 
 W:Register("Button", function(parent, opts)
-    local frame = CreateFrame("Button", nil, parent, "AuctioniteButtonTemplate")
+    local frame = CreateFrame("Button", W:NextName("Button"), parent, "AuctioniteButtonTemplate")
     frame:SetSize(opts.width or 120, opts.height or 24)
     frame:SetText(opts.text or "")
     frame:RegisterForClicks("LeftButtonUp", "RightButtonUp")
@@ -206,7 +210,7 @@ W:Register("ItemButton", function(parent, opts)
     -- WARN: the only widget method that needs the Auction House module. Auctionite.AH exists only after
     -- AuctioniteAuctions has loaded, so it is resolved at call time, never captured at file load.
     function frame:SetItemKey(itemKey, count)
-        local AH = assert(A.Module.AH, "Auctionite: SetItemKey needs AuctioniteAuctions (/auctionite load AuctioniteAuctions)")
+        local AH = assert(nite.Module.Auctions and nite.Module.Auctions.AH, "Auctionite: SetItemKey needs AuctioniteAuctions (/nite load Auctions)")
         self:Reset()
         self.itemKey = itemKey
         local info = AH:GetItemKeyInfo(itemKey)
@@ -777,7 +781,7 @@ W:Register("ScrollTable", function(parent, opts)
                 if r.rowData == nil then return end
                 if self.rowTooltip then
                     GameTooltip:SetOwner(r, "ANCHOR_RIGHT")
-                    A.SafeCall(self.rowTooltip, GameTooltip, r.rowData)
+                    nite.SafeCall(self.rowTooltip, GameTooltip, r.rowData)
                     GameTooltip:Show()
                 end
                 self:Emit("RowEnter", r.rowData, r)
@@ -972,8 +976,8 @@ StaticPopupDialogs["AUCTIONITE_CONFIRM"] = {
     text = "%s",
     button1 = ACCEPT,
     button2 = CANCEL,
-    OnAccept = function(_, data) if data and data.onAccept then A.SafeCall(data.onAccept) end end,
-    OnCancel = function(_, data) if data and data.onCancel then A.SafeCall(data.onCancel) end end,
+    OnAccept = function(_, data) if data and data.onAccept then nite.SafeCall(data.onAccept) end end,
+    OnCancel = function(_, data) if data and data.onCancel then nite.SafeCall(data.onCancel) end end,
     timeout = 0,
     whileDead = 1,
     hideOnEscape = 1,
@@ -987,7 +991,7 @@ end
 -- Gallery: a standalone window showing every widget (not used by the tab containers)
 ---------------------------------------------------------------------------
 
-local Gallery = A:NewModule("Gallery", {
+local Gallery = Frame:NewComponent("Gallery", {
     deps = { "Widgets" },
     toggleable = true,
     description = "/nite gallery opens a window that shows every widget",
@@ -995,18 +999,24 @@ local Gallery = A:NewModule("Gallery", {
 
 local PLACEHOLDER_NODES = { { key = "none", text = "Open the Auction House once to load categories" } }
 
--- WARN: Auctionite.AH belongs to AuctioniteAuctions, which may not be loaded; resolve it at call time.
+-- WARN: AH belongs to the AuctioniteAuctions module, which may not be loaded; resolve it at call time.
+local function GetAH()
+    return nite.Module.Auctions and nite.Module.Auctions.AH
+end
+
 local function categoryNodes()
-    return A.Module.AH and A.Module.AH:GetCategoryTree() or PLACEHOLDER_NODES
+    local AH = GetAH()
+    return AH and AH:GetCategoryTree() or PLACEHOLDER_NODES
 end
 
 local function timeLeftText(band)
-    return A.Module.AH and A.Module.AH.TimeLeftText(band) or tostring(band)
+    local AH = GetAH()
+    return AH and AH.TimeLeftText(band) or tostring(band)
 end
 
 function Gallery:Build()
     local window = W:Create("Window", UIParent, {
-        name = "AuctioniteGallery", title = "Auctionite widget gallery", width = 860, height = 580,
+        title = "Auctionite widget gallery", width = 860, height = 580,
         point = { "CENTER" },
     })
     local content = window.Content
@@ -1078,7 +1088,7 @@ function Gallery:Toggle()
 end
 
 function Gallery:OnInitialize()
-    A:RegisterCallback("Attached", function()
+    nite:RegisterCallback("Attached", function()
         if self.tree and self.isEnabled then self.tree:SetNodes(categoryNodes()) end
     end)
 end
@@ -1087,4 +1097,35 @@ function Gallery:OnDisable()
     if self.window then self.window:Hide() end
 end
 
-A:RegisterCommand("gallery", function() Gallery:Toggle() end, "toggle the widget gallery", "Gallery")
+nite:RegisterCommand("gallery", function() Gallery:Toggle() end, "toggle the widget gallery", Gallery)
+
+---------------------------------------------------------------------------
+-- Window: the Auctionite window (/nite show)
+---------------------------------------------------------------------------
+
+local Window = Frame:NewComponent("Window", {
+    deps = { "Widgets" },
+    description = "/nite show toggles the Auctionite window",
+    defaults = { Point = "CENTER", X = 0, Y = 0 },
+})
+
+function Window:Get()
+    if self.frame then return self.frame end
+    local frame = W:Create("Window", UIParent, { title = "Auctionite", width = 600, height = 420 })
+    local pos = self.config
+    frame:ClearAllPoints()
+    frame:SetPoint(pos.Point, UIParent, pos.Point, pos.X, pos.Y)
+    frame:HookScript("OnDragStop", function(f)
+        local point, _, _, x, y = f:GetPoint(1)
+        pos.Point, pos.X, pos.Y = point, x, y
+    end)
+    self.frame = frame
+    return frame
+end
+
+function Window:Toggle()
+    local frame = self:Get()
+    frame:SetShown(not frame:IsShown())
+end
+
+nite:RegisterCommand("show", function() Window:Toggle() end, "toggle the Auctionite window", Window)

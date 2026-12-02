@@ -2,7 +2,7 @@
 ..\..\Blizzard_SharedXML\UI.xsd">
 
 	<!-- WARN: every Blizzard template Auctionite uses is reached through an Auctionite* wrapper below.
-	     Widgets in Modules/Widgets.lua never name a Blizzard template directly, so restyling or replacing
+	     Widgets in Components/Widgets.lua never name a Blizzard template directly, so restyling or replacing
 	     one means editing a single node here. Parent-key names (Text, Low, High, Content, ...) are the
 	     contract the Lua code relies on. -->
 

@@ -20,7 +20,7 @@
         </Layers>
         <Scripts>
             <OnLoad>
-                Auctionite.Module.Charts:Attach(self);
+                Auctionite.Module.Charts.Chart:Attach(self);
             </OnLoad>
         </Scripts>
     </Frame>

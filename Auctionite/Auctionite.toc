@@ -1,11 +1,9 @@
-## Interface: 16001, 120000
+## Interface: 11507, 16001, 40402, 50500, 120000
 ## Title: Auctionite
-## Notes: Build your own Auction House UI. Core: module system, widget toolkit, saved variables and loader for Auctionite addon modules.
+## Notes: Core: creates the Auctionite global, loads Auctionite modules and runs /auctionite (/nite).
 ## Author: Auctionite
-## Version: 0.2.0
-## SavedVariables: AuctioniteDB, AuctioniteCFG
+## Version: 0.3.0
+## SavedVariables: AuctioniteCFG
 ## IconTexture: Interface\Icons\INV_Misc_Coin_01
 
-Frames\Templates.xml
 Core.lua
-Modules\Widgets.lua

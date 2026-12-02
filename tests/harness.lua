@@ -11,23 +11,51 @@ function H.NewPeer(name, opts)
   env._G = env
   local frames, timers = {}, {}
   env.timers = timers
+  local noop = function() end
+  local FrameMeta = { __index = function(_, k) if type(k) == "string" and k:match("^%u") then return noop end end }
   local function NewFrame()
-    local f = { events = {}, scripts = {} }
+    local f = setmetatable({ events = {}, scripts = {} }, FrameMeta)
     function f:RegisterEvent(e) self.events[e] = true end
     function f:UnregisterEvent(e) self.events[e] = nil end
     function f:SetScript(k, fn) self.scripts[k] = fn end
     function f:HookScript(k, fn) self.scripts[k] = fn end
     return f
   end
-  env.CreateFrame = function() local f = NewFrame() frames[#frames + 1] = f return f end
+  env.CreateFrame = function(_, _, _, template)
+    local f = NewFrame() frames[#frames + 1] = f
+    if template == "AuctioniteConfigPanelTemplate" then
+      for _, key in ipairs({ "Title", "Version", "LogLevelLabel", "LoadPolicyLabel", "ShowLoginMessage",
+                             "LogLevelDropdown", "LoadPolicyDropdown", "ResetButton" }) do f[key] = NewFrame() end
+      f.ShowLoginMessage.Text = NewFrame()
+    end
+    if template == "AuctioniteWindowTemplate" then f.TitleText = NewFrame(); f.Content = NewFrame() end
+    if template == "AuctioniteAuctionFrameTemplate" then
+      for _, key in ipairs({ "BuyTab", "SellTab", "AuctionsTab" }) do f[key] = NewFrame(); f[key].DebugBackground = NewFrame() end
+    end
+    return f
+  end
   env.FireEvent = function(e, ...) for _, f in ipairs(frames) do if f.events[e] and f.scripts.OnEvent then f.scripts.OnEvent(f, e, ...) end end end
+  -- opts.addons: { name=, lod=, enabled=, loadOn=, commands=, deps={} } in load order
   local addons = opts.addons or {}
   local loaded = { Auctionite = true }
   env.loadedAddOns = loaded
   local files = opts.files or {}
   local function find(n) for i, a in ipairs(addons) do if a.name == n or i == n then return a end end end
+  local function load(a)
+    if loaded[a.name] then return true end
+    for _, dep in ipairs(a.deps or {}) do
+      local d = find(dep); if d and not load(d) then return false end
+    end
+    env.LoadFiles(a.name); loaded[a.name] = true; env.FireEvent("ADDON_LOADED", a.name); return true
+  end
   env.C_AddOns = {
-    GetAddOnMetadata = function(n, f) local a = find(n) if f == "Version" then return "0.2.0" end return a and a.loadOn end,
+    GetAddOnMetadata = function(n, f)
+      local a = find(n)
+      if f == "Version" then return "0.3.0" end
+      if not a then return nil end
+      if f == "X-Auctionite-LoadOn" then return a.loadOn end
+      if f == "X-Auctionite-Commands" then return a.commands end
+    end,
     GetNumAddOns = function() return #addons end,
     GetAddOnInfo = function(n) local a = find(n) if a then return a.name, a.name, "", true end end,
     IsAddOnLoaded = function(n) local a = find(n) local key = a and a.name or n return loaded[key] or false, loaded[key] or false end,
@@ -36,7 +64,8 @@ function H.NewPeer(name, opts)
     DoesAddOnExist = function(n) return find(n) ~= nil or n == "Auctionite" end,
     LoadAddOn = function(n)
       local a = find(n); if not a then return false, "MISSING" end
-      env.LoadFiles(a.name); loaded[a.name] = true; env.FireEvent("ADDON_LOADED", a.name); return true
+      if a.enabled == false then return false, "DISABLED" end
+      return load(a)
     end,
   }
   env.LoadFiles = function(addon)
@@ -44,6 +73,9 @@ function H.NewPeer(name, opts)
     for _, file in ipairs(files[addon] or {}) do
       local chunk = assert(loadfile(root .. file)); setfenv(chunk, env); chunk(addon, ns)
     end
+  end
+  env.StartAddOns = function()
+    for _, a in ipairs(addons) do if not a.lod and a.enabled ~= false then load(a) end end
   end
   env.CopyTable = deepcopy
   env.wipe = function(t) for k in pairs(t) do t[k] = nil end return t end
@@ -85,12 +117,11 @@ function H.NewPeer(name, opts)
   }
   env.Enum = { SendAddonMessageResult = { Success = 0, AddonMessageThrottle = 3, ChannelThrottle = 8 } }
   env.AuctioniteDB, env.AuctioniteCFG = opts.db, opts.cfg
+  env.Settings = opts.settings
 
   env.LoadFiles("Auctionite")
   env.FireEvent("ADDON_LOADED", "Auctionite")
-  for _, a in ipairs(addons) do
-    if not a.lod and a.enabled ~= false then env.LoadFiles(a.name); loaded[a.name] = true; env.FireEvent("ADDON_LOADED", a.name) end
-  end
+  env.StartAddOns()
   if not opts.noLogin then env.FireEvent("PLAYER_LOGIN") end
   env.Name = name
   H.peers[name] = env

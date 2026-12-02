@@ -1,10 +1,12 @@
-## Interface: 16001, 120000
-## Title: Auctionite Sync
-## Notes: Peer-to-peer synchronization of Auctionite scan data with guild and group members.
+## Interface: 11507, 16001, 40402, 50500, 120000
+## Title: Auctionite |cff0F0C11[Sync]|r
+## Notes: Auctionite module: peer-to-peer sync of scan data with guild and group members.
 ## Author: Auctionite
-## Version: 0.2.0
-## Dependencies: Auctionite
-## X-Category: Auction
+## Version: 0.3.0
+## Dependencies: Auctionite, AuctioniteAuctions
+## LoadOnDemand: 1
+## X-Auctionite-LoadOn: AuctioniteAuctions
+## X-Auctionite-Commands: sync
 
-Protocol.lua
-Sync.lua
+Components\Protocol.lua
+Components\Exchange.lua

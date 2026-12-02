@@ -1,17 +1,31 @@
-local A = Auctionite
+local addonName = ...
+local nite = Auctionite
 
 local Enums = {
     -- WARN: durations are luaIndex values (1-3); the labels are the client's AUCTION_DURATION_* strings.
     AuctionDuration = { Short = 1, Medium = 2, Long = 3 },
+    AuctionHouseBackend = { Modern = 1, Legacy = 2 },
 }
-A:AddEnums(Enums)
+nite:AddEnums(Enums)
 
-local AH = A:NewModule("AH", { description = "C_AuctionHouse wrappers and Auction House helpers" })
+local Auctions = nite:RegisterModule(addonName, {
+    description = "Auction House: API wrappers, AuctionFrame overlay, tab containers, scan data",
+})
+
+local AH = Auctions:NewComponent("AH", { description = "Auction House API wrappers and helpers" })
+
+-- WARN: Classic Era / Anniversary have no C_AuctionHouse (legacy AuctionFrame API). The Legacy backend is
+-- not implemented yet (see TODO.md); on those clients every wrapper errors with a clear message.
+AH.Backend = C_AuctionHouse and Enums.AuctionHouseBackend.Modern or Enums.AuctionHouseBackend.Legacy
 
 local function call(name, ...)
+    if AH.Backend ~= Enums.AuctionHouseBackend.Modern then
+        error("Auctionite: the legacy Auction House backend is not implemented yet (AH:" .. name .. ")", 2)
+    end
     return C_AuctionHouse[name](...)
 end
 
+-- WARN: these Blizzard enums are nil on clients without C_AuctionHouse.
 AH.SortOrder = Enum.AuctionHouseSortOrder
 AH.Filter = Enum.AuctionHouseFilter
 AH.TimeLeftBand = Enum.AuctionHouseTimeLeftBand
@@ -21,12 +35,21 @@ AH.Duration = Enums.AuctionDuration
 
 AH.isOpen = false
 
--- WARN: this addon is normally loaded BY the AUCTION_HOUSE_SHOW event, so that event has already been
+function AH:IsSupported()
+    return self.Backend == Enums.AuctionHouseBackend.Modern
+end
+
+-- WARN: this module is normally loaded BY the AUCTION_HOUSE_SHOW event, so that event has already been
 -- dispatched when OnInitialize runs and the callback below never sees it. The initial state is queried instead.
 function AH:OnInitialize()
-    AH.isOpen = C_PlayerInteractionManager.IsInteractingWithNpcOfType(Enum.PlayerInteractionType.Auctioneer)
-    A:RegisterCallback("AUCTION_HOUSE_SHOW", function() AH.isOpen = true end)
-    A:RegisterCallback("AUCTION_HOUSE_CLOSED", function() AH.isOpen = false end)
+    local interaction = C_PlayerInteractionManager
+    AH.isOpen = interaction and Enum.PlayerInteractionType
+        and interaction.IsInteractingWithNpcOfType(Enum.PlayerInteractionType.Auctioneer) or false
+    nite:RegisterCallback("AUCTION_HOUSE_SHOW", function() AH.isOpen = true end)
+    nite:RegisterCallback("AUCTION_HOUSE_CLOSED", function() AH.isOpen = false end)
+    if not self:IsSupported() then
+        nite:Warn("AuctioniteAuctions: this client has the legacy Auction House; AH wrappers are not available yet")
+    end
 end
 
 ---------------------------------------------------------------------------
@@ -42,12 +65,15 @@ function AH:SupportsCopper() return call("SupportsCopperValues") end
 function AH:ShouldAutoPopulatePrice() return call("ShouldAutoPopulatePrice") end
 
 -- WARN: the TIME_LEFT_* strings are client globals, so they are looked up at call time, not cached.
-local TIME_LEFT_GLOBALS = {
-    [Enum.AuctionHouseTimeLeftBand.Short] = "TIME_LEFT_SHORT",
-    [Enum.AuctionHouseTimeLeftBand.Medium] = "TIME_LEFT_MEDIUM",
-    [Enum.AuctionHouseTimeLeftBand.Long] = "TIME_LEFT_LONG",
-    [Enum.AuctionHouseTimeLeftBand.VeryLong] = "TIME_LEFT_VERY_LONG",
-}
+-- Enum.AuctionHouseTimeLeftBand does not exist without C_AuctionHouse, so the map stays empty there.
+local TIME_LEFT_GLOBALS = {}
+if Enum.AuctionHouseTimeLeftBand then
+    local Band = Enum.AuctionHouseTimeLeftBand
+    TIME_LEFT_GLOBALS[Band.Short] = "TIME_LEFT_SHORT"
+    TIME_LEFT_GLOBALS[Band.Medium] = "TIME_LEFT_MEDIUM"
+    TIME_LEFT_GLOBALS[Band.Long] = "TIME_LEFT_LONG"
+    TIME_LEFT_GLOBALS[Band.VeryLong] = "TIME_LEFT_VERY_LONG"
+end
 
 function AH.TimeLeftText(band)
     local globalName = TIME_LEFT_GLOBALS[band]

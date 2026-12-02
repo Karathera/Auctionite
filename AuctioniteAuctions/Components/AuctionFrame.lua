@@ -1,10 +1,11 @@
 -- WARN: only hooksecurefunc / HookScript are used on Blizzard frames. Never replace a Blizzard method here;
 -- AuctionHouseFrame is a UIPanel and replaced methods taint the panel manager.
-local A = Auctionite
+local nite = Auctionite
+local Auctions = nite.Module.Auctions
 
-local Frame = A:NewModule("Frame", {
+local AuctionFrame = Auctions:NewComponent("AuctionFrame", {
     toggleable = true,
-    description = "AuctioniteFrame overlays AuctionHouseFrame and owns the tab containers",
+    description = "Overlays AuctionHouseFrame and owns the tab containers",
     defaults = {
         HideBlizzardContent = true,
         -- WARN: insets derived from Blizzard's anchors (SearchBar at y = -29; MoneyFrameBorder 6 + 19 high, + 2).
@@ -14,34 +15,36 @@ local Frame = A:NewModule("Frame", {
 
 -- WARN: the index is the Blizzard tab index (AuctionHouseFrame.Tabs = BuyTab, SellTab, AuctionsTab).
 local TAB_KEYS = { "buy", "sell", "auctions" }
-local CONTAINER_KEYS = { buy = "BuyTab", sell = "SellTab", auctions = "AuctionsTab" }   -- parentKeys in AuctioniteFrame.xml
+-- WARN: these must match the parentKeys in Frames/AuctionFrame.xml.
+local CONTAINER_KEYS = { buy = "BuyTab", sell = "SellTab", auctions = "AuctionsTab" }
 
-Frame.tabKeys = TAB_KEYS
-Frame.tabs = {}
+AuctionFrame.tabKeys = TAB_KEYS
+AuctionFrame.tabs = {}
 
-function Frame:OnInitialize()
-    self.frame = AuctioniteFrame
+function AuctionFrame:OnInitialize()
+    self.frame = CreateFrame("Frame", nil, UIParent, "AuctioniteAuctionFrameTemplate")
+    self.frame:Hide()
     for key, parentKey in pairs(CONTAINER_KEYS) do self.tabs[key] = self.frame[parentKey] end
 
-    A:RegisterCallback("ADDON_LOADED", function(name)
+    nite:RegisterCallback("ADDON_LOADED", function(name)
         if name == "Blizzard_AuctionHouseUI" then self:TryAttach() end
     end)
-    A:RegisterCallback("AUCTION_HOUSE_SHOW", function() self:TryAttach() end)
+    nite:RegisterCallback("AUCTION_HOUSE_SHOW", function() self:TryAttach() end)
 end
 
-function Frame:OnEnable()
+function AuctionFrame:OnEnable()
     self:TryAttach()
 end
 
-function Frame:OnDisable()
+function AuctionFrame:OnDisable()
     self.frame:Hide()
     self:RestoreBlizzard()
 end
 
-function Frame:GetFrame() return self.frame end
-function Frame:GetBlizzardFrame() return self.blizzard end
-function Frame:GetTab(key) return self.tabs[key] end
-function Frame:GetActiveTab() return self.activeTab, self.tabs[self.activeTab] end
+function AuctionFrame:GetFrame() return self.frame end
+function AuctionFrame:GetBlizzardFrame() return self.blizzard end
+function AuctionFrame:GetTab(key) return self.tabs[key] end
+function AuctionFrame:GetActiveTab() return self.activeTab, self.tabs[self.activeTab] end
 
 ---------------------------------------------------------------------------
 -- Attaching
@@ -51,7 +54,7 @@ function Frame:GetActiveTab() return self.activeTab, self.tabs[self.activeTab] e
 -- first Auction House visit (or an explicit load). TryAttach is safe to call any time. Auctionite normally
 -- loads this add-on from inside AUCTION_HOUSE_SHOW or the Blizzard add-on's ADDON_LOADED, after which
 -- OnEnable attaches at once; the callbacks cover loading it earlier (/nite load) than the Auction House.
-function Frame:TryAttach()
+function AuctionFrame:TryAttach()
     local ah = _G.AuctionHouseFrame
     if self.blizzard or not self.isEnabled or not ah then return end
     self.blizzard = ah
@@ -60,10 +63,10 @@ function Frame:TryAttach()
     self:Layout()
     self:InstallHooks()
     self:Refresh()
-    A:Fire("Attached", self.frame, ah)
+    nite:Fire("Attached", self.frame, ah)
 end
 
-function Frame:Layout()
+function AuctionFrame:Layout()
     local ah, layout = self.blizzard, self.config.Layout
     if not ah then return end
     self.frame:ClearAllPoints()
@@ -71,12 +74,12 @@ function Frame:Layout()
     self.frame:SetPoint("BOTTOMRIGHT", ah, "BOTTOMRIGHT", -layout.Right, layout.Bottom)
 end
 
-function Frame:SetLayout(side, pixels)
+function AuctionFrame:SetLayout(side, pixels)
     self.config.Layout[side] = pixels
     self:Layout()
 end
 
-function Frame:InstallHooks()
+function AuctionFrame:InstallHooks()
     if self.hooked then return end
     self.hooked = true
     local ah = self.blizzard
@@ -98,11 +101,11 @@ end
 -- Blizzard content
 ---------------------------------------------------------------------------
 
-function Frame:IsHidingBlizzard()
+function AuctionFrame:IsHidingBlizzard()
     return self.isEnabled and self.blizzard ~= nil and self.config.HideBlizzardContent
 end
 
-function Frame:HideBlizzardContent()
+function AuctionFrame:HideBlizzardContent()
     local ah = self.blizzard
     for _, names in pairs(AuctionHouseFrameDisplayMode) do
         for _, name in ipairs(names) do
@@ -112,7 +115,7 @@ function Frame:HideBlizzardContent()
 end
 
 -- WARN: calling ah:SetDisplayMode(sameMode) would do nothing, so the current mode's frames are shown directly.
-function Frame:RestoreBlizzard()
+function AuctionFrame:RestoreBlizzard()
     local ah = self.blizzard
     local mode = ah and ah:GetDisplayMode()
     if not mode then return end
@@ -125,64 +128,64 @@ end
 
 -- WARN: ItemBuy and CommoditiesBuy are not in Blizzard's tabsForDisplayMode, but the Buy tab stays
 -- selected for them, so the selected tab index is the reliable source.
-function Frame:ResolveTab()
+function AuctionFrame:ResolveTab()
     return TAB_KEYS[PanelTemplates_GetSelectedTab(self.blizzard) or 1]
 end
 
-function Frame:ActivateTab(key)
+function AuctionFrame:ActivateTab(key)
     local previous = self.activeTab
     for otherKey, container in pairs(self.tabs) do
         if otherKey ~= key and container:IsShown() then
             container:Hide()
-            A:Fire("TabHidden", otherKey, container)
+            nite:Fire("TabHidden", otherKey, container)
         end
     end
     self.activeTab = key
     local container = self.tabs[key]
     if not container:IsShown() then
         container:Show()
-        A:Fire("TabShown", key, container, previous)
+        nite:Fire("TabShown", key, container, previous)
     end
 end
 
-function Frame:SelectTab(key)
+function AuctionFrame:SelectTab(key)
     for index, tabKey in ipairs(TAB_KEYS) do
         if tabKey == key then self.blizzard.Tabs[index]:Click() end
     end
 end
 
-function Frame:Refresh()
+function AuctionFrame:Refresh()
     if not (self.isEnabled and self.blizzard) then return end
     self.frame:Show()
     if self.config.HideBlizzardContent then self:HideBlizzardContent() end
     self:ActivateTab(self:ResolveTab())
 end
 
-function Frame:OnTabInit(key, builder)
+function AuctionFrame:OnTabInit(key, builder)
     local container = assert(self.tabs[key], "Auctionite: unknown tab '" .. tostring(key) .. "'")
     container.builders = container.builders or {}
     if container.builders[builder] then return end
     container.builders[builder] = true
-    A.SafeCall(builder, container, self)
+    nite.SafeCall(builder, container, self)
 end
 
-A:RegisterCommand("layout", function(arg)
+nite:RegisterCommand("layout", function(arg)
     local side, pixels = arg:match("^(%a+)%s+(-?%d+)$")
     side = side and (side:sub(1, 1):upper() .. side:sub(2):lower())
-    if side and Frame.config.Layout[side] then
-        Frame:SetLayout(side, tonumber(pixels))
+    if side and AuctionFrame.config.Layout[side] then
+        AuctionFrame:SetLayout(side, tonumber(pixels))
     else
-        local layout = Frame.config.Layout
-        A:Print(("left=%d right=%d top=%d bottom=%d"):format(layout.Left, layout.Right, layout.Top, layout.Bottom))
+        local layout = AuctionFrame.config.Layout
+        nite:Print(("left=%d right=%d top=%d bottom=%d"):format(layout.Left, layout.Right, layout.Top, layout.Bottom))
     end
-end, "layout <left|right|top|bottom> <pixels>", "Frame")
+end, "layout <left|right|top|bottom> <pixels>", AuctionFrame)
 
 ---------------------------------------------------------------------------
 -- Tabs module: build your UI in these functions
 ---------------------------------------------------------------------------
 
-local Tabs = A:NewModule("Tabs", {
-    deps = { "Frame" },
+local Tabs = Auctions:NewComponent("Tabs", {
+    deps = { "AuctionFrame" },
     toggleable = true,
     description = "Builders for the buy, sell and auctions tab containers",
 })
@@ -197,19 +200,19 @@ function Tabs.Auctions(container, frame)
 end
 
 function Tabs:OnEnable()
-    Frame:OnTabInit("buy", self.Buy)
-    Frame:OnTabInit("sell", self.Sell)
-    Frame:OnTabInit("auctions", self.Auctions)
+    AuctionFrame:OnTabInit("buy", self.Buy)
+    AuctionFrame:OnTabInit("sell", self.Sell)
+    AuctionFrame:OnTabInit("auctions", self.Auctions)
 end
 
 ---------------------------------------------------------------------------
 -- Debug module: tint tab containers and report Blizzard frame state
 ---------------------------------------------------------------------------
 
-local AH = A.Module.AH
+local AH = Auctions.AH
 
-local Debug = A:NewModule("Debug", {
-    deps = { "Frame" },
+local Debug = Auctions:NewComponent("Debug", {
+    deps = { "AuctionFrame" },
     toggleable = true,
     enabledByDefault = false,
     description = "Tints tab containers; /nite state prints frame state",
@@ -222,7 +225,7 @@ local TINTS = {
 }
 
 function Debug:SetTint(shown)
-    for key, container in pairs(Frame.tabs) do
+    for key, container in pairs(AuctionFrame.tabs) do
         container.DebugBackground:SetColorTexture(unpack(TINTS[key]))
         container.DebugBackground:SetShown(shown)
     end
@@ -231,10 +234,10 @@ end
 function Debug:OnEnable() self:SetTint(true) end
 function Debug:OnDisable() self:SetTint(false) end
 
-A:RegisterCommand("state", function()
-    local ah = Frame:GetBlizzardFrame()
-    if not ah then return A:Print("AuctionHouseFrame not attached yet") end
-    A:Print("active tab:", tostring(Frame:GetActiveTab()),
+nite:RegisterCommand("state", function()
+    local ah = AuctionFrame:GetBlizzardFrame()
+    if not ah then return nite:Print("AuctionHouseFrame not attached yet") end
+    nite:Print("active tab:", tostring(AuctionFrame:GetActiveTab()),
         "| Blizzard tab:", tostring(PanelTemplates_GetSelectedTab(ah)),
         "| AH open:", tostring(AH:IsOpen()))
-end, "print attach and tab state", "Debug")
+end, "print attach and tab state", Debug)
