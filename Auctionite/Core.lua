@@ -335,6 +335,44 @@ function nite:Fire(event, ...)
 end
 
 ---------------------------------------------------------------------------
+-- State: runtime state shared between modules (never saved)
+---------------------------------------------------------------------------
+
+nite.State = { [addonName] = { LoggedIn = false } }
+
+local function StateParent(path, create)
+    local parent, key = nite.State, nil
+    for part in path:gmatch("[^%.]+") do
+        if key then
+            if type(parent[key]) ~= "table" then
+                if not create then return nil end
+                parent[key] = {}
+            end
+            parent = parent[key]
+        end
+        key = part
+    end
+    return parent, key
+end
+
+function nite:GetState(path)
+    local parent, key = StateParent(path, false)
+    if parent and key then return parent[key] end
+end
+
+-- WARN: fires StateChanged only when the value changes; tables are compared by reference, so replace a
+-- table to signal a change instead of mutating it in place.
+function nite:SetState(path, value)
+    local parent, key = StateParent(path, true)
+    assert(key, "Auctionite: empty state path")
+    local old = parent[key]
+    if old == value then return false end
+    parent[key] = value
+    self:Fire("StateChanged", path, value, old)
+    return true
+end
+
+---------------------------------------------------------------------------
 -- Modules and components
 ---------------------------------------------------------------------------
 
@@ -366,6 +404,8 @@ function nite:RegisterModule(addon, opts)
     }
     for key, fn in pairs(ModuleMethods) do module[key] = fn end
     self.Module[name] = module
+    self.State[name] = self.State[name] or {}
+    module.state = self.State[name]
     self:InitializeConfig()
     if type(self.Config[name]) ~= "table" then self.Config[name] = {} end
     module.config = self.Config[name]
@@ -392,6 +432,8 @@ function ModuleMethods:NewComponent(name, opts)
         description      = opts.description or "",
         isEnabled        = false,
     }
+    nite.State[self.name][name] = nite.State[self.name][name] or {}
+    component.state = nite.State[self.name][name]
     self[name] = component
     self.Components[name] = component
     table.insert(nite.ComponentOrder, component)
@@ -488,7 +530,7 @@ function nite:InitializeComponents()
             if component.OnInitialize then safecall(component.OnInitialize, component) end
         end
     end
-    if self.LoggedIn then self:EnablePendingComponents() end
+    if self.State[addonName].LoggedIn then self:EnablePendingComponents() end
 end
 
 function nite:EnablePendingComponents()
@@ -774,7 +816,7 @@ function nite:Initialize()
 end
 
 function nite:OnLogin()
-    self.LoggedIn = true
+    self:SetState(addonName .. ".LoggedIn", true)
     self:EnablePendingComponents()
     if self:GetConfig().ShowLoginMessage then
         self:Print("v" .. self.Version, "loaded. Type /nite for commands.")
