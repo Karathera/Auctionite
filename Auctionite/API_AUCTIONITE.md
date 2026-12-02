@@ -1,84 +1,105 @@
 # API_AUCTIONITE
 
-Reference for every Auctionite-specific global, table, function, method and variable. Blizzard APIs are documented separately in [API_BLIZZARD.md](API_BLIZZARD.md); design rationale is in [DESIGN.md](DESIGN.md); planned work is in [TODO.md](TODO.md).
+Reference for every Auctionite global, table, function, method and field. Blizzard APIs are in [API_BLIZZARD.md](API_BLIZZARD.md); design decisions in [DESIGN.md](DESIGN.md); planned work in [TODO.md](TODO.md).
+
+## Terms
+
+These three words are used strictly throughout the documentation and the code:
+
+| Term | Meaning | Examples |
+|---|---|---|
+| **core** | The `Auctionite` addon. It creates the `Auctionite` global, loads modules, and runs the `/auctionite` command (alias `/nite`). It also holds the API wrappers and `Util` that more than one module uses, and the Auctionite settings (Settings page and `/nite config`). | `Auctionite/Core.lua`, `Auctionite/Config.lua` |
+| **module** | An addon named `Auctionite<Name>` that the core loads if it is installed. It registers itself at `Auctionite.Module[Name]` and appends its commands to `/auctionite`. | AuctioniteFrame, AuctioniteAuctions, AuctioniteCharts, AuctioniteSync |
+| **component** | A piece inside a module, at `Auctionite.Module[Name][Component]`, with optional dependencies, toggle, settings and lifecycle. | `Auctionite.Module.Auctions.AH`, `Auctionite.Module.Frame.Widgets` |
 
 ## Conventions
 
-- **Types** are Lua types. `T?` means the value may be `nil`; `T[]` is an array of `T`; `table<K, V>` is a map. Structure types such as `ItemKey` or `AuctionHouseSortOrder` are Blizzard's, listed in [API_BLIZZARD.md](API_BLIZZARD.md#3-c_auctionhouse).
-- **Calling style:** stateful namespaces (`Auctionite`, modules) use a colon (`AH:Browse()`); stateless helpers (`Auctionite.Util`, `Auctionite.SafeCall`) use a dot.
-- **Examples** are complete and minimal. The `local` lines at the top of each example are the only setup needed; everything else is available once the addon has loaded. Examples that touch the Auction House need it to be open.
-- **Namespaces:** every module is a plain table at `Auctionite.Module.<ModuleName>`. See [the module object](#3-the-module-object-and-lifecycle).
-- **Addons:** the core `Auctionite` holds the module system, `Util`, `Widgets` and `Gallery`. Every other addon whose folder name starts with `Auctionite` is an **addon module**: `AuctioniteAuctions` (`AH`, `Frame`, `Tabs`, `Debug`, load-on-demand), `AuctioniteConfig` (`Config`, load-on-demand), `AuctioniteCharts` (`Charts`, load-on-demand) and `AuctioniteSync` (`Sync`, always loaded when enabled). A module of a load-on-demand addon is `nil` until the core has loaded that addon (see [Addon modules](#24-addon-modules)); load one by hand with `/nite load <AddonName>`.
-- **Saved variable keys** are PascalCase (`ShowLoginMessage`, `Layout.Top`); the `version` field of each saved variable is lowercase.
+- **Types** are Lua types. `T?` means the value may be `nil`; `T[]` is an array of `T`; `table<K, V>` is a map. Blizzard structure types (`ItemKey`, ...) are in [API_BLIZZARD.md](API_BLIZZARD.md#3-c_auctionhouse).
+- **Calling style:** the core and components use a colon (`AH:Browse()`); stateless helpers use a dot (`Auctionite.Util.FormatMoney()`, `Auctionite.SafeCall()`).
+- **`nite`:** code that uses the `Auctionite` global often aliases it locally with `local nite = Auctionite`. Examples do the same.
+- **Examples** are complete and minimal. Components of load-on-demand modules exist only once their module has loaded; load one with `/nite load <Name>`.
+- **Saved variable keys** are PascalCase; each saved variable's `version` field is lowercase.
 
 ## 1. Globals
 
+Auctionite creates only the globals WoW requires.
+
 | Global | Type | Defined in | Purpose |
 |---|---|---|---|
-| `Auctionite` | `table` | `Auctionite/Core.lua` | The core's addon namespace (aliased `Nite` inside the core). Everything Auctionite provides lives under it. |
-| `AuctioniteDB` | `table` | saved variable (`Auctionite.toc`) | Saved scan data. See [SavedVariables](#14-savedvariables). |
-| `AuctioniteCFG` | `table` | saved variable (`Auctionite.toc`) | Saved configuration, grouped by module. See [SavedVariables](#14-savedvariables). |
-| `AuctioniteMainWindow` | `Frame?` | `Core.lua` (`Auctionite:GetMainWindow`) | The Auctionite window; created the first time it is shown. |
-| `AuctioniteGallery` | `Frame?` | `Modules/Widgets.lua` | The widget gallery window; created the first time it is shown. |
-| `AuctioniteFrame` | `Frame?` | `AuctioniteAuctions/Frames/AuctioniteFrame.xml` | The base frame that overlays `AuctionHouseFrame`. Children: `BuyTab`, `SellTab`, `AuctionsTab`. `nil` until `AuctioniteAuctions` has loaded. |
-| `AuctioniteFrameBuyTab`, `AuctioniteFrameSellTab`, `AuctioniteFrameAuctionsTab` | `Frame?` | `AuctioniteAuctions/Frames/AuctioniteFrame.xml` | The three tab containers (same objects as `AuctioniteFrame.BuyTab`, ...). |
-| `SLASH_AUCTIONITE1`, `SLASH_AUCTIONITE2` | `string` | `Core.lua` | `/auctionite` and `/nite`. |
-| `SlashCmdList.AUCTIONITE` | `fun(msg: string)` | `Core.lua` | Slash handler; dispatches to commands registered with `Auctionite:RegisterCommand`. |
-| `StaticPopupDialogs.AUCTIONITE_CONFIRM` | `table` | `Modules/Widgets.lua` | Dialog used by `Widgets:Confirm`. |
-| `Auctionite*Template` | XML templates | see [XML templates](#15-xml-templates) | Virtual templates; also `AuctioniteConfigPanelTemplate` and `AuctioniteChartTemplate`. |
+| `Auctionite` | `table` | `Auctionite/Core.lua` | The core's table; modules register under `Auctionite.Module`. |
+| `SLASH_AUCTIONITE1`, `SLASH_AUCTIONITE2`, `SlashCmdList.AUCTIONITE` | `string`, `function` | `Auctionite/Core.lua` | `/auctionite` and its alias `/nite`. |
+| `AuctioniteCFG` | `table` | saved variable of the core | Configuration, grouped by module and component. |
+| `AuctioniteDB` | `table?` | saved variable of AuctioniteAuctions | Scan data; exists once AuctioniteAuctions has loaded. |
+| `Auctionite<Widget><n>` | `Frame` | `Widgets:NextName` | Generated names of templated widgets whose Blizzard templates need a frame name (see [Widgets](#511-component-functions-and-fields)). |
+
+`StaticPopupDialogs.AUCTIONITE_CONFIRM` (used by `Widgets:Confirm`) is an entry in Blizzard's table, not a new global. Virtual XML template names (`Auctionite*Template`) live in the client's template registry, not in `_G`.
 
 ```lua
-print(Auctionite.Version, AuctioniteDB.version, AuctioniteCFG.version)
-if AuctioniteFrame then print(AuctioniteFrameBuyTab == AuctioniteFrame.BuyTab) end
+local nite = Auctionite
+print(nite.Version, AuctioniteCFG.version, AuctioniteDB and AuctioniteDB.version)
 ```
 
-## 2. Auctionite (root table)
+## 2. Core (`Auctionite`)
 
-Defined in `Auctionite/Core.lua`.
+Defined in `Auctionite/Core.lua`. The core is not a module: it has no entry in `Auctionite.Module`.
 
 ### 2.1 Fields
 
 | Field | Type | Meaning |
 |---|---|---|
-| `Name` | `string` | The core's folder name, `"Auctionite"`. |
+| `Name` | `string` | `"Auctionite"`. |
 | `Version` | `string` | The `## Version` toc field, or `"dev"`. |
-| `ModulePrefix` | `string` | `"Auctionite"`: addons starting with it (other than the core) are addon modules. |
-| `ConfigAddOn` | `string` | `"AuctioniteConfig"`. |
-| `LoadOnField` | `string` | `"X-Auctionite-LoadOn"`, the toc field holding an addon module's load triggers. |
-| `Enums` | `table<string, table>` | Every loaded enum. See [Enums](#13-enums). |
-| `Module` | `table<string, Module>` | Registered modules by name. |
-| `ModuleOrder` | `Module[]` | Registration order until the first initialization, dependency order afterwards. |
-| `AddOns` | `table<string, AddOnEntry>` | Discovered addon modules. See [Addon modules](#24-addon-modules). |
-| `Util` | `table` | [Util](#4-auctioniteutil). |
-| `DB` | `table?` | `AuctioniteDB`; `nil` until the core's `ADDON_LOADED`. |
-| `Config` | `table` | `AuctioniteCFG` once loaded (before that, `nil`). `Config.Auctionite` holds the core's settings, `Config[moduleName]` each module's. |
-| `Defaults` | `{ DB: table, Config: table }` | Defaults merged into `AuctioniteDB` and `AuctioniteCFG.Auctionite`. |
-| `Migrations` | `{ DB: table<number, function>, CFG: table<number, function> }` | Upgrade steps by from-version. Empty in version 1. |
-| `SettingsCanvas` | `Frame?` | Empty canvas registered as the "Auctionite" Settings category; `AuctioniteConfig` fills it. |
-| `SettingsCategory` | `table?` | The Settings category object. |
-| `MainWindow` | `Frame?` | `AuctioniteMainWindow` once created. |
-| `LoggedIn` | `boolean?` | `true` from `PLAYER_LOGIN` on. |
+| `ModulePrefix` | `string` | `"Auctionite"`; an addon named with it (other than the core) is a module. |
+| `LoadOnField` | `string` | `"X-Auctionite-LoadOn"`: toc field with a module's load triggers. |
+| `CommandField` | `string` | `"X-Auctionite-Commands"`: toc field with the commands a load-on-demand module provides. |
+| `Enums` | `table<string, table>` | Every loaded enum ([Enums](#9-enums)). |
+| `API` | `table` | Blizzard API wrappers ([2.2](#22-functions)). |
+| `Util` | `table` | Shared helpers ([2.3](#23-util)). |
+| `Module` | `table<string, Module>` | Registered modules by name (`Frame`, `Auctions`, ...). |
+| `ComponentOrder` | `Component[]` | Every component, in dependency order after initialization. |
+| `Available` | `table<string, ModuleInfo>` | Installed modules found by `ScanModules`, loaded or not ([2.5](#25-loading-modules)). |
+| `Config` | `table?` | `AuctioniteCFG`; `Config.Auctionite` holds the core's settings, `Config[Module][Component]` a component's. |
+| `Defaults` | `table` | Core settings defaults: `ShowLoginMessage = true`, `LogLevel = Info`, `ModuleLoadPolicy = OnAuctionHouseShow`. |
+| `Migrations` | `table<number, function>` | `AuctioniteCFG` upgrade steps by from-version (empty in version 1). |
+| `LoggedIn` | `boolean?` | `true` from `PLAYER_LOGIN`. |
 
 ```lua
-local A = Auctionite
-print(A.Name, A.Version, A.Config.Auctionite.LogLevel)
-for name, module in pairs(A.Module) do print(name, module.isEnabled) end
+local nite = Auctionite
+print(nite.Config.Auctionite.LogLevel)
+for name, module in pairs(nite.Module) do print(name, module.addon) end
 ```
 
 ### 2.2 Functions
+
+#### API wrappers (`Auctionite.API`)
+
+One codebase runs on every client, so Blizzard functions that differ between clients and are used by more than one module are resolved once in the core. Module-specific wrappers live in their component (for example the chat wrappers in `Sync.Exchange`, the Auction House wrappers in `Auctions.AH`).
+
+| Wrapper | Resolves to | Notes |
+|---|---|---|
+| `API.GetAddOnMetadata`, `API.GetNumAddOns`, `API.GetAddOnInfo`, `API.IsAddOnLoadOnDemand`, `API.LoadAddOn` | `C_AddOns.*`, else the legacy globals | |
+| `API.IsAddOnLoaded(name)` | `IsAddOnLoaded` | Returns a single boolean (first return value). |
+| `API.DoesAddOnExist(name)` | `C_AddOns.DoesAddOnExist`, else `GetAddOnInfo(name) ~= nil` | |
+| `API.IsAddOnDisabled(name)` | `GetAddOnEnableState` | Handles the `(name, character)` vs `(character, name)` argument order. |
+| `API.GetAutoCompleteRealms` | `C_AutoComplete.GetAutoCompleteRealms`, else the global | May be `nil`. |
+| `API.GetItemQualityColor` | `C_Item.GetItemQualityColor`, else the global | |
+
+```lua
+local API = Auctionite.API
+print(API.IsAddOnLoaded("AuctioniteAuctions"), API.IsAddOnDisabled("AuctioniteSync"))
+```
 
 #### Enums
 
 | Function | Description |
 |---|---|
-| `Auctionite:AddEnums(enums)` | Appends `enums` (`table<string, table>`) to `Auctionite.Enums`. Asserts if a name is already taken by a different table. Called at the top of every file that defines enums. |
-| `Auctionite:GetEnumKey(enum, value)` | Returns the key whose value is `value`, or `nil`. |
-| `Auctionite:IsEnumValue(enum, value)` | `true` if `value` is a member of `enum`. |
+| `Auctionite:AddEnums(enums)` | Appends `enums` (`table<string, table>`) to `Auctionite.Enums`; asserts if a name is taken by a different table. Called at the top of every file that defines enums. |
+| `Auctionite:GetEnumKey(enum, value)` | The key whose value is `value`, or `nil`. |
+| `Auctionite:IsEnumValue(enum, value)` | `true` if `value` belongs to `enum`. |
 
 ```lua
-local A = Auctionite
-A:AddEnums({ PriceSource = { Scan = 1, Sync = 2 } })
-print(A:GetEnumKey(A.Enums.PriceSource, 2))  --> Sync
+local nite = Auctionite
+print(nite:GetEnumKey(nite.Enums.LogLevel, 3))  --> Warning
 ```
 
 #### Logging
@@ -86,237 +107,107 @@ print(A:GetEnumKey(A.Enums.PriceSource, 2))  --> Sync
 | Function | Description |
 |---|---|
 | `Auctionite.SafeCall(fn, ...)` | Calls `fn(...)` in `pcall`; reports errors through `geterrorhandler()`. Returns `true` when `fn` did not error. |
-| `Auctionite:Print(...)` | Prints to chat with the `Auctionite:` prefix (`tostringall`). |
-| `Auctionite:Log(level, ...)` | Prints `[Level] ...` when `level` (an `Enums.LogLevel`) is at least `Config.Auctionite.LogLevel`. |
+| `Auctionite:Print(...)` | Chat output with the `Auctionite:` prefix. |
+| `Auctionite:Log(level, ...)` | Prints `[Level] ...` when `level` (`Enums.LogLevel`) is at least `Config.Auctionite.LogLevel`. |
 | `Auctionite:Debug(...)`, `:Warn(...)`, `:Error(...)` | `Log` at `Debug`, `Warning`, `Error`. |
 
 ```lua
-local A = Auctionite
-A:Warn("price looks wrong:", 12345)
-Auctionite.SafeCall(error, "reported, not thrown")
+Auctionite:Warn("price looks wrong:", 12345)
 ```
 
 #### Saved variables and configuration
 
 | Function | Description |
 |---|---|
-| `Auctionite:InitializeSavedVariables()` | Creates `AuctioniteDB` / `AuctioniteCFG`, runs migrations, merges defaults. Idempotent; called on the core's `ADDON_LOADED`. |
-| `Auctionite:GetConfig(group?)` | Returns `AuctioniteCFG[group]`; `group` defaults to `"Auctionite"` (core settings). |
-| `Auctionite:ResetConfig(group?)` | Wipes the group in place and re-applies its defaults; a module keeps its `Enabled` flag. Fires `ConfigReset`. Returns `false` for an unknown group. |
+| `Auctionite:InitSavedVariable(globalName, version, defaults?, migrations?)` | Creates the saved variable if needed, checks its `version` (a positive integer), runs `migrations[from]` steps up to `version`, merges `defaults`, and returns it. A newer version on disk is left untouched with a warning. Used by the core for `AuctioniteCFG` and by AuctioniteAuctions for `AuctioniteDB`. |
+| `Auctionite:InitializeConfig()` | Initializes `AuctioniteCFG` and the core group `AuctioniteCFG.Auctionite`. Idempotent. |
+| `Auctionite:GetConfig()` | `AuctioniteCFG.Auctionite` (the core's settings). |
+| `Auctionite:ResetConfig(moduleName?, componentName?)` | Resets the core settings (no arguments), every component of a module, or one component. Tables are wiped in place; components keep `Enabled`. Fires `ConfigReset`. Returns `false` for an unknown name. |
 
 ```lua
-local A = Auctionite
-A:GetConfig().ShowLoginMessage = false
-A:ResetConfig("Frame")
+local nite = Auctionite
+nite:GetConfig().ShowLoginMessage = false
+nite:ResetConfig("Auctions", "AuctionFrame")
 ```
 
-> **WARN:** `ResetConfig` keeps the same table, so `module.config` references stay valid. Never replace `AuctioniteCFG[group]` with a new table.
-
-#### Scan data
-
-Scan data lives in `AuctioniteDB.ScanData[realmKey][itemKey] = { Time, Price, Quantity }`. See [TODO.md](TODO.md) for the planned provenance and category timestamps.
-
-| Function | Description |
-|---|---|
-| `Auctionite:GetRealmKey()` | Key of the connected-realm group: the alphabetically first realm of `GetNormalizedRealmName()` and `GetAutoCompleteRealms()`, without spaces or hyphens. |
-| `Auctionite:GetScanData(realmKey?)` | Returns the realm's table (created if needed) and the realm key. |
-| `Auctionite.IsNewerScanEntry(current, time, price, quantity)` | Last-writer-wins rule: newer `time`, then higher `price`, then higher `quantity`. `true` if `current` is `nil`. |
-| `Auctionite:MergeScanEntry(realmKey, itemKey, time, price, quantity)` | Stores the observation if it is newer. Returns `changed` and a copy of the replaced entry (or `nil`). |
-
-```lua
-local A = Auctionite
-local changed = A:MergeScanEntry(A:GetRealmKey(), "2589", GetServerTime(), 1250, 20)
-if changed then A:Fire("ScanDataUpdated", A:GetRealmKey(), 1, "MyScanner") end
-```
+> **WARN:** Never replace a config table with a new one; components hold references to theirs.
 
 #### Callbacks and events
 
 | Function | Description |
 |---|---|
-| `Auctionite:RegisterEvent(event)` | Registers a WoW event on the shared event frame through `pcall`; returns whether the client knows it. |
-| `Auctionite:RegisterCallback(event, fn, owner?)` | ALL_CAPS names are WoW events (registered automatically); anything else is an Auctionite event. With `owner`, `fn(owner, ...)` is called, else `fn(...)`. |
-| `Auctionite:UnregisterCallback(event, fnOrOwner)` | Removes every callback for `event` with that function or owner. |
-| `Auctionite:Fire(event, ...)` | Calls the callbacks of `event` through `SafeCall`, over a snapshot of the list. |
+| `Auctionite:RegisterEvent(event)` | Registers a WoW event on the core's event frame through `pcall`; returns whether the client knows it. |
+| `Auctionite:RegisterCallback(event, fn, owner?)` | ALL_CAPS names are WoW events (registered automatically); anything else is an Auctionite event. With `owner`, calls `fn(owner, ...)`, else `fn(...)`. |
+| `Auctionite:UnregisterCallback(event, fnOrOwner)` | Removes the matching callbacks. |
+| `Auctionite:Fire(event, ...)` | Calls the callbacks through `SafeCall`, over a snapshot of the list. |
 
 ```lua
-local A = Auctionite
+local nite = Auctionite
 local Watcher = {}
-function Watcher:OnShow() A:Print("auction house open") end
-A:RegisterCallback("AUCTION_HOUSE_SHOW", Watcher.OnShow, Watcher)
+function Watcher:OnShow() nite:Print("auction house open") end
+nite:RegisterCallback("AUCTION_HOUSE_SHOW", Watcher.OnShow, Watcher)
 ```
 
 > **WARN:** Callbacks receive the event arguments only, not the event name.
 
-#### Modules
+#### Modules and components
 
 | Function | Description |
 |---|---|
-| `Auctionite:NewModule(name, opts?)` | Registers a module at `Auctionite.Module[name]` and returns it. See [the module object](#3-the-module-object-and-lifecycle). Asserts if the name is taken or is `"Auctionite"`. |
-| `Auctionite:GetModule(name)` | `Auctionite.Module[name]`. |
-| `Auctionite:IsModuleEnabled(name)` | `true` if registered and enabled. |
-| `Auctionite:EnableModule(name)` | Enables after checking `deps`; saves `Enabled = true` for toggleable modules; fires `ModuleEnabled`. Returns `ok, reason?`. |
-| `Auctionite:DisableModule(name)` | Toggleable modules only. Disables dependants first, saves `Enabled = false`, calls `OnDisable`, fires `ModuleDisabled`. Returns `ok, reason?`. |
-| `Auctionite:InitializeModules()` | Initializes modules not initialized yet (config, `OnInitialize`); enables them when logged in. Idempotent. |
-| `Auctionite:EnablePendingModules()` | Enables each initialized module once, honouring saved `Enabled` / `enabledByDefault`. Runs at `PLAYER_LOGIN` and after later initializations. |
+| `Auctionite:RegisterModule(addon, opts?)` | Called by a module's first file: registers `Auctionite.Module[Name]` (`Name` = `addon` without the `Auctionite` prefix) and returns the [module object](#3-the-module-object). `opts.description`. Asserts on a duplicate or on an addon name without the prefix. |
+| `Auctionite:IsModuleAddOn(addon)`, `Auctionite:ModuleNameOf(addon)` | Prefix test and `"AuctioniteSync"` -> `"Sync"`. |
+| `Auctionite:GetComponent(fullName)` | Component by `"Module.Component"`. |
+| `Auctionite:FindComponent(text)` | `"Module.Component"` or a component name unique across loaded modules; returns `nil, reason` when ambiguous. |
+| `Auctionite:EnableComponent(componentOrName)` | Enables after checking dependencies; saves `Enabled = true` for toggleable components; fires `ComponentEnabled`. Returns `ok, reason?`. |
+| `Auctionite:DisableComponent(componentOrName)` | Toggleable components only. Disables dependants first, saves `Enabled = false`, calls `OnDisable`, fires `ComponentDisabled`. Returns `ok, reason?`. |
+| `Auctionite:InitializeComponents()` | Gives new components their config and calls `OnInitialize`; enables them when logged in. Idempotent; runs whenever a module loads. |
+| `Auctionite:EnablePendingComponents()` | Applies each component's saved state once. Runs at `PLAYER_LOGIN` and after later initializations. |
 
 ```lua
-local A = Auctionite
-local ok, reason = A:DisableModule("Gallery")
-print(ok, reason, A:IsModuleEnabled("Gallery"))
+local nite = Auctionite
+local ok, reason = nite:DisableComponent("Frame.Gallery")
+print(ok, reason)
 ```
 
-#### Addon modules
+#### Loading modules
 
 | Function | Description |
 |---|---|
-| `Auctionite:IsAddOnModuleName(name)` | `true` for names starting with `Auctionite`, except the core. |
-| `Auctionite:GetAddonState(name)` | `Enums.ModuleState` for any addon, independent of client version (see [DESIGN.md](DESIGN.md#7-client-version-independence)). |
-| `Auctionite:GetAddOnModuleState(name)` | Like `GetAddonState`, but keeps `Loading` / `Failed` while the core tracks them. |
-| `Auctionite:LoadIfPossible(name)` | Calls `LoadAddOn` only for an enabled, not yet loaded load-on-demand addon. Returns `boolean`. |
-| `Auctionite:ScanAddOnModules()` | Discovers addon modules and their load triggers into `Auctionite.AddOns`. |
-| `Auctionite:LoadAddOnModule(name)` | Loads an addon module. Returns `loaded, state`. |
-| `Auctionite:AddOnModuleLoaded(name)` | Marks it loaded, initializes its modules, fires `AddOnModuleLoaded`. Idempotent. |
-| `Auctionite:RegisterAddOnTriggers()` | Registers the event triggers found by `ScanAddOnModules`. |
-| `Auctionite:LoadTriggeredAddOnModules()` | Loads addon modules whose trigger addon was already loaded before the core initialized. |
+| `Auctionite:ScanModules()` | Fills `Auctionite.Available` from the installed addons and their toc fields. |
+| `Auctionite:GetAddOnState(addon)` | `Enums.ModuleState` for any addon, independent of client version. |
+| `Auctionite:LoadModule(nameOrAddon)` | Loads a load-on-demand module. Returns `loaded, state`. |
+| `Auctionite:ModuleLoaded(addon)` | Marks a module loaded, initializes its components, fires `ModuleLoaded`. Idempotent. |
+| `Auctionite:RegisterLoadTriggers()` | Registers the event triggers found by `ScanModules`. |
+| `Auctionite:LoadTriggeredModules()` | Loads modules whose trigger addon was already loaded before the core initialized. |
 
 ```lua
-local A = Auctionite
-local loaded, state = A:LoadAddOnModule("AuctioniteCharts")
-print(loaded, A:GetEnumKey(A.Enums.ModuleState, state))
-```
-
-#### Settings window and main window
-
-| Function | Description |
-|---|---|
-| `Auctionite:RegisterSettingsCategory()` | Registers the empty `SettingsCanvas` as the "Auctionite" category. |
-| `Auctionite:HookSettingsPanel()` | Loads `AuctioniteConfig` whenever Blizzard's `SettingsPanel` is shown. |
-| `Auctionite:LoadConfig()` | Loads `AuctioniteConfig`; prints an error if it cannot. Returns `boolean`. |
-| `Auctionite:OpenConfig()` | Loads it and opens the Settings window on the Auctionite category. |
-| `Auctionite:GetMainWindow()` | Creates (once) and returns `AuctioniteMainWindow`, a `Widgets` `Window`; its position is saved in `Config.Auctionite.MainWindow`, and showing it loads `AuctioniteConfig`. |
-| `Auctionite:ToggleMainWindow()` | Shows or hides it (`/nite show`). |
-
-```lua
-Auctionite:ToggleMainWindow()
+local nite = Auctionite
+local loaded, state = nite:LoadModule("Charts")
+print(loaded, nite:GetEnumKey(nite.Enums.ModuleState, state))
 ```
 
 #### Commands
 
 | Function | Description |
 |---|---|
-| `Auctionite:RegisterCommand(name, handler, help, moduleName?)` | Adds `/nite <name>`; `handler(arg)` gets the rest of the line. With `moduleName`, the command only exists while that module is enabled. Registering an existing name replaces it. |
-| `Auctionite:RunCommand(name, arg)` | Runs a command as if typed; returns `false` if it does not exist or is gated off. |
+| `Auctionite:RegisterCommand(name, handler, help, owner?)` | Adds `/auctionite <name>` (and `/nite <name>`); `handler(arg)` receives the rest of the line. With a component as `owner`, the command exists only while that component is enabled. A name can be registered once; a second registration asserts. |
+| `Auctionite:RunCommand(name, arg)` | Runs a command as if typed. If no loaded module has it but a load-on-demand module lists it in `X-Auctionite-Commands`, that module is loaded first. Returns `false` if nothing ran. |
 
-Built-in commands (`/auctionite` or `/nite`): `help`, `modules`, `config`, `show`, `load <addon>`, `enable <module>`, `disable <module>`, `toggle <module>`. Modules add `layout` (Frame), `state` (Debug), `gallery` (Gallery), `sync` (Sync); `AuctioniteConfig` replaces `config` with its option commands when it loads.
+The core's own commands: `help`, `modules`, `config` ([2.6](#26-settings-and-nite-config)), `load <Module>`, `enable`/`disable`/`toggle <Component | Module.Component>`. Each module appends its own when it loads (see the module sections).
 
 ```lua
 Auctionite:RegisterCommand("hello", function(arg) Auctionite:Print("hello", arg) end, "hello <name>")
 ```
 
-#### Lifecycle (called by the core)
+#### Startup (called by the core)
 
-`Auctionite:Initialize()` (core `ADDON_LOADED`: saved variables, modules, addon discovery, triggers, Settings category, `Initialized`) and `Auctionite:OnLogin()` (`PLAYER_LOGIN`: enable modules, login message).
+`Auctionite:Initialize()` (core `ADDON_LOADED`: config, module scan, load triggers, `Initialized`, already-loaded triggers) and `Auctionite:OnLogin()` (`PLAYER_LOGIN`: enable components, login message).
 
-### 2.3 Auctionite events
+### 2.3 Util
 
-| Event | Arguments | Fired by |
-|---|---|---|
-| `Initialized` | - | `Auctionite:Initialize()` |
-| `AddOnModuleLoaded` | `addonName` | `Auctionite:AddOnModuleLoaded` |
-| `ModuleEnabled` | `name` | `Auctionite:EnableModule` |
-| `ModuleDisabled` | `name` | `Auctionite:DisableModule` |
-| `ConfigChanged` | `group, keyPath, value` | `AuctioniteConfig` (panel and `/nite config`) |
-| `ConfigReset` | `group` | `Auctionite:ResetConfig` |
-| `ScanDataUpdated` | `realmKey, changedCount, source` | writers of scan data (`AuctioniteSync` with source `"AuctioniteSync"`) |
-| `Attached` | `frame, blizzardFrame` | `Frame:TryAttach()` (AuctioniteAuctions) |
-| `TabShown` | `key, container, previousKey?` | `Frame:ActivateTab` |
-| `TabHidden` | `key, container` | `Frame:ActivateTab` |
+Stateless helpers used by more than one module; call with a dot. Defined in `Auctionite/Core.lua` (the core). `Util.GetRealmKey()` is listed with the core functions.
 
-```lua
-Auctionite:RegisterCallback("ConfigChanged", function(group, key, value) print(group, key, value) end)
-```
-
-### 2.4 Addon modules
-
-Any installed addon whose folder name starts with `Auctionite` (other than the core) is an addon module. Its toc needs `## Dependencies: Auctionite`; its files register modules with `Auctionite:NewModule`.
-
-| `AddOnEntry` field | Type | Meaning |
-|---|---|---|
-| `Name`, `Title`, `Notes` | `string` | From the addon list. |
-| `LoadOnDemand` | `boolean` | `## LoadOnDemand: 1`. |
-| `State` | `Enums.ModuleState` | Current state. |
-| `LoadOn` | `{ Events: string[], AddOns: string[] }` | Load triggers. |
-| `Loaded` | `boolean?` | Set once its modules are initialized. |
-
-**Load triggers** come from the toc field `## X-Auctionite-LoadOn:` (comma separated). ALL_CAPS tokens are WoW events; other tokens are addon names whose `ADDON_LOADED` triggers the load. A load-on-demand addon module without the field follows `Config.Auctionite.ModuleLoadPolicy` (`OnLogin` = `PLAYER_LOGIN`, `OnAuctionHouseShow` = `AUCTION_HOUSE_SHOW`, `Manual` = none), except `AuctioniteConfig`, which the core loads itself.
-
-```
-## X-Auctionite-LoadOn: AUCTION_HOUSE_SHOW, Blizzard_AuctionHouseUI
-```
-
-> **WARN:** The policy and triggers are read when the core initializes; a change takes effect after `/reload`.
-
-> **WARN:** An addon loaded from inside its triggering event misses that dispatch for callbacks its modules register. `AH:OnInitialize` reads the Auction House state for this reason.
-
-> **WARN:** A core module cannot list a module of a load-on-demand addon in `deps`; initialization asserts on unknown dependencies. Addon modules may depend on core modules and on modules of addons loaded before them.
-
-> **WARN:** A failed load is reported once and not retried automatically; `/nite load <addon>` retries it.
-
-## 3. The module object and lifecycle
-
-`Auctionite:NewModule(name, opts)` returns a plain table at `Auctionite.Module[name]`.
-
-| `opts` field | Type | Meaning |
-|---|---|---|
-| `deps` | `string[]?` | Modules that must be enabled first. |
-| `toggleable` | `boolean?` | The user can disable it. Default `false` (always on). |
-| `enabledByDefault` | `boolean?` | Initial state of a toggleable module. Default `true`. |
-| `defaults` | `table?` | Merged into `AuctioniteCFG[name]`. |
-| `description` | `string?` | Shown by `/nite modules`. |
-
-| Module field | Type | Meaning |
-|---|---|---|
-| `name`, `deps`, `toggleable`, `enabledByDefault`, `defaults`, `description` | | From `opts`. |
-| `isEnabled` | `boolean` | Current state. |
-| `initialized` | `boolean?` | Set before `OnInitialize` runs. |
-| `enableAttempted` | `boolean?` | Set once the core has applied the saved state. |
-| `config` | `table` | `AuctioniteCFG[name]` with `defaults` merged; toggleable modules also store `Enabled` here. |
-
-| Optional method | Called |
-|---|---|
-| `module:OnInitialize()` | once, after the saved variables loaded |
-| `module:OnEnable()` | when enabled; never before `PLAYER_LOGIN` |
-| `module:OnDisable()` | when disabled |
-
-```lua
-local A = Auctionite
-local Example = A:NewModule("Example", {
-    deps = { "AH" },
-    toggleable = true,
-    defaults = { Greeting = "hello" },
-    description = "Greets when the auction house opens",
-})
-
-function Example:OnEnable()
-    A:RegisterCallback("AUCTION_HOUSE_SHOW", self.OnShow, self)
-end
-
-function Example:OnDisable()
-    A:UnregisterCallback("AUCTION_HOUSE_SHOW", self)
-end
-
-function Example:OnShow()
-    A:Print(self.config.Greeting)
-end
-```
-
-> **WARN:** `Enabled` is a reserved key in a toggleable module's config group.
-
-## 4. Auctionite.Util
-
-Stateless helpers; call with a dot. Defined in `Auctionite/Core.lua`.
-
-#### `Util.CopyDefaults(target, defaults)`
+#### `Auctionite.Util.CopyDefaults(target, defaults)`
 
 Recursively fills missing keys of `target` from `defaults`; existing values are kept.
 
@@ -333,7 +224,7 @@ local db = Util.CopyDefaults({ a = 1 }, { a = 5, b = { c = 2 } })
 print(db.a, db.b.c)  --> 1  2
 ```
 
-#### `Util.ShallowCopy(list)`
+#### `Auctionite.Util.ShallowCopy(list)`
 
 Copies the array part of a table.
 
@@ -349,7 +240,7 @@ local copy = Util.ShallowCopy({ 1, 2, 3 })
 print(#copy)
 ```
 
-#### `Util.SplitMoney(copper)`
+#### `Auctionite.Util.SplitMoney(copper)`
 
 Splits copper into gold, silver and copper.
 
@@ -365,7 +256,7 @@ local gold, silver, copper = Util.SplitMoney(123456)
 print(gold, silver, copper)  --> 12  34  56
 ```
 
-#### `Util.FormatMoney(copper, plain)`
+#### `Auctionite.Util.FormatMoney(copper, plain)`
 
 Formats copper. By default uses Blizzard's coin-texture string; `plain = true` gives `"12g 34s 56c"` with zero parts omitted.
 
@@ -382,7 +273,7 @@ print(Util.FormatMoney(123456, true))  --> 12g 34s 56c
 print(Util.FormatMoney(123456))
 ```
 
-#### `Util.ParseMoney(text)`
+#### `Auctionite.Util.ParseMoney(text)`
 
 Parses `"12g 5s 3c"`, `"1.5g"`, `"250s"`; a bare number is gold. Numbers pass through unchanged.
 
@@ -398,7 +289,7 @@ print(Util.ParseMoney("1g 5s"))  --> 10500
 print(Util.ParseMoney("hello"))  --> nil
 ```
 
-#### `Util.QualityColor(quality)`
+#### `Auctionite.Util.QualityColor(quality)`
 
 Returns the item quality color via `C_Item.GetItemQualityColor`.
 
@@ -414,7 +305,7 @@ local r, g, b = Util.QualityColor(Enum.ItemQuality.Epic)
 print(r, g, b)
 ```
 
-#### `Util.Debounce(delay, fn)`
+#### `Auctionite.Util.Debounce(delay, fn)`
 
 Returns a function that calls `fn(...)` `delay` seconds after its last call; earlier calls are dropped.
 
@@ -431,1354 +322,197 @@ local search = Util.Debounce(0.3, function(text) print("search", text) end)
 search("a"); search("ab")  -- prints once: search ab
 ```
 
-## 5. Auctionite.Module.AH
+`Auctionite.Util.GetRealmKey()` returns the key of the player's connected-realm group: the alphabetically first realm of `GetNormalizedRealmName()` and `API.GetAutoCompleteRealms()`, without spaces or hyphens. AuctioniteAuctions and AuctioniteSync use it to key scan data.
 
-Auction House wrappers. Defined in `AuctioniteAuctions/Modules/AuctionHouse.lua`, no dependencies, always enabled once `AuctioniteAuctions` has loaded (`Auctionite.Module.AH` is `nil` before). Every wrapper forwards to the `C_AuctionHouse` function named in its entry; argument and return types of those functions are in [API_BLIZZARD.md](API_BLIZZARD.md#3-c_auctionhouse). Wrappers that need the Auction House to be open fail on the Blizzard side when it is not.
+```lua
+print(Auctionite.Util.GetRealmKey())
+```
 
-### 5.1 Structure types used by AH
+### 2.4 Events
 
-| Type | Shape |
+| Event | Arguments | Fired by |
+|---|---|---|
+| `Initialized` | - | core, after its `ADDON_LOADED` |
+| `ModuleLoaded` | `name` | core, after a module's components initialized |
+| `ComponentEnabled` | `fullName` | `EnableComponent` |
+| `ComponentDisabled` | `fullName` | `DisableComponent` |
+| `ConfigChanged` | `path, value` | core settings page and `/nite config` (`path` like `"Auctions.AuctionFrame.Layout.Top"`) |
+| `ConfigReset` | `moduleName, componentName?` | `ResetConfig` |
+| `ScanDataUpdated` | `realmKey, changedCount, source` | `Auctions.ScanData:NotifyUpdated` |
+| `Attached` | `frame, blizzardFrame` | `Auctions.AuctionFrame:TryAttach` |
+| `TabShown` | `key, container, previousKey?` | `Auctions.AuctionFrame:ActivateTab` |
+| `TabHidden` | `key, container` | `Auctions.AuctionFrame:ActivateTab` |
+
+```lua
+Auctionite:RegisterCallback("ModuleLoaded", function(name) print("module loaded:", name) end)
+```
+
+### 2.5 Loading modules
+
+Every installed addon named `Auctionite<Name>` (other than the core) is a module. `Auctionite.Available[Name]` describes it:
+
+| `ModuleInfo` field | Type | Meaning |
+|---|---|---|
+| `Name`, `AddOn`, `Title`, `Notes` | `string` | `"Sync"`, `"AuctioniteSync"`, and the addon list texts. |
+| `LoadOnDemand` | `boolean` | `## LoadOnDemand: 1`. |
+| `State` | `Enums.ModuleState` | Current state. |
+| `LoadOn` | `{ Events: string[], AddOns: string[] }` | Load triggers. |
+| `Commands` | `string[]` | From `## X-Auctionite-Commands`. |
+| `Loaded` | `boolean?` | Set once its components are initialized. |
+
+Toc fields a module may declare:
+
+```
+## Dependencies: Auctionite
+## LoadOnDemand: 1
+## X-Auctionite-LoadOn: AUCTION_HOUSE_SHOW, Blizzard_AuctionHouseUI
+## X-Auctionite-Commands: layout, state
+```
+
+- **`X-Auctionite-LoadOn`:** ALL_CAPS tokens are WoW events; other tokens are addon names whose `ADDON_LOADED` triggers the load. A load-on-demand module without the field follows `Config.Auctionite.ModuleLoadPolicy` (`OnLogin` = `PLAYER_LOGIN`, `OnAuctionHouseShow` = `AUCTION_HOUSE_SHOW`, `Manual` = none).
+- **`X-Auctionite-Commands`:** typing one of these commands loads the module, which then registers and runs it.
+- **Modules are always loaded by default.** Load-on-demand is used where it makes sense: AuctioniteFrame, AuctioniteAuctions, AuctioniteCharts and AuctioniteSync are load-on-demand.
+
+> **WARN:** Triggers and the policy are read when the core initializes; changes take effect after `/reload`.
+
+> **WARN:** A module loaded from inside its triggering event misses that dispatch for callbacks its components register (`AH:OnInitialize` reads the Auction House state for this reason).
+
+> **WARN:** A failed load is reported once and not retried automatically; `/nite load <Name>` retries it. A disabled module is not reported.
+
+### 2.6 Settings and `/nite config`
+
+Defined in `Auctionite/Config.lua` and `Auctionite/Frames/ConfigPanel.xml` (core).
+
+**Settings page:** on `Initialized` the core creates the "Auctionite" page in Blizzard's Settings window (show login message, log level, module load policy, reset). Clients without the Settings API get no page; `/nite config` still works.
+
+| Member | Description |
 |---|---|
-| `BrowseOptions` | `{ text: string?, minLevel: number?, maxLevel: number?, filters: number[]?, categories: AuctionHouseItemClassFilter[]?, sorts: AuctionHouseSortType[]? }`. `filters` are `AH.Filter` values. |
-| `SearchOptions` | `{ sorts: AuctionHouseSortType[]?, separateOwnerItems: boolean?, minLevel: number?, maxLevel: number? }` |
-| `AuctionHouseSortType` | `{ sortOrder: number, reverseSort: boolean }`; build with `AH:MakeSort` |
-| `SellableItem` | `{ bag: number, slot: number, location: ItemLocation, itemID: number, link: string, icon: number, count: number, quality: number, name: string, status: number, valid: boolean }` |
-| `CategoryNode` | `{ key: string, text: string, data: AuctionCategory, children: CategoryNode[]? }` (`data` is Blizzard's category object, see [API_BLIZZARD.md](API_BLIZZARD.md#25-related-globals)) |
+| `Auctionite:CreateSettingsPage()` | Creates the page and registers the category (once). |
+| `Auctionite:RefreshSettingsPage()` | Syncs the controls with `AuctioniteCFG.Auctionite`. |
+| `Auctionite:OpenSettings()` | Opens the Settings window on the page. |
+| `Auctionite.SettingsPage`, `Auctionite.SettingsCategory` | The page (`AuctioniteConfigPanelTemplate`, unnamed) and its category. |
 
-### 5.2 Constants and fields
+**`/nite config`:** paths are dotted and case-insensitive from the root of `AuctioniteCFG`, for example `Auctionite.LogLevel` or `Auctions.AuctionFrame.Layout.Top`.
 
-#### `AH.SortOrder` : `table`
+| Command | Action |
+|---|---|
+| `/nite config` | Open the Settings page. |
+| `/nite config list` | Print every saved option. |
+| `/nite config <path>` | Print an option, or every option under a group. |
+| `/nite config <path> <value>` | Set an existing option. Booleans accept `true/false/on/off/1/0`; enum options accept key names. `<Module>.<Component>.Enabled` enables or disables the component. Fires `ConfigChanged`. |
+| `/nite config reset [Module[.Component]]` | Reset the core settings, a module's components or one component. |
 
-`Enum.AuctionHouseSortOrder`: `Price`, `Name`, `Level`, `Bid`, `Buyout`, `TimeRemaining`.
-
-```lua
-local AH = Auctionite.Module.AH
-local sorts = { AH:MakeSort(AH.SortOrder.Name, false) }
-```
-
-#### `AH.Filter` : `table`
-
-`Enum.AuctionHouseFilter` (usable only, uncollected only, quality filters, ...).
-
-```lua
-local AH = Auctionite.Module.AH
-AH:Browse({ filters = { AH.Filter.UsableOnly } })
-```
-
-#### `AH.TimeLeftBand` : `table`
-
-`Enum.AuctionHouseTimeLeftBand`: `Short`, `Medium`, `Long`, `VeryLong`.
+| Member | Description |
+|---|---|
+| `Auctionite.EnumOptions` | `table<path, enumName>`; `Auctionite.LogLevel` and `Auctionite.ModuleLoadPolicy` are registered. |
+| `Auctionite:RegisterEnumOption(path, enumName)` | Lets `/nite config` show and accept enum key names for an option. |
+| `Auctionite:RunConfigCommand(arg)` | The command handler. |
 
 ```lua
-local AH = Auctionite.Module.AH
-print(AH.TimeLeftText(AH.TimeLeftBand.Long))
+local nite = Auctionite
+nite:RegisterEnumOption("Charts.Chart.Style", "ChartStyle")
+nite:OpenSettings()
 ```
 
-#### `AH.ItemCommodityStatus` : `table`
+## 3. The module object
 
-`Enum.ItemCommodityStatus`: `Unknown`, `Item`, `Commodity`.
+Returned by `Auctionite:RegisterModule(addon, opts)` and stored at `Auctionite.Module[Name]`.
 
-```lua
-local AH = Auctionite.Module.AH
-print(AH.ItemCommodityStatus.Commodity)
-```
-
-#### `AH.Error` : `table`
-
-`Enum.AuctionHouseError` values, as received in `AUCTION_HOUSE_SHOW_ERROR`.
-
-```lua
-local AH = Auctionite.Module.AH
-print(AH.Error.DatabaseError)
-```
-
-#### `AH.Duration` : `table<string, number>`
-
-Post durations as `luaIndex` values: `Short = 1`, `Medium = 2`, `Long = 3`. The same table as `Auctionite.Enums.AuctionDuration` (defined at the top of `AuctionHouse.lua`). Use `AH:GetDurationText` for the localized label.
-
-```lua
-local AH = Auctionite.Module.AH
-print(AH.Duration.Long)
-```
-
-#### `AH.isOpen` : `boolean`
-
-Tracks `AUCTION_HOUSE_SHOW` / `AUCTION_HOUSE_CLOSED`; initialized from `C_PlayerInteractionManager.IsInteractingWithNpcOfType(Enum.PlayerInteractionType.Auctioneer)`. Read it with `AH:IsOpen()`.
-
-```lua
-local AH = Auctionite.Module.AH
-print(AH.isOpen)
-```
-
-### 5.3 State
-
-#### `AH:OnInitialize()`
-
-Module lifecycle hook: sets `AH.isOpen` from the client's current interaction state, then registers the `AUCTION_HOUSE_SHOW` / `AUCTION_HOUSE_CLOSED` callbacks that maintain it.
-
-> **WARN:** The initial state is queried because this addon is normally loaded by the `AUCTION_HOUSE_SHOW` event itself, which the callback below never sees.
-
-> **WARN:** Calling it again registers the callbacks twice.
-
-**Returns:** `nil`
-
-```lua
-local AH = Auctionite.Module.AH
--- Called by the core (Core.lua).
-AH:OnInitialize()
-```
-
-#### `AH:IsOpen()`
-
-True while the Auction House is open.
-
-**Returns:** `boolean`
-
-```lua
-local AH = Auctionite.Module.AH
-print(AH:IsOpen())
-```
-
-#### `AH:Close()`
-
-Closes the Auction House.
-
-Wraps `C_AuctionHouse.CloseAuctionHouse`.
-
-**Returns:** `nil`
-
-```lua
-local AH = Auctionite.Module.AH
-AH:Close()
-```
-
-#### `AH:IsReady()`
-
-Whether the throttled message system can take another query.
-
-Wraps `C_AuctionHouse.IsThrottledMessageSystemReady`.
-
-> **WARN:** When it is `false` a query is queued or dropped by the server throttle; wait for `AUCTION_HOUSE_THROTTLED_SYSTEM_READY`.
-
-**Returns:** `boolean`
-
-```lua
-local AH = Auctionite.Module.AH
-if AH:IsReady() then AH:Browse() end
-```
-
-#### `AH:SupportsCopper()`
-
-Whether auction prices may carry copper.
-
-Wraps `C_AuctionHouse.SupportsCopperValues`.
-
-> **WARN:** When `false`, Blizzard rounds deposits up to a whole silver before showing them.
-
-**Returns:** `boolean`
-
-```lua
-local AH = Auctionite.Module.AH
-print(AH:SupportsCopper())
-```
-
-#### `AH:ShouldAutoPopulatePrice()`
-
-Whether the sell UI pre-fills a default price.
-
-Wraps `C_AuctionHouse.ShouldAutoPopulatePrice`.
-
-**Returns:** `boolean`
-
-```lua
-local AH = Auctionite.Module.AH
-print(AH:ShouldAutoPopulatePrice())
-```
-
-#### `AH:GetDurationText(duration)`
-
-Localized label for a post duration.
-
-| Parameter | Type | Description |
+| Field / method | Type | Meaning |
 |---|---|---|
-| `duration` | `number` | `AH.Duration` value (1-3). |
-
-**Returns:** `string`
+| `name` | `string` | `"Auctions"`. |
+| `addon` | `string` | `"AuctioniteAuctions"`. |
+| `description` | `string` | Shown by `/nite modules`. |
+| `Components` | `table<string, Component>` | Its components. Each is also a field of the module: `module[ComponentName]`. |
+| `config` | `table` | `AuctioniteCFG[Name]`; holds one table per component. |
+| `module:NewComponent(name, opts?)` | | Registers a [component](#4-the-component-object). Asserts if `name` collides with a module field or method. |
+| `module:GetComponent(name)` | | `module.Components[name]`. |
 
 ```lua
-local AH = Auctionite.Module.AH
-print(AH:GetDurationText(AH.Duration.Medium))
+-- First file of a module addon named AuctioniteExample:
+local addonName = ...
+local nite = Auctionite
+local Example = nite:RegisterModule(addonName, { description = "An example module" })
 ```
 
-#### `AH.TimeLeftText(band)`
+## 4. The component object
 
-Maps an `Enum.AuctionHouseTimeLeftBand` value to the client's `TIME_LEFT_*` string. Stateless: call with a dot.
+Returned by `module:NewComponent(name, opts)`; reachable as `Auctionite.Module[Name][Component]`.
 
-| Parameter | Type | Description |
+| `opts` field | Type | Meaning |
 |---|---|---|
-| `band` | `number` | `AH.TimeLeftBand` value. |
+| `deps` | `string[]?` | Components that must be enabled first: `"Component"` (same module) or `"Module.Component"`. |
+| `toggleable` | `boolean?` | The user can disable it. Default `false`. |
+| `enabledByDefault` | `boolean?` | Initial state when toggleable. Default `true`. |
+| `defaults` | `table?` | Merged into `AuctioniteCFG[Module][Component]`. |
+| `description` | `string?` | Shown by `/nite modules`. |
 
-**Returns:** `string`: empty when unknown.
-
-```lua
-local AH = Auctionite.Module.AH
-print(AH.TimeLeftText(AH.TimeLeftBand.Short))
-```
-
-### 5.4 Item keys
-
-#### `AH.ItemKeyToString(itemKey)`
-
-Builds `"itemID:itemLevel:itemSuffix:battlePetSpeciesID"`, handy as a cache key. Stateless: call with a dot.
-
-| Parameter | Type | Description |
+| Field | Type | Meaning |
 |---|---|---|
-| `itemKey` | `ItemKey` | Blizzard item key. |
+| `name`, `fullName` | `string` | `"Scan"`, `"Auctions.Scan"`. |
+| `module` | `table` | Its module. |
+| `deps` | `string[]` | Fully qualified (`"Auctions.AH"`). |
+| `toggleable`, `enabledByDefault`, `defaults`, `description` | | From `opts`. |
+| `isEnabled` | `boolean` | Current state. |
+| `initialized`, `enableAttempted` | `boolean?` | Lifecycle bookkeeping. |
+| `config` | `table` | `AuctioniteCFG[Module][Component]`; toggleable components also store `Enabled` here. |
 
-**Returns:** `string`
+| Optional method | Called |
+|---|---|
+| `component:OnInitialize()` | once, when its module has loaded |
+| `component:OnEnable()` | when enabled; never before `PLAYER_LOGIN` |
+| `component:OnDisable()` | when disabled |
 
 ```lua
-local AH = Auctionite.Module.AH
-print(AH.ItemKeyToString({ itemID = 6948, itemLevel = 0, itemSuffix = 0, battlePetSpeciesID = 0 }))  --> 6948:0:0:0
+local nite = Auctionite
+local Example = nite.Module.Example
+local Greeter = Example:NewComponent("Greeter", {
+    deps = { "Auctions.AH" },
+    toggleable = true,
+    defaults = { Greeting = "hello" },
+})
+
+function Greeter:OnEnable()
+    nite:RegisterCallback("AUCTION_HOUSE_SHOW", self.OnShow, self)
+end
+
+function Greeter:OnDisable()
+    nite:UnregisterCallback("AUCTION_HOUSE_SHOW", self)
+end
+
+function Greeter:OnShow()
+    nite:Print(self.config.Greeting)
+end
+
+nite:RegisterCommand("greet", function() Greeter:OnShow() end, "print the greeting", Greeter)
 ```
 
-#### `AH:MakeItemKey(itemID, itemLevel, itemSuffix, battlePetSpeciesID)`
+> **WARN:** `Enabled` is reserved in a toggleable component's config.
 
-Builds an `ItemKey`; missing parts default to 0.
+> **WARN:** A component may depend on a component of another module only if that module is loaded first (list it in `## Dependencies`); initialization asserts on unknown dependencies.
 
-Wraps `C_AuctionHouse.MakeItemKey`.
+## 5. Module AuctioniteFrame (`Auctionite.Module.Frame`)
 
-| Parameter | Type | Description |
+Load-on-demand. `## Dependencies: Auctionite`; `## X-Auctionite-Commands: show, gallery`. Loaded by its dependants (AuctioniteAuctions), by the load policy, or by `/nite show` and `/nite gallery`. Files: `Frames/Templates.xml`, `Components/Widgets.lua`.
+
+| Component | Toggleable | Command |
 |---|---|---|
-| `itemID` | `number` | Item id. |
-| `itemLevel` | `number?` | Default 0. |
-| `itemSuffix` | `number?` | Default 0. |
-| `battlePetSpeciesID` | `number?` | Default 0. |
+| `Widgets` | no | - |
+| `Gallery` | yes (on) | `/nite gallery` |
+| `Window` | no | `/nite show` |
 
-**Returns:** `ItemKey`
+## 5.1 Component Widgets (`Auctionite.Module.Frame.Widgets`)
 
-```lua
-local AH = Auctionite.Module.AH
-local itemKey = AH:MakeItemKey(6948)
-```
+Widget toolkit. Defined in `AuctioniteFrame/Components/Widgets.lua`; no dependencies; not toggleable. Structure (frames, textures, font strings) is declared in `AuctioniteFrame/Frames/Templates.xml`; the Lua only adds behaviour. None of these widgets are used by the three tab containers; they are for you to assemble.
 
-#### `AH:GetItemKeyInfo(itemKey, restrictQualityToFilter)`
-
-Display info for a key (name, quality, icon, `isCommodity`, ...).
-
-Wraps `C_AuctionHouse.GetItemKeyInfo`.
-
-> **WARN:** Returns `nil` until the client has the item data (listen for `ITEM_KEY_ITEM_INFO_RECEIVED`).
-
-| Parameter | Type | Description |
-|---|---|---|
-| `itemKey` | `ItemKey` | Blizzard item key. |
-| `restrictQualityToFilter` | `boolean?` | Default `false`. |
-
-**Returns:** `ItemKeyInfo?`
-
-```lua
-local AH = Auctionite.Module.AH
-local info = AH:GetItemKeyInfo(AH:MakeItemKey(6948))
-print(info and info.itemName)
-```
-
-#### `AH:GetItemKeyFromItem(itemLocation)`
-
-Item key of an item in your bags.
-
-Wraps `C_AuctionHouse.GetItemKeyFromItem`.
-
-| Parameter | Type | Description |
-|---|---|---|
-| `itemLocation` | `ItemLocation` | Location of the item to post (bag and slot). |
-
-**Returns:** `ItemKey`
-
-```lua
-local AH = Auctionite.Module.AH
-local itemKey = AH:GetItemKeyFromItem(ItemLocation:CreateFromBagAndSlot(0, 1))
-```
-
-#### `AH:GetItemKeyRequiredLevel(itemKey)`
-
-Required level of the item behind a key.
-
-Wraps `C_AuctionHouse.GetItemKeyRequiredLevel`.
-
-| Parameter | Type | Description |
-|---|---|---|
-| `itemKey` | `ItemKey` | Blizzard item key. |
-
-**Returns:** `number`
-
-```lua
-local AH = Auctionite.Module.AH
-print(AH:GetItemKeyRequiredLevel(AH:MakeItemKey(6948)))
-```
-
-#### `AH:GetItemKeySampleLink(itemKey)`
-
-A link for an item in the key's results with player-applied enchants and gems stripped.
-
-Wraps `C_AuctionHouse.GetItemKeySampleLink`.
-
-| Parameter | Type | Description |
-|---|---|---|
-| `itemKey` | `ItemKey` | Blizzard item key. |
-
-**Returns:** `string`
-
-```lua
-local AH = Auctionite.Module.AH
-print(AH:GetItemKeySampleLink(AH:MakeItemKey(6948)))
-```
-
-#### `AH:IsCommodity(itemKey)`
-
-True when the key is a stackable commodity.
-
-> **WARN:** Returns `false` while item data is still loading; the result-reading wrappers below depend on it.
-
-| Parameter | Type | Description |
-|---|---|---|
-| `itemKey` | `ItemKey` | Blizzard item key. |
-
-**Returns:** `boolean`
-
-```lua
-local AH = Auctionite.Module.AH
-print(AH:IsCommodity(AH:MakeItemKey(2589)))
-```
-
-### 5.5 Browsing
-
-#### `AH:MakeSort(sortOrder, reverse)`
-
-Builds a `AuctionHouseSortType`.
-
-| Parameter | Type | Description |
-|---|---|---|
-| `sortOrder` | `number` | `AH.SortOrder` value. |
-| `reverse` | `boolean?` | Descending when `true`. |
-
-**Returns:** `AuctionHouseSortType`
-
-```lua
-local AH = Auctionite.Module.AH
-local sort = AH:MakeSort(AH.SortOrder.Price, true)
-```
-
-#### `AH:Browse(opts)`
-
-Starts a browse query; results arrive with `AUCTION_HOUSE_BROWSE_RESULTS_UPDATED`.
-
-Wraps `C_AuctionHouse.SendBrowseQuery`.
-
-| Parameter | Type | Description |
-|---|---|---|
-| `opts` | `BrowseOptions?` | Query options. |
-
-**Returns:** `nil`
-
-```lua
-local AH = Auctionite.Module.AH
-AH:Browse({ text = "linen", sorts = { AH:MakeSort(AH.SortOrder.Price, false) } })
-```
-
-#### `AH:BrowseMore()`
-
-Requests the next page of browse results (`AUCTION_HOUSE_BROWSE_RESULTS_ADDED`).
-
-Wraps `C_AuctionHouse.RequestMoreBrowseResults`.
-
-**Returns:** `nil`
-
-```lua
-local AH = Auctionite.Module.AH
-if not AH:HasFullBrowseResults() then AH:BrowseMore() end
-```
-
-#### `AH:HasFullBrowseResults()`
-
-True when every browse result has been received.
-
-Wraps `C_AuctionHouse.HasFullBrowseResults`.
-
-**Returns:** `boolean`
-
-```lua
-local AH = Auctionite.Module.AH
-print(AH:HasFullBrowseResults())
-```
-
-#### `AH:GetBrowseResults()`
-
-Current browse results.
-
-Wraps `C_AuctionHouse.GetBrowseResults`.
-
-**Returns:** `BrowseResultInfo[]`
-
-```lua
-local AH = Auctionite.Module.AH
-for _, result in ipairs(AH:GetBrowseResults()) do print(result.minPrice) end
-```
-
-#### `AH:SearchFavorites(sorts)`
-
-Browses your favorite items.
-
-Wraps `C_AuctionHouse.SearchForFavorites`.
-
-| Parameter | Type | Description |
-|---|---|---|
-| `sorts` | `AuctionHouseSortType[]?` | Defaults to price ascending. |
-
-**Returns:** `nil`
-
-```lua
-local AH = Auctionite.Module.AH
-AH:SearchFavorites()
-```
-
-#### `AH:SearchItemKeys(itemKeys, sorts)`
-
-Browses a specific list of item keys.
-
-Wraps `C_AuctionHouse.SearchForItemKeys`.
-
-| Parameter | Type | Description |
-|---|---|---|
-| `itemKeys` | `ItemKey[]` | Keys to look up. |
-| `sorts` | `AuctionHouseSortType[]?` | Defaults to price ascending. |
-
-**Returns:** `nil`
-
-```lua
-local AH = Auctionite.Module.AH
-AH:SearchItemKeys({ AH:MakeItemKey(6948) })
-```
-
-### 5.6 Results for one item key
-
-Commodity and non-commodity keys use different Blizzard functions; these wrappers pick the right one with `AH:IsCommodity`.
-
-#### `AH:SearchItem(itemKey, opts)`
-
-Searches the auctions of one item key (buy side).
-
-Wraps `C_AuctionHouse.SendSearchQuery`.
-
-> **WARN:** The server limits search queries to 100 per minute and they must not be used to scan the whole house (use `ReplicateItems`).
-
-| Parameter | Type | Description |
-|---|---|---|
-| `itemKey` | `ItemKey` | Blizzard item key. |
-| `opts` | `SearchOptions?` | Query options. |
-
-**Returns:** `nil`
-
-```lua
-local AH = Auctionite.Module.AH
-AH:SearchItem(AH:MakeItemKey(2589), { sorts = { AH:MakeSort(AH.SortOrder.Price, false) } })
-```
-
-#### `AH:SearchItemForSell(itemKey, sorts, separateOwnerItems)`
-
-Sell-side search that can separate your own auctions.
-
-Wraps `C_AuctionHouse.SendSellSearchQuery`.
-
-> **WARN:** Blizzard expects `itemLevel` and `itemSuffix` to be cleared on the key before a sell search.
-
-| Parameter | Type | Description |
-|---|---|---|
-| `itemKey` | `ItemKey` | Blizzard item key. |
-| `sorts` | `AuctionHouseSortType[]?` | Defaults to price ascending. |
-| `separateOwnerItems` | `boolean?` | Default `false`. |
-
-**Returns:** `nil`
-
-```lua
-local AH = Auctionite.Module.AH
-AH:SearchItemForSell(AH:MakeItemKey(2589), nil, true)
-```
-
-#### `AH:RefreshResults(itemKey, minLevel, maxLevel)`
-
-Refreshes the results of an already searched key.
-
-Wraps `C_AuctionHouse.RefreshCommoditySearchResults` / `RefreshItemSearchResults`.
-
-| Parameter | Type | Description |
-|---|---|---|
-| `itemKey` | `ItemKey` | Blizzard item key. |
-| `minLevel` | `number?` | Items only. |
-| `maxLevel` | `number?` | Items only. |
-
-**Returns:** `nil`
-
-```lua
-local AH = Auctionite.Module.AH
-AH:RefreshResults(AH:MakeItemKey(2589))
-```
-
-#### `AH:HasSearchResults(itemKey)`
-
-True when results for the key were received.
-
-Wraps `C_AuctionHouse.HasSearchResults`.
-
-| Parameter | Type | Description |
-|---|---|---|
-| `itemKey` | `ItemKey` | Blizzard item key. |
-
-**Returns:** `boolean`
-
-```lua
-local AH = Auctionite.Module.AH
-print(AH:HasSearchResults(AH:MakeItemKey(2589)))
-```
-
-#### `AH:HasFullResults(itemKey)`
-
-True when all results for the key were received.
-
-Wraps `C_AuctionHouse.HasFullCommoditySearchResults` / `HasFullItemSearchResults`.
-
-| Parameter | Type | Description |
-|---|---|---|
-| `itemKey` | `ItemKey` | Blizzard item key. |
-
-**Returns:** `boolean`
-
-```lua
-local AH = Auctionite.Module.AH
-print(AH:HasFullResults(AH:MakeItemKey(2589)))
-```
-
-#### `AH:RequestMoreResults(itemKey)`
-
-Requests the next page of results for the key.
-
-Wraps `C_AuctionHouse.RequestMoreCommoditySearchResults` / `RequestMoreItemSearchResults`.
-
-| Parameter | Type | Description |
-|---|---|---|
-| `itemKey` | `ItemKey` | Blizzard item key. |
-
-**Returns:** `boolean`: `hasFullResults`.
-
-```lua
-local AH = Auctionite.Module.AH
-AH:RequestMoreResults(AH:MakeItemKey(2589))
-```
-
-#### `AH:GetNumResults(itemKey)`
-
-Number of results for the key.
-
-Wraps `C_AuctionHouse.GetNumCommoditySearchResults` / `GetNumItemSearchResults`.
-
-| Parameter | Type | Description |
-|---|---|---|
-| `itemKey` | `ItemKey` | Blizzard item key. |
-
-**Returns:** `number`
-
-```lua
-local AH = Auctionite.Module.AH
-print(AH:GetNumResults(AH:MakeItemKey(2589)))
-```
-
-#### `AH:GetResult(itemKey, index)`
-
-One result by 1-based index.
-
-Wraps `C_AuctionHouse.GetCommoditySearchResultInfo` / `GetItemSearchResultInfo`.
-
-| Parameter | Type | Description |
-|---|---|---|
-| `itemKey` | `ItemKey` | Blizzard item key. |
-| `index` | `number` | 1-based index. |
-
-**Returns:** `CommoditySearchResultInfo|ItemSearchResultInfo?`
-
-```lua
-local AH = Auctionite.Module.AH
-local result = AH:GetResult(AH:MakeItemKey(2589), 1)
-```
-
-#### `AH:GetResultsQuantity(itemKey)`
-
-Total quantity across the key's results.
-
-Wraps `C_AuctionHouse.GetCommoditySearchResultsQuantity` / `GetItemSearchResultsQuantity`.
-
-| Parameter | Type | Description |
-|---|---|---|
-| `itemKey` | `ItemKey` | Blizzard item key. |
-
-**Returns:** `number`
-
-```lua
-local AH = Auctionite.Module.AH
-print(AH:GetResultsQuantity(AH:MakeItemKey(2589)))
-```
-
-#### `AH:GetResults(itemKey)`
-
-All results as an array.
-
-| Parameter | Type | Description |
-|---|---|---|
-| `itemKey` | `ItemKey` | Blizzard item key. |
-
-**Returns:** `table[], boolean`: results and whether the key is a commodity.
-
-```lua
-local AH = Auctionite.Module.AH
-local results, isCommodity = AH:GetResults(AH:MakeItemKey(2589))
-print(#results, isCommodity)
-```
-
-#### `AH:GetAuctionInfo(auctionID)`
-
-Info for one auction.
-
-Wraps `C_AuctionHouse.GetAuctionInfoByID`.
-
-| Parameter | Type | Description |
-|---|---|---|
-| `auctionID` | `number` | Auction id from a result. |
-
-**Returns:** `AuctionInfo?`
-
-```lua
-local AH = Auctionite.Module.AH
-print(AH:GetAuctionInfo(1))
-```
-
-### 5.7 Buying
-
-#### `AH:PlaceBid(auctionID, bidAmount)`
-
-Bids on an auction.
-
-Wraps `C_AuctionHouse.PlaceBid`.
-
-> **WARN:** Restricted function; call it from a click.
-
-| Parameter | Type | Description |
-|---|---|---|
-| `auctionID` | `number` | Auction id. |
-| `bidAmount` | `number` | Copper. |
-
-**Returns:** `nil`
-
-```lua
-local AH = Auctionite.Module.AH
-AH:PlaceBid(1, 10000)
-```
-
-#### `AH:Buyout(auctionID, buyoutAmount)`
-
-Buys an auction out. Same Blizzard call as `PlaceBid`, with the buyout price.
-
-Wraps `C_AuctionHouse.PlaceBid`.
-
-> **WARN:** Blizzard's own buyout popup does exactly this; restricted, call it from a click.
-
-| Parameter | Type | Description |
-|---|---|---|
-| `auctionID` | `number` | Auction id. |
-| `buyoutAmount` | `number` | Copper, the auction's buyout. |
-
-**Returns:** `nil`
-
-```lua
-local AH = Auctionite.Module.AH
-AH:Buyout(1, 50000)
-```
-
-#### `AH:StartCommodityPurchase(itemID, quantity)`
-
-Starts a commodity purchase quote.
-
-Wraps `C_AuctionHouse.StartCommoditiesPurchase`.
-
-> **WARN:** Takes no price; wait for `COMMODITY_PRICE_UPDATED` (or `COMMODITY_PRICE_UNAVAILABLE`) before confirming. Restricted.
-
-| Parameter | Type | Description |
-|---|---|---|
-| `itemID` | `number` | Commodity item id. |
-| `quantity` | `number` | Amount to buy. |
-
-**Returns:** `nil`
-
-```lua
-local AH = Auctionite.Module.AH
-AH:StartCommodityPurchase(2589, 20)
-```
-
-#### `AH:ConfirmCommodityPurchase(itemID, quantity)`
-
-Confirms the quoted purchase.
-
-Wraps `C_AuctionHouse.ConfirmCommoditiesPurchase`.
-
-| Parameter | Type | Description |
-|---|---|---|
-| `itemID` | `number` | Commodity item id. |
-| `quantity` | `number` | Same quantity as the quote. |
-
-**Returns:** `nil`
-
-```lua
-local AH = Auctionite.Module.AH
-AH:ConfirmCommodityPurchase(2589, 20)
-```
-
-#### `AH:CancelCommodityPurchase()`
-
-Cancels the open quote.
-
-Wraps `C_AuctionHouse.CancelCommoditiesPurchase`.
-
-**Returns:** `nil`
-
-```lua
-local AH = Auctionite.Module.AH
-AH:CancelCommodityPurchase()
-```
-
-#### `AH:GetQuoteDurationRemaining()`
-
-Seconds left on the current quote.
-
-Wraps `C_AuctionHouse.GetQuoteDurationRemaining`.
-
-**Returns:** `number`
-
-```lua
-local AH = Auctionite.Module.AH
-print(AH:GetQuoteDurationRemaining())
-```
-
-### 5.8 Selling
-
-#### `AH:GetItemCommodityStatus(itemLocation)`
-
-Whether an item posts as a commodity or a single item.
-
-Wraps `C_AuctionHouse.GetItemCommodityStatus`.
-
-| Parameter | Type | Description |
-|---|---|---|
-| `itemLocation` | `ItemLocation` | Location of the item to post (bag and slot). |
-
-**Returns:** `number`: an `AH.ItemCommodityStatus` value.
-
-```lua
-local AH = Auctionite.Module.AH
-print(AH:GetItemCommodityStatus(ItemLocation:CreateFromBagAndSlot(0, 1)))
-```
-
-#### `AH:IsSellItemValid(itemLocation, displayError)`
-
-Whether the item can be auctioned.
-
-Wraps `C_AuctionHouse.IsSellItemValid`.
-
-| Parameter | Type | Description |
-|---|---|---|
-| `itemLocation` | `ItemLocation` | Location of the item to post (bag and slot). |
-| `displayError` | `boolean?` | Show Blizzard's error message; default `true`. |
-
-**Returns:** `boolean`
-
-```lua
-local AH = Auctionite.Module.AH
-print(AH:IsSellItemValid(ItemLocation:CreateFromBagAndSlot(0, 1), false))
-```
-
-#### `AH:GetAvailablePostCount(itemLocation)`
-
-How many of this item you can still post.
-
-Wraps `C_AuctionHouse.GetAvailablePostCount`.
-
-| Parameter | Type | Description |
-|---|---|---|
-| `itemLocation` | `ItemLocation` | Location of the item to post (bag and slot). |
-
-**Returns:** `number`
-
-```lua
-local AH = Auctionite.Module.AH
-print(AH:GetAvailablePostCount(ItemLocation:CreateFromBagAndSlot(0, 1)))
-```
-
-#### `AH:GetDeposit(itemLocation, duration, quantity)`
-
-Deposit in copper; chooses the commodity or item calculation for you.
-
-Wraps `C_AuctionHouse.CalculateCommodityDeposit` / `CalculateItemDeposit`.
-
-| Parameter | Type | Description |
-|---|---|---|
-| `itemLocation` | `ItemLocation` | Location of the item to post (bag and slot). |
-| `duration` | `number` | `AH.Duration` value. |
-| `quantity` | `number` | Stack count to post. |
-
-**Returns:** `number?`: `nil` while item data loads.
-
-```lua
-local AH = Auctionite.Module.AH
-print(AH:GetDeposit(ItemLocation:CreateFromBagAndSlot(0, 1), AH.Duration.Long, 1))
-```
-
-#### `AH:PostItem(itemLocation, duration, quantity, bid, buyout)`
-
-Posts a non-commodity item.
-
-Wraps `C_AuctionHouse.PostItem`.
-
-> **WARN:** When it returns `true` nothing is posted until `ConfirmPostItem`; Blizzard signals this with `AUCTION_HOUSE_POST_WARNING`. Restricted.
-
-| Parameter | Type | Description |
-|---|---|---|
-| `itemLocation` | `ItemLocation` | Location of the item to post (bag and slot). |
-| `duration` | `number` | `AH.Duration` value. |
-| `quantity` | `number` | Stack count. |
-| `bid` | `number?` | Starting bid in copper. |
-| `buyout` | `number?` | Buyout in copper. |
-
-**Returns:** `boolean`: `needsConfirmation`.
-
-```lua
-local AH = Auctionite.Module.AH
-local needsConfirmation = AH:PostItem(ItemLocation:CreateFromBagAndSlot(0, 1), AH.Duration.Long, 1, nil, 50000)
-```
-
-#### `AH:PostCommodity(itemLocation, duration, quantity, unitPrice)`
-
-Posts a commodity.
-
-Wraps `C_AuctionHouse.PostCommodity`.
-
-> **WARN:** Same confirmation rule as `PostItem`. Restricted.
-
-| Parameter | Type | Description |
-|---|---|---|
-| `itemLocation` | `ItemLocation` | Location of the item to post (bag and slot). |
-| `duration` | `number` | `AH.Duration` value. |
-| `quantity` | `number` | Amount. |
-| `unitPrice` | `number` | Copper per unit. |
-
-**Returns:** `boolean`: `needsConfirmation`.
-
-```lua
-local AH = Auctionite.Module.AH
-local needsConfirmation = AH:PostCommodity(ItemLocation:CreateFromBagAndSlot(0, 1), AH.Duration.Long, 20, 100)
-```
-
-#### `AH:ConfirmPostItem(itemLocation, duration, quantity, bid, buyout)`
-
-Posts an item after `PostItem` returned `true`. Arguments must match the original call.
-
-Wraps `C_AuctionHouse.ConfirmPostItem`.
-
-| Parameter | Type | Description |
-|---|---|---|
-| `itemLocation` | `ItemLocation` | Location of the item to post (bag and slot). |
-| `duration` | `number` | Same as posted. |
-| `quantity` | `number` | Same as posted. |
-| `bid` | `number?` | Same as posted. |
-| `buyout` | `number?` | Same as posted. |
-
-**Returns:** `nil`
-
-```lua
-local AH = Auctionite.Module.AH
-AH:ConfirmPostItem(ItemLocation:CreateFromBagAndSlot(0, 1), AH.Duration.Long, 1, nil, 50000)
-```
-
-#### `AH:ConfirmPostCommodity(itemLocation, duration, quantity, unitPrice)`
-
-Posts a commodity after `PostCommodity` returned `true`.
-
-Wraps `C_AuctionHouse.ConfirmPostCommodity`.
-
-| Parameter | Type | Description |
-|---|---|---|
-| `itemLocation` | `ItemLocation` | Location of the item to post (bag and slot). |
-| `duration` | `number` | Same as posted. |
-| `quantity` | `number` | Same as posted. |
-| `unitPrice` | `number` | Same as posted. |
-
-**Returns:** `nil`
-
-```lua
-local AH = Auctionite.Module.AH
-AH:ConfirmPostCommodity(ItemLocation:CreateFromBagAndSlot(0, 1), AH.Duration.Long, 20, 100)
-```
-
-#### `AH:CancelSell()`
-
-Aborts the pending post.
-
-Wraps `C_AuctionHouse.CancelSell`.
-
-**Returns:** `nil`
-
-```lua
-local AH = Auctionite.Module.AH
-AH:CancelSell()
-```
-
-#### `AH:GetSellableItems(includeInvalid)`
-
-Lists bag items that can be auctioned (`IsSellItemValid`).
-
-> **WARN:** Walks bags `0` through `NUM_TOTAL_EQUIPPED_BAG_SLOTS`, so the reagent bag is included.
-
-| Parameter | Type | Description |
-|---|---|---|
-| `includeInvalid` | `boolean?` | Also return items that cannot be posted (`valid = false`). |
-
-**Returns:** `SellableItem[]`
-
-```lua
-local AH = Auctionite.Module.AH
-for _, item in ipairs(AH:GetSellableItems()) do print(item.name, item.count) end
-```
-
-### 5.9 Your auctions and bids
-
-#### `AH:QueryOwnedAuctions(sorts)`
-
-Requests your auctions; results arrive with `OWNED_AUCTIONS_UPDATED`.
-
-Wraps `C_AuctionHouse.QueryOwnedAuctions`.
-
-| Parameter | Type | Description |
-|---|---|---|
-| `sorts` | `AuctionHouseSortType[]?` | Defaults to price ascending. |
-
-**Returns:** `nil`
-
-```lua
-local AH = Auctionite.Module.AH
-AH:QueryOwnedAuctions()
-```
-
-#### `AH:GetOwnedAuctions()`
-
-Your auctions.
-
-Wraps `C_AuctionHouse.GetOwnedAuctions`.
-
-**Returns:** `OwnedAuctionInfo[]`
-
-```lua
-local AH = Auctionite.Module.AH
-for _, auction in ipairs(AH:GetOwnedAuctions()) do print(auction.auctionID) end
-```
-
-#### `AH:GetNumOwnedAuctions()`
-
-Number of your auctions.
-
-Wraps `C_AuctionHouse.GetNumOwnedAuctions`.
-
-**Returns:** `number`
-
-```lua
-local AH = Auctionite.Module.AH
-print(AH:GetNumOwnedAuctions())
-```
-
-#### `AH:GetOwnedAuctionInfo(index)`
-
-One of your auctions by 1-based index.
-
-Wraps `C_AuctionHouse.GetOwnedAuctionInfo`.
-
-| Parameter | Type | Description |
-|---|---|---|
-| `index` | `number` | 1-based index. |
-
-**Returns:** `OwnedAuctionInfo?`
-
-```lua
-local AH = Auctionite.Module.AH
-print(AH:GetOwnedAuctionInfo(1))
-```
-
-#### `AH:HasFullOwnedAuctionResults()`
-
-True when all of your auctions were received.
-
-Wraps `C_AuctionHouse.HasFullOwnedAuctionResults`.
-
-**Returns:** `boolean`
-
-```lua
-local AH = Auctionite.Module.AH
-print(AH:HasFullOwnedAuctionResults())
-```
-
-#### `AH:CanCancelAuction(ownedAuctionID)`
-
-Whether an owned auction can be cancelled.
-
-Wraps `C_AuctionHouse.CanCancelAuction`.
-
-| Parameter | Type | Description |
-|---|---|---|
-| `ownedAuctionID` | `number` | Auction id. |
-
-**Returns:** `boolean`
-
-```lua
-local AH = Auctionite.Module.AH
-print(AH:CanCancelAuction(1))
-```
-
-#### `AH:CancelAuction(ownedAuctionID)`
-
-Cancels one of your auctions.
-
-Wraps `C_AuctionHouse.CancelAuction`.
-
-> **WARN:** Restricted; call it from a click.
-
-| Parameter | Type | Description |
-|---|---|---|
-| `ownedAuctionID` | `number` | Auction id. |
-
-**Returns:** `nil`
-
-```lua
-local AH = Auctionite.Module.AH
-AH:CancelAuction(1)
-```
-
-#### `AH:GetCancelCost(ownedAuctionID)`
-
-Copper it costs to cancel.
-
-Wraps `C_AuctionHouse.GetCancelCost`.
-
-| Parameter | Type | Description |
-|---|---|---|
-| `ownedAuctionID` | `number` | Auction id. |
-
-**Returns:** `number`
-
-```lua
-local AH = Auctionite.Module.AH
-print(AH:GetCancelCost(1))
-```
-
-#### `AH:RequestOwnedAuctionBidderInfo(auctionID)`
-
-Requests the bidder name of an owned auction.
-
-Wraps `C_AuctionHouse.RequestOwnedAuctionBidderInfo`.
-
-| Parameter | Type | Description |
-|---|---|---|
-| `auctionID` | `number` | Auction id. |
-
-**Returns:** `string`: bidder name
-
-```lua
-local AH = Auctionite.Module.AH
-AH:RequestOwnedAuctionBidderInfo(1)
-```
-
-#### `AH:QueryBids(sorts, auctionIDs)`
-
-Requests your bids; results arrive with `BIDS_UPDATED`.
-
-Wraps `C_AuctionHouse.QueryBids`.
-
-> **WARN:** Blizzard requires both arguments, so the wrapper always sends a list.
-
-| Parameter | Type | Description |
-|---|---|---|
-| `sorts` | `AuctionHouseSortType[]?` | Defaults to price ascending. |
-| `auctionIDs` | `number[]?` | Auctions you already track; default `{}`. |
-
-**Returns:** `nil`
-
-```lua
-local AH = Auctionite.Module.AH
-AH:QueryBids()
-```
-
-#### `AH:GetBids()`
-
-Your bids.
-
-Wraps `C_AuctionHouse.GetBids`.
-
-**Returns:** `BidInfo[]`
-
-```lua
-local AH = Auctionite.Module.AH
-for _, bid in ipairs(AH:GetBids()) do print(bid.auctionID) end
-```
-
-#### `AH:GetNumBids()`
-
-Number of your bids.
-
-Wraps `C_AuctionHouse.GetNumBids`.
-
-**Returns:** `number`
-
-```lua
-local AH = Auctionite.Module.AH
-print(AH:GetNumBids())
-```
-
-#### `AH:GetBidInfo(index)`
-
-One bid by 1-based index.
-
-Wraps `C_AuctionHouse.GetBidInfo`.
-
-| Parameter | Type | Description |
-|---|---|---|
-| `index` | `number` | 1-based index. |
-
-**Returns:** `BidInfo?`
-
-```lua
-local AH = Auctionite.Module.AH
-print(AH:GetBidInfo(1))
-```
-
-#### `AH:HasFullBidResults()`
-
-True when all bids were received.
-
-Wraps `C_AuctionHouse.HasFullBidResults`.
-
-**Returns:** `boolean`
-
-```lua
-local AH = Auctionite.Module.AH
-print(AH:HasFullBidResults())
-```
-
-### 5.10 Favorites
-
-#### `AH:FavoritesAvailable()`
-
-Whether favorites are available.
-
-Wraps `C_AuctionHouse.FavoritesAreAvailable`.
-
-**Returns:** `boolean`
-
-```lua
-local AH = Auctionite.Module.AH
-print(AH:FavoritesAvailable())
-```
-
-#### `AH:HasFavorites()`
-
-True when you have at least one favorite.
-
-Wraps `C_AuctionHouse.HasFavorites`.
-
-**Returns:** `boolean`
-
-```lua
-local AH = Auctionite.Module.AH
-print(AH:HasFavorites())
-```
-
-#### `AH:HasMaxFavorites()`
-
-True when the favorite limit is reached.
-
-Wraps `C_AuctionHouse.HasMaxFavorites`.
-
-**Returns:** `boolean`
-
-```lua
-local AH = Auctionite.Module.AH
-print(AH:HasMaxFavorites())
-```
-
-#### `AH:IsFavorite(itemKey)`
-
-Whether the key is a favorite.
-
-Wraps `C_AuctionHouse.IsFavoriteItem`.
-
-| Parameter | Type | Description |
-|---|---|---|
-| `itemKey` | `ItemKey` | Blizzard item key. |
-
-**Returns:** `boolean`
-
-```lua
-local AH = Auctionite.Module.AH
-print(AH:IsFavorite(AH:MakeItemKey(2589)))
-```
-
-#### `AH:SetFavorite(itemKey, isFavorite)`
-
-Adds or removes a favorite.
-
-Wraps `C_AuctionHouse.SetFavoriteItem`.
-
-| Parameter | Type | Description |
-|---|---|---|
-| `itemKey` | `ItemKey` | Blizzard item key. |
-| `isFavorite` | `boolean` | New state. |
-
-**Returns:** `nil`
-
-```lua
-local AH = Auctionite.Module.AH
-AH:SetFavorite(AH:MakeItemKey(2589), true)
-```
-
-### 5.11 Full scan
-
-#### `AH:ReplicateItems()`
-
-Requests the whole auction house; results arrive with `REPLICATE_ITEM_LIST_UPDATE`.
-
-Wraps `C_AuctionHouse.ReplicateItems`.
-
-**Returns:** `nil`
-
-```lua
-local AH = Auctionite.Module.AH
-AH:ReplicateItems()
-```
-
-#### `AH:GetNumReplicateItems()`
-
-Number of scanned items.
-
-Wraps `C_AuctionHouse.GetNumReplicateItems`.
-
-**Returns:** `number`
-
-```lua
-local AH = Auctionite.Module.AH
-print(AH:GetNumReplicateItems())
-```
-
-#### `AH:GetReplicateItemInfo(index)`
-
-Raw multi-value info of one scanned item; see `GetReplicateItemInfo` in [API_BLIZZARD.md](API_BLIZZARD.md#31-functions).
-
-Wraps `C_AuctionHouse.GetReplicateItemInfo`.
-
-| Parameter | Type | Description |
-|---|---|---|
-| `index` | `number` | 1-based index. |
-
-**Returns:** multiple values as documented by Blizzard.
-
-```lua
-local AH = Auctionite.Module.AH
-print(AH:GetReplicateItemInfo(1))
-```
-
-#### `AH:GetReplicateItemLink(index)`
-
-Item link of one scanned item.
-
-Wraps `C_AuctionHouse.GetReplicateItemLink`.
-
-| Parameter | Type | Description |
-|---|---|---|
-| `index` | `number` | 1-based index. |
-
-**Returns:** `string`
-
-```lua
-local AH = Auctionite.Module.AH
-print(AH:GetReplicateItemLink(1))
-```
-
-#### `AH:GetReplicateItemTimeLeft(index)`
-
-Time-left band of one scanned item.
-
-Wraps `C_AuctionHouse.GetReplicateItemTimeLeft`.
-
-| Parameter | Type | Description |
-|---|---|---|
-| `index` | `number` | 1-based index. |
-
-**Returns:** `number`
-
-```lua
-local AH = Auctionite.Module.AH
-print(AH:GetReplicateItemTimeLeft(1))
-```
-
-### 5.12 Categories
-
-#### `AH:GetCategoryTree()`
-
-Converts Blizzard's `AuctionCategories` into nodes a `TreeGroup` accepts.
-
-> **WARN:** `AuctionCategories` is created by the load-on-demand Blizzard addon; retry from the `Attached` callback.
-
-**Returns:** `CategoryNode[]?`: `nil` before the Auction House UI has loaded.
-
-```lua
-local AH = Auctionite.Module.AH
-local nodes = AH:GetCategoryTree()
-print(nodes and #nodes)
-```
-
-#### `AH:CategoryToBrowseArgs(node, extraFilters)`
-
-Turns a category node into the `categories` and `filters` options of `AH:Browse`.
-
-> **WARN:** A category's `implicitFilter` is appended to `filters`, as Blizzard's own search bar does.
-
-| Parameter | Type | Description |
-|---|---|---|
-| `node` | `CategoryNode?` | Node from `GetCategoryTree`. |
-| `extraFilters` | `number[]?` | `AH.Filter` values to keep. |
-
-**Returns:** `AuctionHouseItemClassFilter[]?, number[]`: categories and filters.
-
-```lua
-local AH = Auctionite.Module.AH
-local nodes = AH:GetCategoryTree()
-local categories, filters = AH:CategoryToBrowseArgs(nodes[1])
-AH:Browse({ categories = categories, filters = filters })
-```
-
-## 6. Auctionite.Module.Widgets
-
-Widget toolkit. Defined in `Modules/Widgets.lua`; no dependencies; always enabled. Structure (frames, textures, font strings) is declared in `Frames/Templates.xml`; the Lua only adds behaviour. None of these widgets are used by the three tab containers; they are for you to assemble.
-
-### 6.1 Module functions and fields
+### 5.1.1 Component functions and fields
 
 #### `Widgets.registry` : `table<string, function>`
 
 Constructor per widget name.
 
 ```lua
-local W = Auctionite.Module.Widgets
+local W = Auctionite.Module.Frame.Widgets
 print(W.registry.Button ~= nil)
 ```
 
@@ -1787,7 +521,7 @@ print(W.registry.Button ~= nil)
 Widget names in registration order.
 
 ```lua
-local W = Auctionite.Module.Widgets
+local W = Auctionite.Module.Frame.Widgets
 print(W.order[1])
 ```
 
@@ -1796,16 +530,16 @@ print(W.order[1])
 Counter behind `NextName`.
 
 ```lua
-local W = Auctionite.Module.Widgets
+local W = Auctionite.Module.Frame.Widgets
 print(W.counter)
 ```
 
 #### `Widgets.Mixin` : `table`
 
-Methods mixed into every widget: `On`, `Emit`, `SetHoverTooltip`, `SetEnabledState` (see [6.2](#62-methods-every-widget-has)).
+Methods mixed into every widget: `On`, `Emit`, `SetHoverTooltip`, `SetEnabledState` (see [6.2](#512-methods-every-widget-has)).
 
 ```lua
-local W = Auctionite.Module.Widgets
+local W = Auctionite.Module.Frame.Widgets
 print(W.Mixin.On ~= nil)
 ```
 
@@ -1813,7 +547,7 @@ print(W.Mixin.On ~= nil)
 
 Returns a unique global frame name `"Auctionite" .. prefix .. n`.
 
-> **WARN:** Templates with `$parent`-named children (search box, money input, check button, item button, slider, tabs) collide on global names when created anonymously, so each gets a unique name.
+> **WARN:** Templated widgets (button, check button, item button, edit box, search box, money input, dropdown, slider, tab, scroll frame) get a unique name because Blizzard templates with `$parent`-named children, and their variants on older clients, need one. These are the only frame globals Auctionite creates.
 
 | Parameter | Type | Description |
 |---|---|---|
@@ -1822,7 +556,7 @@ Returns a unique global frame name `"Auctionite" .. prefix .. n`.
 **Returns:** `string`
 
 ```lua
-local W = Auctionite.Module.Widgets
+local W = Auctionite.Module.Frame.Widgets
 print(W:NextName("Thing"))
 ```
 
@@ -1838,7 +572,7 @@ Registers a widget constructor. Constructors receive `(parent, opts)` and must r
 **Returns:** `nil`
 
 ```lua
-local W = Auctionite.Module.Widgets
+local W = Auctionite.Module.Frame.Widgets
 local Frame = Auctionite.Module.Frame
 W:Register("Spacer", function(parent, opts)
     local frame = CreateFrame("Frame", nil, parent)
@@ -1862,7 +596,7 @@ Creates a registered widget and sets `widget.widgetType = name`.
 **Returns:** `Frame`
 
 ```lua
-local W = Auctionite.Module.Widgets
+local W = Auctionite.Module.Frame.Widgets
 local button = W:Create("Button", UIParent, { text = "Hi", point = { "CENTER" } })
 ```
 
@@ -1873,7 +607,7 @@ Names of all registered widgets.
 **Returns:** `string[]`
 
 ```lua
-local W = Auctionite.Module.Widgets
+local W = Auctionite.Module.Frame.Widgets
 print(table.concat(W:List(), ", "))
 ```
 
@@ -1892,7 +626,7 @@ Applies the common options to a widget frame: mixes in `Widgets.Mixin`, sets `wi
 **Returns:** `Frame`: `frame`.
 
 ```lua
-local W = Auctionite.Module.Widgets
+local W = Auctionite.Module.Frame.Widgets
 local Frame = Auctionite.Module.Frame
 local frame = CreateFrame("Frame", nil, UIParent)
 W.Finish(frame, { width = 100, height = 20, point = { "CENTER" }, onThing = function() end })
@@ -1914,7 +648,7 @@ Builds a virtualized list: a container holding a `WowScrollBoxList` and a `Minim
 **Returns:** `Frame`: container with `ScrollBox`, `ScrollBar` and `SetData(array, retainScroll)`.
 
 ```lua
-local W = Auctionite.Module.Widgets
+local W = Auctionite.Module.Frame.Widgets
 local list = W.CreateScrollList(UIParent, 20, "AuctioniteRowTemplate", function(row, data)
     if not row.built then
         row.built = true
@@ -1941,11 +675,11 @@ Shows a confirm popup (`AUCTIONITE_CONFIRM`) with Accept and Cancel.
 **Returns:** `nil`
 
 ```lua
-local W = Auctionite.Module.Widgets
+local W = Auctionite.Module.Frame.Widgets
 W:Confirm("Buy 20 for 5g?", function() print("bought") end, function() print("cancelled") end)
 ```
 
-### 6.2 Methods every widget has
+### 5.1.2 Methods every widget has
 
 Mixed in by `Widgets.Finish`.
 
@@ -1961,7 +695,7 @@ Adds a handler for a widget event. Handlers are called as `handler(widget, ...)`
 **Returns:** `Frame`: the widget, for chaining.
 
 ```lua
-local W = Auctionite.Module.Widgets
+local W = Auctionite.Module.Frame.Widgets
 local button = W:Create("Button", UIParent, { text = "Go", point = { "CENTER" } })
 button:On("Click", function(self, mouseButton) print(mouseButton) end)
 ```
@@ -1978,7 +712,7 @@ Calls the widget's handlers for `event`. Widgets call it themselves; use it for 
 **Returns:** `nil`
 
 ```lua
-local W = Auctionite.Module.Widgets
+local W = Auctionite.Module.Frame.Widgets
 local label = W:Create("Label", UIParent, { text = "x" })
 label:On("Ping", function(self, n) print(n) end)
 label:Emit("Ping", 1)
@@ -1996,7 +730,7 @@ Shows a `GameTooltip` while the mouse is over the widget. `title` may be a funct
 **Returns:** `nil`
 
 ```lua
-local W = Auctionite.Module.Widgets
+local W = Auctionite.Module.Frame.Widgets
 local button = W:Create("Button", UIParent, { text = "Hover", point = { "CENTER" } })
 button:SetHoverTooltip("Title", "Body text")
 ```
@@ -2012,12 +746,12 @@ Calls `SetEnabled` when the frame has it, otherwise dims the widget to alpha 0.5
 **Returns:** `nil`
 
 ```lua
-local W = Auctionite.Module.Widgets
+local W = Auctionite.Module.Frame.Widgets
 local button = W:Create("Button", UIParent, { text = "Off", point = { "CENTER" } })
 button:SetEnabledState(false)
 ```
 
-### 6.3 Common options
+### 5.1.3 Common options
 
 Every widget accepts these (some widgets size themselves and ignore `width` / `height`; noted per widget).
 
@@ -2029,7 +763,7 @@ Every widget accepts these (some widgets size themselves and ignore `width` / `h
 | `on` | `table<string, function>?` | Event handlers by event name. |
 | `onXxx` | `function?` | Shorthand for `on = { Xxx = fn }` (`onClick`, `onChanged`, ...). |
 
-### 6.4 Widgets
+### 5.1.4 Widgets
 
 All examples create the widget on `UIParent`; use your tab container as the parent in practice. The example for each widget calls every method and binds every event the widget has.
 
@@ -2050,7 +784,7 @@ Container with an optional title. `style = "inset"` wraps Blizzard's `InsetFrame
 | `panel.Content` | `Frame` inset 6px inside the panel; parent your widgets to it |
 
 ```lua
-local W = Auctionite.Module.Widgets
+local W = Auctionite.Module.Frame.Widgets
 local panel = W:Create("Panel", UIParent, { title = "Filters", width = 220, height = 120, point = { "CENTER" } })
 W:Create("Label", panel.Content, { text = "inside", point = { "TOPLEFT" } })
 ```
@@ -2076,7 +810,7 @@ Text label that sizes itself to its text (or wraps at `width`).
 | `SetTextColor(r, g, b, a?)` | Sets the color. |
 
 ```lua
-local W = Auctionite.Module.Widgets
+local W = Auctionite.Module.Frame.Widgets
 local label = W:Create("Label", UIParent, { text = "Hello", point = { "CENTER" } })
 label:SetText("Hello world")
 label:SetTextColor(1, 0.82, 0)
@@ -2093,7 +827,7 @@ Thin horizontal line.
 | `width` | `number` | 100 |  |
 
 ```lua
-local W = Auctionite.Module.Widgets
+local W = Auctionite.Module.Frame.Widgets
 W:Create("Divider", UIParent, { width = 200, thickness = 2, point = { "CENTER" } })
 ```
 
@@ -2115,7 +849,7 @@ Progress bar with centered text.
 | `SetProgress(value, max?, text?)` | Sets value, optionally a new max and the centered text. |
 
 ```lua
-local W = Auctionite.Module.Widgets
+local W = Auctionite.Module.Frame.Widgets
 local bar = W:Create("StatusBar", UIParent, { point = { "CENTER" } })
 bar:SetProgress(0.6, 1, "60%")
 ```
@@ -2138,7 +872,7 @@ Coin-icon money text.
 | `GetCopper()` | Returns the amount. |
 
 ```lua
-local W = Auctionite.Module.Widgets
+local W = Auctionite.Module.Frame.Widgets
 local money = W:Create("MoneyDisplay", UIParent, { copper = 123456, point = { "CENTER" } })
 money:SetCopper(987654321)
 print(money:GetCopper())
@@ -2159,7 +893,7 @@ Blizzard panel button.
 | `Click` | `mouseButton: string` | left or right mouse button released |
 
 ```lua
-local W = Auctionite.Module.Widgets
+local W = Auctionite.Module.Frame.Widgets
 local button = W:Create("Button", UIParent, { text = "Go", point = { "CENTER" } })
 button:On("Click", function(self, mouseButton) print("clicked", mouseButton) end)
 ```
@@ -2182,7 +916,7 @@ Check box with a label.
 | `Changed` | `checked: boolean` | the user clicks it |
 
 ```lua
-local W = Auctionite.Module.Widgets
+local W = Auctionite.Module.Frame.Widgets
 local check = W:Create("CheckButton", UIParent, { text = "Only mine", point = { "CENTER" } })
 check:On("Changed", function(self, checked) print(checked) end)
 check:SetChecked(true)
@@ -2201,7 +935,7 @@ Blizzard `ItemButton` (native frame type) with an item tooltip on hover.
 
 | Method | Description |
 |---|---|
-| `SetItemKey(itemKey, count?)` | Resets the button and shows the icon, quality border and count for an auction `ItemKey` (via `AH:GetItemKeyInfo`). Errors when `AuctioniteAuctions` is not loaded, because `Auctionite.Module.AH` is resolved at call time. |
+| `SetItemKey(itemKey, count?)` | Resets the button and shows the icon, quality border and count for an auction `ItemKey` (via `AH:GetItemKeyInfo`). Errors when `AuctioniteAuctions` is not loaded, because `Auctionite.Module.Auctions.AH` is resolved at call time. |
 | `SetItem(itemIDOrLink)` | Blizzard `ItemButtonMixin`: shows an item by id or link. |
 | `Reset()` | Blizzard `ItemButtonMixin`: clears the button. |
 
@@ -2210,10 +944,10 @@ Blizzard `ItemButton` (native frame type) with an item tooltip on hover.
 | `Click` | `mouseButton: string` | clicked |
 
 ```lua
-local W = Auctionite.Module.Widgets
+local W = Auctionite.Module.Frame.Widgets
 local button = W:Create("ItemButton", UIParent, { point = { "CENTER" } })
 button:SetItem(6948)
-button:SetItemKey(Auctionite.Module.AH:MakeItemKey(6948), 5)
+button:SetItemKey(Auctionite.Module.Auctions.AH:MakeItemKey(6948), 5)
 button:On("Click", function(self, mouseButton) print(mouseButton) end)
 button:Reset()
 ```
@@ -2240,7 +974,7 @@ Single-line input.
 | `Enter` | `text: string` | Enter is pressed |
 
 ```lua
-local W = Auctionite.Module.Widgets
+local W = Auctionite.Module.Frame.Widgets
 local edit = W:Create("EditBox", UIParent, { text = "abc", point = { "CENTER" } })
 edit:On("Changed", function(self, text, userInput) print(text, userInput) end)
 edit:On("Enter", function(self, text) print("enter", text) end)
@@ -2271,7 +1005,7 @@ Search input with a clear button and placeholder; debounced.
 | `Search` | `text: string` | Enter is pressed, typing pauses, or the box is cleared with the X button |
 
 ```lua
-local W = Auctionite.Module.Widgets
+local W = Auctionite.Module.Frame.Widgets
 local search = W:Create("SearchBox", UIParent, { placeholder = "Item name", point = { "CENTER" } })
 search:On("Search", function(self, text) print("search", text) end)
 search:SetText("linen")
@@ -2296,7 +1030,7 @@ Gold, silver and copper boxes.
 | `Changed` | `copper: number` | a value changes |
 
 ```lua
-local W = Auctionite.Module.Widgets
+local W = Auctionite.Module.Frame.Widgets
 local money = W:Create("MoneyInput", UIParent, { copper = 123456, point = { "CENTER" } })
 money:On("Changed", function(self, copper) print(copper) end)
 money:SetCopper(5000)
@@ -2326,7 +1060,7 @@ Blizzard dropdown button with radio options.
 
 ```lua
 local A = Auctionite
-local W = Auctionite.Module.Widgets
+local W = Auctionite.Module.Frame.Widgets
 local dropdown = W:Create("Dropdown", UIParent, {
     options = { { text = "Price", value = "price" }, "Name" },
     placeholder = "Sort by",
@@ -2361,7 +1095,7 @@ Horizontal slider with low/high labels and a value title.
 | `Changed` | `value: number` | the value changes |
 
 ```lua
-local W = Auctionite.Module.Widgets
+local W = Auctionite.Module.Frame.Widgets
 local slider = W:Create("Slider", UIParent, { min = 1, max = 20, value = 5, text = "Qty", point = { "CENTER" } })
 slider:On("Changed", function(self, value) print(value) end)
 slider:SetValue(10)
@@ -2370,11 +1104,11 @@ print(slider:GetValue())
 
 #### `Window`
 
-Draggable, ESC-closable top-level window, hidden until shown.
+Draggable top-level window, hidden until shown. ESC closes it only when it has a `name`.
 
 | Option | Type | Default | Description |
 |---|---|---|---|
-| `name` | `string?` | - | Global frame name; required for ESC to close it. |
+| `name` | `string?` | - | Global frame name; required for ESC to close it. Auctionite's own windows (gallery, Auctionite window) pass none, to avoid globals. |
 | `title` | `string?` | - | Title text. |
 | `width` | `number` | 400 |  |
 | `height` | `number` | 300 |  |
@@ -2387,8 +1121,8 @@ Draggable, ESC-closable top-level window, hidden until shown.
 | `window.TitleText / window.CloseButton` | Blizzard parent keys from `BasicFrameTemplate` |
 
 ```lua
-local W = Auctionite.Module.Widgets
-local window = W:Create("Window", UIParent, { name = "MyAuctioniteWindow", title = "Hello", point = { "CENTER" } })
+local W = Auctionite.Module.Frame.Widgets
+local window = W:Create("Window", UIParent, { title = "Hello", point = { "CENTER" } })
 window:SetTitle("Hello again")
 W:Create("Label", window.Content, { text = "content", point = { "TOPLEFT" } })
 window:Show()
@@ -2417,7 +1151,7 @@ Row of Blizzard tabs; optionally shows and hides a content frame per tab.
 
 ```lua
 local A = Auctionite
-local W = Auctionite.Module.Widgets
+local W = Auctionite.Module.Frame.Widgets
 local Frame = Auctionite.Module.Frame
 local pageA, pageB = CreateFrame("Frame", nil, UIParent), CreateFrame("Frame", nil, UIParent)
 local tabs = W:Create("TabGroup", UIParent, {
@@ -2448,7 +1182,7 @@ Blizzard scroll frame with a scroll child. For long lists of rows use `ScrollTab
 | `SetContentHeight(height)` | Sets the scroll child height. |
 
 ```lua
-local W = Auctionite.Module.Widgets
+local W = Auctionite.Module.Frame.Widgets
 local scroll = W:Create("ScrollFrame", UIParent, { width = 200, height = 150, point = { "CENTER" } })
 scroll:SetContentHeight(600)
 W:Create("Label", scroll.content, { text = "long content", point = { "TOPLEFT" } })
@@ -2475,7 +1209,7 @@ Vertical or horizontal layout container.
 | `Layout()` | Re-runs the layout (also runs on resize). |
 
 ```lua
-local W = Auctionite.Module.Widgets
+local W = Auctionite.Module.Frame.Widgets
 local stack = W:Create("Stack", UIParent, { direction = "vertical", spacing = 6, width = 200, height = 120, point = { "CENTER" } })
 stack:Add(W:Create("Button", stack, { text = "Fixed" }), { size = 24 })
 stack:Add(W:Create("Panel", stack, {}), { grow = 1 })
@@ -2530,7 +1264,7 @@ Virtualized, sortable, column-based table.
 | `ScrolledToEnd` | `-` | scrolled to 97% or more (once per `Refresh`) |
 
 ```lua
-local W = Auctionite.Module.Widgets
+local W = Auctionite.Module.Frame.Widgets
 local grid = W:Create("ScrollTable", UIParent, {
     width = 420, height = 240, point = { "CENTER" }, emptyText = "No rows",
     columns = {
@@ -2639,7 +1373,7 @@ Collapsible tree (virtualized).
 | `Toggled` | `node: TreeNode` | a node is expanded or collapsed |
 
 ```lua
-local W = Auctionite.Module.Widgets
+local W = Auctionite.Module.Frame.Widgets
 local tree = W:Create("TreeGroup", UIParent, {
     width = 200, height = 220, point = { "CENTER" },
     nodes = { { key = "a", text = "Parent", children = { { key = "b", text = "Child" } } } },
@@ -2677,129 +1411,1564 @@ end)
 
 `TreeNode`: `{ key: string?, text: string?, icon: string|number?, data: any?, expanded: boolean?, children: TreeNode[]? }`. `AH:GetCategoryTree()` returns nodes of this shape.
 
-## 7. Auctionite.Module.Frame
+## 5.2 Component Gallery (`Auctionite.Module.Frame.Gallery`)
 
-Defined in `AuctioniteAuctions/Modules/Frame.lua`. Toggleable (`/nite disable Frame`), enabled by default, no dependencies. It attaches `AuctioniteFrame` to Blizzard's `AuctionHouseFrame`, hides Blizzard's tab content and shows one container per tab.
+Defined in `AuctioniteFrame/Components/Widgets.lua`.
 
-Saved settings (`Frame.config` = `AuctioniteCFG.Frame`, defaults): `HideBlizzardContent = true`, `Layout = { Left = 4, Right = 4, Top = 29, Bottom = 27 }`.
+Depends on `Widgets` only; enabled by default. A standalone window showing every widget with sample data, useful to check that each widget works on your client and as copy-paste reference. Command (while enabled): `/nite gallery`.
 
-Command (only while enabled): `/nite layout [<left|right|top|bottom> <pixels>]` prints or changes the insets.
+> **WARN:** The category tree and the time-left column use `AH` only when `AuctioniteAuctions` is loaded; otherwise the tree shows a placeholder node and the column shows the raw number.
 
-### 7.1 Fields
+#### `Gallery.window` : `Frame?`
 
-#### `Frame.tabKeys` : `string[]`
-
-`{ "buy", "sell", "auctions" }`. The index equals the Blizzard tab index.
+The gallery window once built.
 
 ```lua
-local Frame = Auctionite.Module.Frame
-print(Frame.tabKeys[2])  --> sell
+local Gallery = Auctionite.Module.Frame.Gallery
+print(Gallery.window)
 ```
 
-#### `Frame.tabs` : `table<string, Frame>`
+#### `Gallery.tree` : `Frame?`
 
-Tab containers by key (the XML children `BuyTab`, `SellTab`, `AuctionsTab` of `AuctioniteFrame`). Filled in `OnInitialize`.
+The gallery's `TreeGroup` (refreshed on `Attached` so real categories appear once `AuctioniteAuctions` is loaded and attached).
 
 ```lua
-local Frame = Auctionite.Module.Frame
-print(Frame.tabs.buy:GetName())
+local Gallery = Auctionite.Module.Frame.Gallery
+print(Gallery.tree)
 ```
 
-#### `Frame.frame` : `Frame`
+#### `Gallery:Build()`
 
-`AuctioniteFrame`.
+Creates the gallery window (hidden).
+
+**Returns:** `Frame`: the window.
 
 ```lua
-local Frame = Auctionite.Module.Frame
-print(Frame.frame == AuctioniteFrame)
+local Gallery = Auctionite.Module.Frame.Gallery
+local window = Gallery:Build()
+window:Show()
 ```
 
-#### `Frame.blizzard` : `Frame?`
+#### `Gallery:Toggle()`
 
-`AuctionHouseFrame` once attached, else `nil`.
-
-```lua
-local Frame = Auctionite.Module.Frame
-print(Frame.blizzard ~= nil)
-```
-
-#### `Frame.activeTab` : `string?`
-
-Key of the tab shown now.
-
-```lua
-local Frame = Auctionite.Module.Frame
-print(Frame.activeTab)
-```
-
-#### `Frame.hooked` : `boolean?`
-
-`true` after `InstallHooks` ran (hooks are installed once).
-
-```lua
-local Frame = Auctionite.Module.Frame
-print(Frame.hooked)
-```
-
-### 7.2 Methods
-
-#### `Frame:OnInitialize()`
-
-Lifecycle hook: binds `Frame.frame` and `Frame.tabs` and registers the callbacks that call `TryAttach` (`ADDON_LOADED` for `Blizzard_AuctionHouseUI`, `AUCTION_HOUSE_SHOW`).
+Builds the window on first use, then toggles it.
 
 **Returns:** `nil`
 
 ```lua
-local Frame = Auctionite.Module.Frame
--- Called by the core (Core.lua).
-Frame:OnInitialize()
+local Gallery = Auctionite.Module.Frame.Gallery
+Gallery:Toggle()
 ```
 
-#### `Frame:OnEnable()`
+#### `Gallery:OnInitialize()`
+
+Lifecycle hook: registers the `Attached` callback that fills the tree with real categories (when the AuctioniteAuctions module is loaded).
+
+**Returns:** `nil`
+
+```lua
+local Gallery = Auctionite.Module.Frame.Gallery
+Gallery:OnInitialize()
+```
+
+#### `Gallery:OnDisable()`
+
+Lifecycle hook: hides the window.
+
+**Returns:** `nil`
+
+```lua
+local Gallery = Auctionite.Module.Frame.Gallery
+Gallery:OnDisable()
+```
+
+## 5.3 Component Window (`Auctionite.Module.Frame.Window`)
+
+Defined in `AuctioniteFrame/Components/Widgets.lua`. Depends on `Widgets`. The Auctionite window: a `Widgets` `Window` (unnamed, so ESC does not close it), created on first use; its position is saved in `AuctioniteCFG.Frame.Window` (`Point`, `X`, `Y`; defaults `"CENTER"`, `0`, `0`). Command: `/nite show`.
+
+| Member | Description |
+|---|---|
+| `Window:Get()` | Creates (once) and returns the window frame. |
+| `Window:Toggle()` | Shows or hides it. |
+| `Window.frame` | The frame, once created. |
+
+```lua
+local Window = Auctionite.Module.Frame.Window
+Window:Get().Content:SetAlpha(0.9)
+Window:Toggle()
+```
+
+## 6. Module AuctioniteAuctions (`Auctionite.Module.Auctions`)
+
+Load-on-demand. `## Dependencies: Auctionite, AuctioniteFrame`; `## SavedVariables: AuctioniteDB`; `## X-Auctionite-LoadOn: AUCTION_HOUSE_SHOW, Blizzard_AuctionHouseUI`; `## X-Auctionite-Commands: layout, state`. Files: `Frames/AuctionFrame.xml`, `Components/AuctionHouse.lua` (AH), `Components/AuctionFrame.lua` (AuctionFrame, Tabs, Debug), `Components/Market.lua` (ScanData; Scan and Stats will live here).
+
+| Component | Toggleable | Depends on | Command |
+|---|---|---|---|
+| `AH` | no | - | - |
+| `AuctionFrame` | yes (on) | - | `/nite layout` |
+| `Tabs` | yes (on) | `AuctionFrame` | - |
+| `Debug` | yes (**off**) | `AuctionFrame` | `/nite state` |
+| `ScanData` | no | - | - |
+
+## 6.1 Component AH (`Auctionite.Module.Auctions.AH`)
+
+Auction House wrappers. Defined in `AuctioniteAuctions/Components/AuctionHouse.lua`; no dependencies; not toggleable; exists once the AuctioniteAuctions module has loaded. `AH.Backend` (`Enums.AuctionHouseBackend`) is `Modern` when the client has `C_AuctionHouse` and `Legacy` otherwise (Classic Era / Anniversary); on `Legacy` every wrapper errors until the legacy backend exists (see [TODO.md](TODO.md)). `AH:IsSupported()` returns whether the backend is `Modern`. Every wrapper forwards to the `C_AuctionHouse` function named in its entry; argument and return types of those functions are in [API_BLIZZARD.md](API_BLIZZARD.md#3-c_auctionhouse). Wrappers that need the Auction House to be open fail on the Blizzard side when it is not.
+
+### 6.1.1 Structure types used by AH
+
+| Type | Shape |
+|---|---|
+| `BrowseOptions` | `{ text: string?, minLevel: number?, maxLevel: number?, filters: number[]?, categories: AuctionHouseItemClassFilter[]?, sorts: AuctionHouseSortType[]? }`. `filters` are `AH.Filter` values. |
+| `SearchOptions` | `{ sorts: AuctionHouseSortType[]?, separateOwnerItems: boolean?, minLevel: number?, maxLevel: number? }` |
+| `AuctionHouseSortType` | `{ sortOrder: number, reverseSort: boolean }`; build with `AH:MakeSort` |
+| `SellableItem` | `{ bag: number, slot: number, location: ItemLocation, itemID: number, link: string, icon: number, count: number, quality: number, name: string, status: number, valid: boolean }` |
+| `CategoryNode` | `{ key: string, text: string, data: AuctionCategory, children: CategoryNode[]? }` (`data` is Blizzard's category object, see [API_BLIZZARD.md](API_BLIZZARD.md#25-related-globals)) |
+
+### 6.1.2 Constants and fields
+
+#### `AH.SortOrder` : `table`
+
+`Enum.AuctionHouseSortOrder`: `Price`, `Name`, `Level`, `Bid`, `Buyout`, `TimeRemaining`.
+
+```lua
+local AH = Auctionite.Module.Auctions.AH
+local sorts = { AH:MakeSort(AH.SortOrder.Name, false) }
+```
+
+#### `AH.Filter` : `table`
+
+`Enum.AuctionHouseFilter` (usable only, uncollected only, quality filters, ...).
+
+```lua
+local AH = Auctionite.Module.Auctions.AH
+AH:Browse({ filters = { AH.Filter.UsableOnly } })
+```
+
+#### `AH.TimeLeftBand` : `table`
+
+`Enum.AuctionHouseTimeLeftBand`: `Short`, `Medium`, `Long`, `VeryLong`.
+
+```lua
+local AH = Auctionite.Module.Auctions.AH
+print(AH.TimeLeftText(AH.TimeLeftBand.Long))
+```
+
+#### `AH.ItemCommodityStatus` : `table`
+
+`Enum.ItemCommodityStatus`: `Unknown`, `Item`, `Commodity`.
+
+```lua
+local AH = Auctionite.Module.Auctions.AH
+print(AH.ItemCommodityStatus.Commodity)
+```
+
+#### `AH.Error` : `table`
+
+`Enum.AuctionHouseError` values, as received in `AUCTION_HOUSE_SHOW_ERROR`.
+
+```lua
+local AH = Auctionite.Module.Auctions.AH
+print(AH.Error.DatabaseError)
+```
+
+#### `AH.Duration` : `table<string, number>`
+
+Post durations as `luaIndex` values: `Short = 1`, `Medium = 2`, `Long = 3`. The same table as `Auctionite.Enums.AuctionDuration` (defined at the top of `AuctionHouse.lua`). Use `AH:GetDurationText` for the localized label.
+
+```lua
+local AH = Auctionite.Module.Auctions.AH
+print(AH.Duration.Long)
+```
+
+#### `AH.isOpen` : `boolean`
+
+Tracks `AUCTION_HOUSE_SHOW` / `AUCTION_HOUSE_CLOSED`; initialized from `C_PlayerInteractionManager.IsInteractingWithNpcOfType(Enum.PlayerInteractionType.Auctioneer)`. Read it with `AH:IsOpen()`.
+
+```lua
+local AH = Auctionite.Module.Auctions.AH
+print(AH.isOpen)
+```
+
+### 6.1.3 State
+
+#### `AH:OnInitialize()`
+
+Component lifecycle hook: sets `AH.isOpen` from the client's current interaction state, then registers the `AUCTION_HOUSE_SHOW` / `AUCTION_HOUSE_CLOSED` callbacks that maintain it.
+
+> **WARN:** The initial state is queried because this addon is normally loaded by the `AUCTION_HOUSE_SHOW` event itself, which the callback below never sees.
+
+> **WARN:** Calling it again registers the callbacks twice.
+
+**Returns:** `nil`
+
+```lua
+local AH = Auctionite.Module.Auctions.AH
+-- Called by the core (Core.lua).
+AH:OnInitialize()
+```
+
+#### `AH:IsOpen()`
+
+True while the Auction House is open.
+
+**Returns:** `boolean`
+
+```lua
+local AH = Auctionite.Module.Auctions.AH
+print(AH:IsOpen())
+```
+
+#### `AH:Close()`
+
+Closes the Auction House.
+
+Wraps `C_AuctionHouse.CloseAuctionHouse`.
+
+**Returns:** `nil`
+
+```lua
+local AH = Auctionite.Module.Auctions.AH
+AH:Close()
+```
+
+#### `AH:IsReady()`
+
+Whether the throttled message system can take another query.
+
+Wraps `C_AuctionHouse.IsThrottledMessageSystemReady`.
+
+> **WARN:** When it is `false` a query is queued or dropped by the server throttle; wait for `AUCTION_HOUSE_THROTTLED_SYSTEM_READY`.
+
+**Returns:** `boolean`
+
+```lua
+local AH = Auctionite.Module.Auctions.AH
+if AH:IsReady() then AH:Browse() end
+```
+
+#### `AH:SupportsCopper()`
+
+Whether auction prices may carry copper.
+
+Wraps `C_AuctionHouse.SupportsCopperValues`.
+
+> **WARN:** When `false`, Blizzard rounds deposits up to a whole silver before showing them.
+
+**Returns:** `boolean`
+
+```lua
+local AH = Auctionite.Module.Auctions.AH
+print(AH:SupportsCopper())
+```
+
+#### `AH:ShouldAutoPopulatePrice()`
+
+Whether the sell UI pre-fills a default price.
+
+Wraps `C_AuctionHouse.ShouldAutoPopulatePrice`.
+
+**Returns:** `boolean`
+
+```lua
+local AH = Auctionite.Module.Auctions.AH
+print(AH:ShouldAutoPopulatePrice())
+```
+
+#### `AH:GetDurationText(duration)`
+
+Localized label for a post duration.
+
+| Parameter | Type | Description |
+|---|---|---|
+| `duration` | `number` | `AH.Duration` value (1-3). |
+
+**Returns:** `string`
+
+```lua
+local AH = Auctionite.Module.Auctions.AH
+print(AH:GetDurationText(AH.Duration.Medium))
+```
+
+#### `AH.TimeLeftText(band)`
+
+Maps an `Enum.AuctionHouseTimeLeftBand` value to the client's `TIME_LEFT_*` string. Stateless: call with a dot.
+
+| Parameter | Type | Description |
+|---|---|---|
+| `band` | `number` | `AH.TimeLeftBand` value. |
+
+**Returns:** `string`: empty when unknown.
+
+```lua
+local AH = Auctionite.Module.Auctions.AH
+print(AH.TimeLeftText(AH.TimeLeftBand.Short))
+```
+
+### 6.1.4 Item keys
+
+#### `AH.ItemKeyToString(itemKey)`
+
+Builds `"itemID:itemLevel:itemSuffix:battlePetSpeciesID"`, handy as a cache key. Stateless: call with a dot.
+
+| Parameter | Type | Description |
+|---|---|---|
+| `itemKey` | `ItemKey` | Blizzard item key. |
+
+**Returns:** `string`
+
+```lua
+local AH = Auctionite.Module.Auctions.AH
+print(AH.ItemKeyToString({ itemID = 6948, itemLevel = 0, itemSuffix = 0, battlePetSpeciesID = 0 }))  --> 6948:0:0:0
+```
+
+#### `AH:MakeItemKey(itemID, itemLevel, itemSuffix, battlePetSpeciesID)`
+
+Builds an `ItemKey`; missing parts default to 0.
+
+Wraps `C_AuctionHouse.MakeItemKey`.
+
+| Parameter | Type | Description |
+|---|---|---|
+| `itemID` | `number` | Item id. |
+| `itemLevel` | `number?` | Default 0. |
+| `itemSuffix` | `number?` | Default 0. |
+| `battlePetSpeciesID` | `number?` | Default 0. |
+
+**Returns:** `ItemKey`
+
+```lua
+local AH = Auctionite.Module.Auctions.AH
+local itemKey = AH:MakeItemKey(6948)
+```
+
+#### `AH:GetItemKeyInfo(itemKey, restrictQualityToFilter)`
+
+Display info for a key (name, quality, icon, `isCommodity`, ...).
+
+Wraps `C_AuctionHouse.GetItemKeyInfo`.
+
+> **WARN:** Returns `nil` until the client has the item data (listen for `ITEM_KEY_ITEM_INFO_RECEIVED`).
+
+| Parameter | Type | Description |
+|---|---|---|
+| `itemKey` | `ItemKey` | Blizzard item key. |
+| `restrictQualityToFilter` | `boolean?` | Default `false`. |
+
+**Returns:** `ItemKeyInfo?`
+
+```lua
+local AH = Auctionite.Module.Auctions.AH
+local info = AH:GetItemKeyInfo(AH:MakeItemKey(6948))
+print(info and info.itemName)
+```
+
+#### `AH:GetItemKeyFromItem(itemLocation)`
+
+Item key of an item in your bags.
+
+Wraps `C_AuctionHouse.GetItemKeyFromItem`.
+
+| Parameter | Type | Description |
+|---|---|---|
+| `itemLocation` | `ItemLocation` | Location of the item to post (bag and slot). |
+
+**Returns:** `ItemKey`
+
+```lua
+local AH = Auctionite.Module.Auctions.AH
+local itemKey = AH:GetItemKeyFromItem(ItemLocation:CreateFromBagAndSlot(0, 1))
+```
+
+#### `AH:GetItemKeyRequiredLevel(itemKey)`
+
+Required level of the item behind a key.
+
+Wraps `C_AuctionHouse.GetItemKeyRequiredLevel`.
+
+| Parameter | Type | Description |
+|---|---|---|
+| `itemKey` | `ItemKey` | Blizzard item key. |
+
+**Returns:** `number`
+
+```lua
+local AH = Auctionite.Module.Auctions.AH
+print(AH:GetItemKeyRequiredLevel(AH:MakeItemKey(6948)))
+```
+
+#### `AH:GetItemKeySampleLink(itemKey)`
+
+A link for an item in the key's results with player-applied enchants and gems stripped.
+
+Wraps `C_AuctionHouse.GetItemKeySampleLink`.
+
+| Parameter | Type | Description |
+|---|---|---|
+| `itemKey` | `ItemKey` | Blizzard item key. |
+
+**Returns:** `string`
+
+```lua
+local AH = Auctionite.Module.Auctions.AH
+print(AH:GetItemKeySampleLink(AH:MakeItemKey(6948)))
+```
+
+#### `AH:IsCommodity(itemKey)`
+
+True when the key is a stackable commodity.
+
+> **WARN:** Returns `false` while item data is still loading; the result-reading wrappers below depend on it.
+
+| Parameter | Type | Description |
+|---|---|---|
+| `itemKey` | `ItemKey` | Blizzard item key. |
+
+**Returns:** `boolean`
+
+```lua
+local AH = Auctionite.Module.Auctions.AH
+print(AH:IsCommodity(AH:MakeItemKey(2589)))
+```
+
+### 6.1.5 Browsing
+
+#### `AH:MakeSort(sortOrder, reverse)`
+
+Builds a `AuctionHouseSortType`.
+
+| Parameter | Type | Description |
+|---|---|---|
+| `sortOrder` | `number` | `AH.SortOrder` value. |
+| `reverse` | `boolean?` | Descending when `true`. |
+
+**Returns:** `AuctionHouseSortType`
+
+```lua
+local AH = Auctionite.Module.Auctions.AH
+local sort = AH:MakeSort(AH.SortOrder.Price, true)
+```
+
+#### `AH:Browse(opts)`
+
+Starts a browse query; results arrive with `AUCTION_HOUSE_BROWSE_RESULTS_UPDATED`.
+
+Wraps `C_AuctionHouse.SendBrowseQuery`.
+
+| Parameter | Type | Description |
+|---|---|---|
+| `opts` | `BrowseOptions?` | Query options. |
+
+**Returns:** `nil`
+
+```lua
+local AH = Auctionite.Module.Auctions.AH
+AH:Browse({ text = "linen", sorts = { AH:MakeSort(AH.SortOrder.Price, false) } })
+```
+
+#### `AH:BrowseMore()`
+
+Requests the next page of browse results (`AUCTION_HOUSE_BROWSE_RESULTS_ADDED`).
+
+Wraps `C_AuctionHouse.RequestMoreBrowseResults`.
+
+**Returns:** `nil`
+
+```lua
+local AH = Auctionite.Module.Auctions.AH
+if not AH:HasFullBrowseResults() then AH:BrowseMore() end
+```
+
+#### `AH:HasFullBrowseResults()`
+
+True when every browse result has been received.
+
+Wraps `C_AuctionHouse.HasFullBrowseResults`.
+
+**Returns:** `boolean`
+
+```lua
+local AH = Auctionite.Module.Auctions.AH
+print(AH:HasFullBrowseResults())
+```
+
+#### `AH:GetBrowseResults()`
+
+Current browse results.
+
+Wraps `C_AuctionHouse.GetBrowseResults`.
+
+**Returns:** `BrowseResultInfo[]`
+
+```lua
+local AH = Auctionite.Module.Auctions.AH
+for _, result in ipairs(AH:GetBrowseResults()) do print(result.minPrice) end
+```
+
+#### `AH:SearchFavorites(sorts)`
+
+Browses your favorite items.
+
+Wraps `C_AuctionHouse.SearchForFavorites`.
+
+| Parameter | Type | Description |
+|---|---|---|
+| `sorts` | `AuctionHouseSortType[]?` | Defaults to price ascending. |
+
+**Returns:** `nil`
+
+```lua
+local AH = Auctionite.Module.Auctions.AH
+AH:SearchFavorites()
+```
+
+#### `AH:SearchItemKeys(itemKeys, sorts)`
+
+Browses a specific list of item keys.
+
+Wraps `C_AuctionHouse.SearchForItemKeys`.
+
+| Parameter | Type | Description |
+|---|---|---|
+| `itemKeys` | `ItemKey[]` | Keys to look up. |
+| `sorts` | `AuctionHouseSortType[]?` | Defaults to price ascending. |
+
+**Returns:** `nil`
+
+```lua
+local AH = Auctionite.Module.Auctions.AH
+AH:SearchItemKeys({ AH:MakeItemKey(6948) })
+```
+
+### 6.1.6 Results for one item key
+
+Commodity and non-commodity keys use different Blizzard functions; these wrappers pick the right one with `AH:IsCommodity`.
+
+#### `AH:SearchItem(itemKey, opts)`
+
+Searches the auctions of one item key (buy side).
+
+Wraps `C_AuctionHouse.SendSearchQuery`.
+
+> **WARN:** The server limits search queries to 100 per minute and they must not be used to scan the whole house (use `ReplicateItems`).
+
+| Parameter | Type | Description |
+|---|---|---|
+| `itemKey` | `ItemKey` | Blizzard item key. |
+| `opts` | `SearchOptions?` | Query options. |
+
+**Returns:** `nil`
+
+```lua
+local AH = Auctionite.Module.Auctions.AH
+AH:SearchItem(AH:MakeItemKey(2589), { sorts = { AH:MakeSort(AH.SortOrder.Price, false) } })
+```
+
+#### `AH:SearchItemForSell(itemKey, sorts, separateOwnerItems)`
+
+Sell-side search that can separate your own auctions.
+
+Wraps `C_AuctionHouse.SendSellSearchQuery`.
+
+> **WARN:** Blizzard expects `itemLevel` and `itemSuffix` to be cleared on the key before a sell search.
+
+| Parameter | Type | Description |
+|---|---|---|
+| `itemKey` | `ItemKey` | Blizzard item key. |
+| `sorts` | `AuctionHouseSortType[]?` | Defaults to price ascending. |
+| `separateOwnerItems` | `boolean?` | Default `false`. |
+
+**Returns:** `nil`
+
+```lua
+local AH = Auctionite.Module.Auctions.AH
+AH:SearchItemForSell(AH:MakeItemKey(2589), nil, true)
+```
+
+#### `AH:RefreshResults(itemKey, minLevel, maxLevel)`
+
+Refreshes the results of an already searched key.
+
+Wraps `C_AuctionHouse.RefreshCommoditySearchResults` / `RefreshItemSearchResults`.
+
+| Parameter | Type | Description |
+|---|---|---|
+| `itemKey` | `ItemKey` | Blizzard item key. |
+| `minLevel` | `number?` | Items only. |
+| `maxLevel` | `number?` | Items only. |
+
+**Returns:** `nil`
+
+```lua
+local AH = Auctionite.Module.Auctions.AH
+AH:RefreshResults(AH:MakeItemKey(2589))
+```
+
+#### `AH:HasSearchResults(itemKey)`
+
+True when results for the key were received.
+
+Wraps `C_AuctionHouse.HasSearchResults`.
+
+| Parameter | Type | Description |
+|---|---|---|
+| `itemKey` | `ItemKey` | Blizzard item key. |
+
+**Returns:** `boolean`
+
+```lua
+local AH = Auctionite.Module.Auctions.AH
+print(AH:HasSearchResults(AH:MakeItemKey(2589)))
+```
+
+#### `AH:HasFullResults(itemKey)`
+
+True when all results for the key were received.
+
+Wraps `C_AuctionHouse.HasFullCommoditySearchResults` / `HasFullItemSearchResults`.
+
+| Parameter | Type | Description |
+|---|---|---|
+| `itemKey` | `ItemKey` | Blizzard item key. |
+
+**Returns:** `boolean`
+
+```lua
+local AH = Auctionite.Module.Auctions.AH
+print(AH:HasFullResults(AH:MakeItemKey(2589)))
+```
+
+#### `AH:RequestMoreResults(itemKey)`
+
+Requests the next page of results for the key.
+
+Wraps `C_AuctionHouse.RequestMoreCommoditySearchResults` / `RequestMoreItemSearchResults`.
+
+| Parameter | Type | Description |
+|---|---|---|
+| `itemKey` | `ItemKey` | Blizzard item key. |
+
+**Returns:** `boolean`: `hasFullResults`.
+
+```lua
+local AH = Auctionite.Module.Auctions.AH
+AH:RequestMoreResults(AH:MakeItemKey(2589))
+```
+
+#### `AH:GetNumResults(itemKey)`
+
+Number of results for the key.
+
+Wraps `C_AuctionHouse.GetNumCommoditySearchResults` / `GetNumItemSearchResults`.
+
+| Parameter | Type | Description |
+|---|---|---|
+| `itemKey` | `ItemKey` | Blizzard item key. |
+
+**Returns:** `number`
+
+```lua
+local AH = Auctionite.Module.Auctions.AH
+print(AH:GetNumResults(AH:MakeItemKey(2589)))
+```
+
+#### `AH:GetResult(itemKey, index)`
+
+One result by 1-based index.
+
+Wraps `C_AuctionHouse.GetCommoditySearchResultInfo` / `GetItemSearchResultInfo`.
+
+| Parameter | Type | Description |
+|---|---|---|
+| `itemKey` | `ItemKey` | Blizzard item key. |
+| `index` | `number` | 1-based index. |
+
+**Returns:** `CommoditySearchResultInfo|ItemSearchResultInfo?`
+
+```lua
+local AH = Auctionite.Module.Auctions.AH
+local result = AH:GetResult(AH:MakeItemKey(2589), 1)
+```
+
+#### `AH:GetResultsQuantity(itemKey)`
+
+Total quantity across the key's results.
+
+Wraps `C_AuctionHouse.GetCommoditySearchResultsQuantity` / `GetItemSearchResultsQuantity`.
+
+| Parameter | Type | Description |
+|---|---|---|
+| `itemKey` | `ItemKey` | Blizzard item key. |
+
+**Returns:** `number`
+
+```lua
+local AH = Auctionite.Module.Auctions.AH
+print(AH:GetResultsQuantity(AH:MakeItemKey(2589)))
+```
+
+#### `AH:GetResults(itemKey)`
+
+All results as an array.
+
+| Parameter | Type | Description |
+|---|---|---|
+| `itemKey` | `ItemKey` | Blizzard item key. |
+
+**Returns:** `table[], boolean`: results and whether the key is a commodity.
+
+```lua
+local AH = Auctionite.Module.Auctions.AH
+local results, isCommodity = AH:GetResults(AH:MakeItemKey(2589))
+print(#results, isCommodity)
+```
+
+#### `AH:GetAuctionInfo(auctionID)`
+
+Info for one auction.
+
+Wraps `C_AuctionHouse.GetAuctionInfoByID`.
+
+| Parameter | Type | Description |
+|---|---|---|
+| `auctionID` | `number` | Auction id from a result. |
+
+**Returns:** `AuctionInfo?`
+
+```lua
+local AH = Auctionite.Module.Auctions.AH
+print(AH:GetAuctionInfo(1))
+```
+
+### 6.1.7 Buying
+
+#### `AH:PlaceBid(auctionID, bidAmount)`
+
+Bids on an auction.
+
+Wraps `C_AuctionHouse.PlaceBid`.
+
+> **WARN:** Restricted function; call it from a click.
+
+| Parameter | Type | Description |
+|---|---|---|
+| `auctionID` | `number` | Auction id. |
+| `bidAmount` | `number` | Copper. |
+
+**Returns:** `nil`
+
+```lua
+local AH = Auctionite.Module.Auctions.AH
+AH:PlaceBid(1, 10000)
+```
+
+#### `AH:Buyout(auctionID, buyoutAmount)`
+
+Buys an auction out. Same Blizzard call as `PlaceBid`, with the buyout price.
+
+Wraps `C_AuctionHouse.PlaceBid`.
+
+> **WARN:** Blizzard's own buyout popup does exactly this; restricted, call it from a click.
+
+| Parameter | Type | Description |
+|---|---|---|
+| `auctionID` | `number` | Auction id. |
+| `buyoutAmount` | `number` | Copper, the auction's buyout. |
+
+**Returns:** `nil`
+
+```lua
+local AH = Auctionite.Module.Auctions.AH
+AH:Buyout(1, 50000)
+```
+
+#### `AH:StartCommodityPurchase(itemID, quantity)`
+
+Starts a commodity purchase quote.
+
+Wraps `C_AuctionHouse.StartCommoditiesPurchase`.
+
+> **WARN:** Takes no price; wait for `COMMODITY_PRICE_UPDATED` (or `COMMODITY_PRICE_UNAVAILABLE`) before confirming. Restricted.
+
+| Parameter | Type | Description |
+|---|---|---|
+| `itemID` | `number` | Commodity item id. |
+| `quantity` | `number` | Amount to buy. |
+
+**Returns:** `nil`
+
+```lua
+local AH = Auctionite.Module.Auctions.AH
+AH:StartCommodityPurchase(2589, 20)
+```
+
+#### `AH:ConfirmCommodityPurchase(itemID, quantity)`
+
+Confirms the quoted purchase.
+
+Wraps `C_AuctionHouse.ConfirmCommoditiesPurchase`.
+
+| Parameter | Type | Description |
+|---|---|---|
+| `itemID` | `number` | Commodity item id. |
+| `quantity` | `number` | Same quantity as the quote. |
+
+**Returns:** `nil`
+
+```lua
+local AH = Auctionite.Module.Auctions.AH
+AH:ConfirmCommodityPurchase(2589, 20)
+```
+
+#### `AH:CancelCommodityPurchase()`
+
+Cancels the open quote.
+
+Wraps `C_AuctionHouse.CancelCommoditiesPurchase`.
+
+**Returns:** `nil`
+
+```lua
+local AH = Auctionite.Module.Auctions.AH
+AH:CancelCommodityPurchase()
+```
+
+#### `AH:GetQuoteDurationRemaining()`
+
+Seconds left on the current quote.
+
+Wraps `C_AuctionHouse.GetQuoteDurationRemaining`.
+
+**Returns:** `number`
+
+```lua
+local AH = Auctionite.Module.Auctions.AH
+print(AH:GetQuoteDurationRemaining())
+```
+
+### 6.1.8 Selling
+
+#### `AH:GetItemCommodityStatus(itemLocation)`
+
+Whether an item posts as a commodity or a single item.
+
+Wraps `C_AuctionHouse.GetItemCommodityStatus`.
+
+| Parameter | Type | Description |
+|---|---|---|
+| `itemLocation` | `ItemLocation` | Location of the item to post (bag and slot). |
+
+**Returns:** `number`: an `AH.ItemCommodityStatus` value.
+
+```lua
+local AH = Auctionite.Module.Auctions.AH
+print(AH:GetItemCommodityStatus(ItemLocation:CreateFromBagAndSlot(0, 1)))
+```
+
+#### `AH:IsSellItemValid(itemLocation, displayError)`
+
+Whether the item can be auctioned.
+
+Wraps `C_AuctionHouse.IsSellItemValid`.
+
+| Parameter | Type | Description |
+|---|---|---|
+| `itemLocation` | `ItemLocation` | Location of the item to post (bag and slot). |
+| `displayError` | `boolean?` | Show Blizzard's error message; default `true`. |
+
+**Returns:** `boolean`
+
+```lua
+local AH = Auctionite.Module.Auctions.AH
+print(AH:IsSellItemValid(ItemLocation:CreateFromBagAndSlot(0, 1), false))
+```
+
+#### `AH:GetAvailablePostCount(itemLocation)`
+
+How many of this item you can still post.
+
+Wraps `C_AuctionHouse.GetAvailablePostCount`.
+
+| Parameter | Type | Description |
+|---|---|---|
+| `itemLocation` | `ItemLocation` | Location of the item to post (bag and slot). |
+
+**Returns:** `number`
+
+```lua
+local AH = Auctionite.Module.Auctions.AH
+print(AH:GetAvailablePostCount(ItemLocation:CreateFromBagAndSlot(0, 1)))
+```
+
+#### `AH:GetDeposit(itemLocation, duration, quantity)`
+
+Deposit in copper; chooses the commodity or item calculation for you.
+
+Wraps `C_AuctionHouse.CalculateCommodityDeposit` / `CalculateItemDeposit`.
+
+| Parameter | Type | Description |
+|---|---|---|
+| `itemLocation` | `ItemLocation` | Location of the item to post (bag and slot). |
+| `duration` | `number` | `AH.Duration` value. |
+| `quantity` | `number` | Stack count to post. |
+
+**Returns:** `number?`: `nil` while item data loads.
+
+```lua
+local AH = Auctionite.Module.Auctions.AH
+print(AH:GetDeposit(ItemLocation:CreateFromBagAndSlot(0, 1), AH.Duration.Long, 1))
+```
+
+#### `AH:PostItem(itemLocation, duration, quantity, bid, buyout)`
+
+Posts a non-commodity item.
+
+Wraps `C_AuctionHouse.PostItem`.
+
+> **WARN:** When it returns `true` nothing is posted until `ConfirmPostItem`; Blizzard signals this with `AUCTION_HOUSE_POST_WARNING`. Restricted.
+
+| Parameter | Type | Description |
+|---|---|---|
+| `itemLocation` | `ItemLocation` | Location of the item to post (bag and slot). |
+| `duration` | `number` | `AH.Duration` value. |
+| `quantity` | `number` | Stack count. |
+| `bid` | `number?` | Starting bid in copper. |
+| `buyout` | `number?` | Buyout in copper. |
+
+**Returns:** `boolean`: `needsConfirmation`.
+
+```lua
+local AH = Auctionite.Module.Auctions.AH
+local needsConfirmation = AH:PostItem(ItemLocation:CreateFromBagAndSlot(0, 1), AH.Duration.Long, 1, nil, 50000)
+```
+
+#### `AH:PostCommodity(itemLocation, duration, quantity, unitPrice)`
+
+Posts a commodity.
+
+Wraps `C_AuctionHouse.PostCommodity`.
+
+> **WARN:** Same confirmation rule as `PostItem`. Restricted.
+
+| Parameter | Type | Description |
+|---|---|---|
+| `itemLocation` | `ItemLocation` | Location of the item to post (bag and slot). |
+| `duration` | `number` | `AH.Duration` value. |
+| `quantity` | `number` | Amount. |
+| `unitPrice` | `number` | Copper per unit. |
+
+**Returns:** `boolean`: `needsConfirmation`.
+
+```lua
+local AH = Auctionite.Module.Auctions.AH
+local needsConfirmation = AH:PostCommodity(ItemLocation:CreateFromBagAndSlot(0, 1), AH.Duration.Long, 20, 100)
+```
+
+#### `AH:ConfirmPostItem(itemLocation, duration, quantity, bid, buyout)`
+
+Posts an item after `PostItem` returned `true`. Arguments must match the original call.
+
+Wraps `C_AuctionHouse.ConfirmPostItem`.
+
+| Parameter | Type | Description |
+|---|---|---|
+| `itemLocation` | `ItemLocation` | Location of the item to post (bag and slot). |
+| `duration` | `number` | Same as posted. |
+| `quantity` | `number` | Same as posted. |
+| `bid` | `number?` | Same as posted. |
+| `buyout` | `number?` | Same as posted. |
+
+**Returns:** `nil`
+
+```lua
+local AH = Auctionite.Module.Auctions.AH
+AH:ConfirmPostItem(ItemLocation:CreateFromBagAndSlot(0, 1), AH.Duration.Long, 1, nil, 50000)
+```
+
+#### `AH:ConfirmPostCommodity(itemLocation, duration, quantity, unitPrice)`
+
+Posts a commodity after `PostCommodity` returned `true`.
+
+Wraps `C_AuctionHouse.ConfirmPostCommodity`.
+
+| Parameter | Type | Description |
+|---|---|---|
+| `itemLocation` | `ItemLocation` | Location of the item to post (bag and slot). |
+| `duration` | `number` | Same as posted. |
+| `quantity` | `number` | Same as posted. |
+| `unitPrice` | `number` | Same as posted. |
+
+**Returns:** `nil`
+
+```lua
+local AH = Auctionite.Module.Auctions.AH
+AH:ConfirmPostCommodity(ItemLocation:CreateFromBagAndSlot(0, 1), AH.Duration.Long, 20, 100)
+```
+
+#### `AH:CancelSell()`
+
+Aborts the pending post.
+
+Wraps `C_AuctionHouse.CancelSell`.
+
+**Returns:** `nil`
+
+```lua
+local AH = Auctionite.Module.Auctions.AH
+AH:CancelSell()
+```
+
+#### `AH:GetSellableItems(includeInvalid)`
+
+Lists bag items that can be auctioned (`IsSellItemValid`).
+
+> **WARN:** Walks bags `0` through `NUM_TOTAL_EQUIPPED_BAG_SLOTS`, so the reagent bag is included.
+
+| Parameter | Type | Description |
+|---|---|---|
+| `includeInvalid` | `boolean?` | Also return items that cannot be posted (`valid = false`). |
+
+**Returns:** `SellableItem[]`
+
+```lua
+local AH = Auctionite.Module.Auctions.AH
+for _, item in ipairs(AH:GetSellableItems()) do print(item.name, item.count) end
+```
+
+### 6.1.9 Your auctions and bids
+
+#### `AH:QueryOwnedAuctions(sorts)`
+
+Requests your auctions; results arrive with `OWNED_AUCTIONS_UPDATED`.
+
+Wraps `C_AuctionHouse.QueryOwnedAuctions`.
+
+| Parameter | Type | Description |
+|---|---|---|
+| `sorts` | `AuctionHouseSortType[]?` | Defaults to price ascending. |
+
+**Returns:** `nil`
+
+```lua
+local AH = Auctionite.Module.Auctions.AH
+AH:QueryOwnedAuctions()
+```
+
+#### `AH:GetOwnedAuctions()`
+
+Your auctions.
+
+Wraps `C_AuctionHouse.GetOwnedAuctions`.
+
+**Returns:** `OwnedAuctionInfo[]`
+
+```lua
+local AH = Auctionite.Module.Auctions.AH
+for _, auction in ipairs(AH:GetOwnedAuctions()) do print(auction.auctionID) end
+```
+
+#### `AH:GetNumOwnedAuctions()`
+
+Number of your auctions.
+
+Wraps `C_AuctionHouse.GetNumOwnedAuctions`.
+
+**Returns:** `number`
+
+```lua
+local AH = Auctionite.Module.Auctions.AH
+print(AH:GetNumOwnedAuctions())
+```
+
+#### `AH:GetOwnedAuctionInfo(index)`
+
+One of your auctions by 1-based index.
+
+Wraps `C_AuctionHouse.GetOwnedAuctionInfo`.
+
+| Parameter | Type | Description |
+|---|---|---|
+| `index` | `number` | 1-based index. |
+
+**Returns:** `OwnedAuctionInfo?`
+
+```lua
+local AH = Auctionite.Module.Auctions.AH
+print(AH:GetOwnedAuctionInfo(1))
+```
+
+#### `AH:HasFullOwnedAuctionResults()`
+
+True when all of your auctions were received.
+
+Wraps `C_AuctionHouse.HasFullOwnedAuctionResults`.
+
+**Returns:** `boolean`
+
+```lua
+local AH = Auctionite.Module.Auctions.AH
+print(AH:HasFullOwnedAuctionResults())
+```
+
+#### `AH:CanCancelAuction(ownedAuctionID)`
+
+Whether an owned auction can be cancelled.
+
+Wraps `C_AuctionHouse.CanCancelAuction`.
+
+| Parameter | Type | Description |
+|---|---|---|
+| `ownedAuctionID` | `number` | Auction id. |
+
+**Returns:** `boolean`
+
+```lua
+local AH = Auctionite.Module.Auctions.AH
+print(AH:CanCancelAuction(1))
+```
+
+#### `AH:CancelAuction(ownedAuctionID)`
+
+Cancels one of your auctions.
+
+Wraps `C_AuctionHouse.CancelAuction`.
+
+> **WARN:** Restricted; call it from a click.
+
+| Parameter | Type | Description |
+|---|---|---|
+| `ownedAuctionID` | `number` | Auction id. |
+
+**Returns:** `nil`
+
+```lua
+local AH = Auctionite.Module.Auctions.AH
+AH:CancelAuction(1)
+```
+
+#### `AH:GetCancelCost(ownedAuctionID)`
+
+Copper it costs to cancel.
+
+Wraps `C_AuctionHouse.GetCancelCost`.
+
+| Parameter | Type | Description |
+|---|---|---|
+| `ownedAuctionID` | `number` | Auction id. |
+
+**Returns:** `number`
+
+```lua
+local AH = Auctionite.Module.Auctions.AH
+print(AH:GetCancelCost(1))
+```
+
+#### `AH:RequestOwnedAuctionBidderInfo(auctionID)`
+
+Requests the bidder name of an owned auction.
+
+Wraps `C_AuctionHouse.RequestOwnedAuctionBidderInfo`.
+
+| Parameter | Type | Description |
+|---|---|---|
+| `auctionID` | `number` | Auction id. |
+
+**Returns:** `string`: bidder name
+
+```lua
+local AH = Auctionite.Module.Auctions.AH
+AH:RequestOwnedAuctionBidderInfo(1)
+```
+
+#### `AH:QueryBids(sorts, auctionIDs)`
+
+Requests your bids; results arrive with `BIDS_UPDATED`.
+
+Wraps `C_AuctionHouse.QueryBids`.
+
+> **WARN:** Blizzard requires both arguments, so the wrapper always sends a list.
+
+| Parameter | Type | Description |
+|---|---|---|
+| `sorts` | `AuctionHouseSortType[]?` | Defaults to price ascending. |
+| `auctionIDs` | `number[]?` | Auctions you already track; default `{}`. |
+
+**Returns:** `nil`
+
+```lua
+local AH = Auctionite.Module.Auctions.AH
+AH:QueryBids()
+```
+
+#### `AH:GetBids()`
+
+Your bids.
+
+Wraps `C_AuctionHouse.GetBids`.
+
+**Returns:** `BidInfo[]`
+
+```lua
+local AH = Auctionite.Module.Auctions.AH
+for _, bid in ipairs(AH:GetBids()) do print(bid.auctionID) end
+```
+
+#### `AH:GetNumBids()`
+
+Number of your bids.
+
+Wraps `C_AuctionHouse.GetNumBids`.
+
+**Returns:** `number`
+
+```lua
+local AH = Auctionite.Module.Auctions.AH
+print(AH:GetNumBids())
+```
+
+#### `AH:GetBidInfo(index)`
+
+One bid by 1-based index.
+
+Wraps `C_AuctionHouse.GetBidInfo`.
+
+| Parameter | Type | Description |
+|---|---|---|
+| `index` | `number` | 1-based index. |
+
+**Returns:** `BidInfo?`
+
+```lua
+local AH = Auctionite.Module.Auctions.AH
+print(AH:GetBidInfo(1))
+```
+
+#### `AH:HasFullBidResults()`
+
+True when all bids were received.
+
+Wraps `C_AuctionHouse.HasFullBidResults`.
+
+**Returns:** `boolean`
+
+```lua
+local AH = Auctionite.Module.Auctions.AH
+print(AH:HasFullBidResults())
+```
+
+### 6.1.10 Favorites
+
+#### `AH:FavoritesAvailable()`
+
+Whether favorites are available.
+
+Wraps `C_AuctionHouse.FavoritesAreAvailable`.
+
+**Returns:** `boolean`
+
+```lua
+local AH = Auctionite.Module.Auctions.AH
+print(AH:FavoritesAvailable())
+```
+
+#### `AH:HasFavorites()`
+
+True when you have at least one favorite.
+
+Wraps `C_AuctionHouse.HasFavorites`.
+
+**Returns:** `boolean`
+
+```lua
+local AH = Auctionite.Module.Auctions.AH
+print(AH:HasFavorites())
+```
+
+#### `AH:HasMaxFavorites()`
+
+True when the favorite limit is reached.
+
+Wraps `C_AuctionHouse.HasMaxFavorites`.
+
+**Returns:** `boolean`
+
+```lua
+local AH = Auctionite.Module.Auctions.AH
+print(AH:HasMaxFavorites())
+```
+
+#### `AH:IsFavorite(itemKey)`
+
+Whether the key is a favorite.
+
+Wraps `C_AuctionHouse.IsFavoriteItem`.
+
+| Parameter | Type | Description |
+|---|---|---|
+| `itemKey` | `ItemKey` | Blizzard item key. |
+
+**Returns:** `boolean`
+
+```lua
+local AH = Auctionite.Module.Auctions.AH
+print(AH:IsFavorite(AH:MakeItemKey(2589)))
+```
+
+#### `AH:SetFavorite(itemKey, isFavorite)`
+
+Adds or removes a favorite.
+
+Wraps `C_AuctionHouse.SetFavoriteItem`.
+
+| Parameter | Type | Description |
+|---|---|---|
+| `itemKey` | `ItemKey` | Blizzard item key. |
+| `isFavorite` | `boolean` | New state. |
+
+**Returns:** `nil`
+
+```lua
+local AH = Auctionite.Module.Auctions.AH
+AH:SetFavorite(AH:MakeItemKey(2589), true)
+```
+
+### 6.1.11 Full scan
+
+#### `AH:ReplicateItems()`
+
+Requests the whole auction house; results arrive with `REPLICATE_ITEM_LIST_UPDATE`.
+
+Wraps `C_AuctionHouse.ReplicateItems`.
+
+**Returns:** `nil`
+
+```lua
+local AH = Auctionite.Module.Auctions.AH
+AH:ReplicateItems()
+```
+
+#### `AH:GetNumReplicateItems()`
+
+Number of scanned items.
+
+Wraps `C_AuctionHouse.GetNumReplicateItems`.
+
+**Returns:** `number`
+
+```lua
+local AH = Auctionite.Module.Auctions.AH
+print(AH:GetNumReplicateItems())
+```
+
+#### `AH:GetReplicateItemInfo(index)`
+
+Raw multi-value info of one scanned item; see `GetReplicateItemInfo` in [API_BLIZZARD.md](API_BLIZZARD.md#31-functions).
+
+Wraps `C_AuctionHouse.GetReplicateItemInfo`.
+
+| Parameter | Type | Description |
+|---|---|---|
+| `index` | `number` | 1-based index. |
+
+**Returns:** multiple values as documented by Blizzard.
+
+```lua
+local AH = Auctionite.Module.Auctions.AH
+print(AH:GetReplicateItemInfo(1))
+```
+
+#### `AH:GetReplicateItemLink(index)`
+
+Item link of one scanned item.
+
+Wraps `C_AuctionHouse.GetReplicateItemLink`.
+
+| Parameter | Type | Description |
+|---|---|---|
+| `index` | `number` | 1-based index. |
+
+**Returns:** `string`
+
+```lua
+local AH = Auctionite.Module.Auctions.AH
+print(AH:GetReplicateItemLink(1))
+```
+
+#### `AH:GetReplicateItemTimeLeft(index)`
+
+Time-left band of one scanned item.
+
+Wraps `C_AuctionHouse.GetReplicateItemTimeLeft`.
+
+| Parameter | Type | Description |
+|---|---|---|
+| `index` | `number` | 1-based index. |
+
+**Returns:** `number`
+
+```lua
+local AH = Auctionite.Module.Auctions.AH
+print(AH:GetReplicateItemTimeLeft(1))
+```
+
+### 6.1.12 Categories
+
+#### `AH:GetCategoryTree()`
+
+Converts Blizzard's `AuctionCategories` into nodes a `TreeGroup` accepts.
+
+> **WARN:** `AuctionCategories` is created by the load-on-demand Blizzard addon; retry from the `Attached` callback.
+
+**Returns:** `CategoryNode[]?`: `nil` before the Auction House UI has loaded.
+
+```lua
+local AH = Auctionite.Module.Auctions.AH
+local nodes = AH:GetCategoryTree()
+print(nodes and #nodes)
+```
+
+#### `AH:CategoryToBrowseArgs(node, extraFilters)`
+
+Turns a category node into the `categories` and `filters` options of `AH:Browse`.
+
+> **WARN:** A category's `implicitFilter` is appended to `filters`, as Blizzard's own search bar does.
+
+| Parameter | Type | Description |
+|---|---|---|
+| `node` | `CategoryNode?` | Node from `GetCategoryTree`. |
+| `extraFilters` | `number[]?` | `AH.Filter` values to keep. |
+
+**Returns:** `AuctionHouseItemClassFilter[]?, number[]`: categories and filters.
+
+```lua
+local AH = Auctionite.Module.Auctions.AH
+local nodes = AH:GetCategoryTree()
+local categories, filters = AH:CategoryToBrowseArgs(nodes[1])
+AH:Browse({ categories = categories, filters = filters })
+```
+
+## 6.2 Component AuctionFrame (`Auctionite.Module.Auctions.AuctionFrame`)
+
+Defined in `AuctioniteAuctions/Components/AuctionFrame.lua`. Toggleable (`/nite disable AuctionFrame`), enabled by default, no dependencies. It attaches the overlay frame (an unnamed instance of `AuctioniteAuctionFrameTemplate`, `AuctionFrame.frame`) to Blizzard's `AuctionHouseFrame`, hides Blizzard's tab content and shows one container per tab.
+
+Saved settings (`AuctionFrame.config` = `AuctioniteCFG.Auctions.AuctionFrame`, defaults): `HideBlizzardContent = true`, `Layout = { Left = 4, Right = 4, Top = 29, Bottom = 27 }`.
+
+Command (only while enabled): `/nite layout [<left|right|top|bottom> <pixels>]` prints or changes the insets.
+
+### 6.2.1 Fields
+
+#### `AuctionFrame.tabKeys` : `string[]`
+
+`{ "buy", "sell", "auctions" }`. The index equals the Blizzard tab index.
+
+```lua
+local AuctionFrame = Auctionite.Module.Auctions.AuctionFrame
+print(AuctionFrame.tabKeys[2])  --> sell
+```
+
+#### `AuctionFrame.tabs` : `table<string, Frame>`
+
+Tab containers by key (the children `BuyTab`, `SellTab`, `AuctionsTab` of the overlay frame). Filled in `OnInitialize`.
+
+```lua
+local AuctionFrame = Auctionite.Module.Auctions.AuctionFrame
+print(AuctionFrame.tabs.buy:IsShown())
+```
+
+#### `AuctionFrame.frame` : `Frame`
+
+The overlay frame (unnamed), created in `OnInitialize`.
+
+```lua
+local AuctionFrame = Auctionite.Module.Auctions.AuctionFrame
+print(AuctionFrame.frame == AuctionFrame:GetFrame())
+```
+
+#### `AuctionFrame.blizzard` : `Frame?`
+
+`AuctionHouseFrame` once attached, else `nil`.
+
+```lua
+local AuctionFrame = Auctionite.Module.Auctions.AuctionFrame
+print(AuctionFrame.blizzard ~= nil)
+```
+
+#### `AuctionFrame.activeTab` : `string?`
+
+Key of the tab shown now.
+
+```lua
+local AuctionFrame = Auctionite.Module.Auctions.AuctionFrame
+print(AuctionFrame.activeTab)
+```
+
+#### `AuctionFrame.hooked` : `boolean?`
+
+`true` after `InstallHooks` ran (hooks are installed once).
+
+```lua
+local AuctionFrame = Auctionite.Module.Auctions.AuctionFrame
+print(AuctionFrame.hooked)
+```
+
+### 6.2.2 Methods
+
+#### `AuctionFrame:OnInitialize()`
+
+Lifecycle hook: creates `AuctionFrame.frame`, binds `AuctionFrame.tabs` and registers the callbacks that call `TryAttach` (`ADDON_LOADED` for `Blizzard_AuctionHouseUI`, `AUCTION_HOUSE_SHOW`).
+
+**Returns:** `nil`
+
+```lua
+local AuctionFrame = Auctionite.Module.Auctions.AuctionFrame
+-- Called by the core (Core.lua).
+AuctionFrame:OnInitialize()
+```
+
+#### `AuctionFrame:OnEnable()`
 
 Lifecycle hook: tries to attach (the Auction House UI may already be loaded).
 
 **Returns:** `nil`
 
 ```lua
-local Frame = Auctionite.Module.Frame
-Frame:OnEnable()
+local AuctionFrame = Auctionite.Module.Auctions.AuctionFrame
+AuctionFrame:OnEnable()
 ```
 
-#### `Frame:OnDisable()`
+#### `AuctionFrame:OnDisable()`
 
-Lifecycle hook: hides `AuctioniteFrame` and restores Blizzard's content.
+Lifecycle hook: hides the overlay frame and restores Blizzard's content.
 
 **Returns:** `nil`
 
 ```lua
-local Frame = Auctionite.Module.Frame
-Frame:OnDisable()
+local AuctionFrame = Auctionite.Module.Auctions.AuctionFrame
+AuctionFrame:OnDisable()
 ```
 
-#### `Frame:GetFrame()`
+#### `AuctionFrame:GetFrame()`
 
-Returns `AuctioniteFrame`.
+Returns the overlay frame.
 
 **Returns:** `Frame`
 
 ```lua
-local Frame = Auctionite.Module.Frame
-print(Frame:GetFrame():GetName())
+local AuctionFrame = Auctionite.Module.Auctions.AuctionFrame
+print(AuctionFrame:GetFrame():IsShown())
 ```
 
-#### `Frame:GetBlizzardFrame()`
+#### `AuctionFrame:GetBlizzardFrame()`
 
 Returns `AuctionHouseFrame`, or `nil` before it exists.
 
 **Returns:** `Frame?`
 
 ```lua
-local Frame = Auctionite.Module.Frame
-print(Frame:GetBlizzardFrame())
+local AuctionFrame = Auctionite.Module.Auctions.AuctionFrame
+print(AuctionFrame:GetBlizzardFrame())
 ```
 
-#### `Frame:GetTab(key)`
+#### `AuctionFrame:GetTab(key)`
 
 Returns a tab container.
 
@@ -2810,24 +2979,24 @@ Returns a tab container.
 **Returns:** `Frame?`
 
 ```lua
-local Frame = Auctionite.Module.Frame
-local container = Frame:GetTab("buy")
+local AuctionFrame = Auctionite.Module.Auctions.AuctionFrame
+local container = AuctionFrame:GetTab("buy")
 ```
 
-#### `Frame:GetActiveTab()`
+#### `AuctionFrame:GetActiveTab()`
 
 Returns the shown tab's key and container.
 
 **Returns:** `string?, Frame?`
 
 ```lua
-local Frame = Auctionite.Module.Frame
-local key, container = Frame:GetActiveTab()
+local AuctionFrame = Auctionite.Module.Auctions.AuctionFrame
+local key, container = AuctionFrame:GetActiveTab()
 ```
 
-#### `Frame:TryAttach()`
+#### `AuctionFrame:TryAttach()`
 
-Attaches to `AuctionHouseFrame` when the module is enabled, the frame exists and nothing is attached yet: re-parents `AuctioniteFrame`, anchors it, installs hooks and refreshes.
+Attaches to `AuctionHouseFrame` when the component is enabled, `AuctionHouseFrame` exists and nothing is attached yet: re-parents the overlay frame, anchors it, installs hooks and refreshes.
 
 > **WARN:** `Blizzard_AuctionHouseUI` is load-on-demand, so the frame does not exist before the first Auction House visit. Safe to call any time.
 
@@ -2836,22 +3005,22 @@ Attaches to `AuctionHouseFrame` when the module is enabled, the frame exists and
 **Fires:** `Attached(frame, blizzardFrame)`
 
 ```lua
-local Frame = Auctionite.Module.Frame
-Frame:TryAttach()
+local AuctionFrame = Auctionite.Module.Auctions.AuctionFrame
+AuctionFrame:TryAttach()
 ```
 
-#### `Frame:Layout()`
+#### `AuctionFrame:Layout()`
 
-Anchors `AuctioniteFrame` inside `AuctionHouseFrame` using `Frame.config.Layout`.
+Anchors the overlay frame inside `AuctionHouseFrame` using `AuctionFrame.config.Layout`.
 
 **Returns:** `nil`
 
 ```lua
-local Frame = Auctionite.Module.Frame
-Frame:Layout()
+local AuctionFrame = Auctionite.Module.Auctions.AuctionFrame
+AuctionFrame:Layout()
 ```
 
-#### `Frame:SetLayout(side, pixels)`
+#### `AuctionFrame:SetLayout(side, pixels)`
 
 Changes one inset and re-anchors.
 
@@ -2863,11 +3032,11 @@ Changes one inset and re-anchors.
 **Returns:** `nil`
 
 ```lua
-local Frame = Auctionite.Module.Frame
-Frame:SetLayout("Top", 30)
+local AuctionFrame = Auctionite.Module.Auctions.AuctionFrame
+AuctionFrame:SetLayout("Top", 30)
 ```
 
-#### `Frame:InstallHooks()`
+#### `AuctionFrame:InstallHooks()`
 
 Installs, once: a post-hook on `AuctionHouseFrame:SetDisplayMode`, an `OnShow` hook on the frame, and an `OnShow` hook on every content frame named in `AuctionHouseFrameDisplayMode`.
 
@@ -2876,22 +3045,22 @@ Installs, once: a post-hook on `AuctionHouseFrame:SetDisplayMode`, an `OnShow` h
 **Returns:** `nil`
 
 ```lua
-local Frame = Auctionite.Module.Frame
-Frame:InstallHooks()
+local AuctionFrame = Auctionite.Module.Auctions.AuctionFrame
+AuctionFrame:InstallHooks()
 ```
 
-#### `Frame:IsHidingBlizzard()`
+#### `AuctionFrame:IsHidingBlizzard()`
 
-True when the module is enabled, attached, and `config.HideBlizzardContent` is set.
+True when the component is enabled, attached, and `config.HideBlizzardContent` is set.
 
 **Returns:** `boolean`
 
 ```lua
-local Frame = Auctionite.Module.Frame
-print(Frame:IsHidingBlizzard())
+local AuctionFrame = Auctionite.Module.Auctions.AuctionFrame
+print(AuctionFrame:IsHidingBlizzard())
 ```
 
-#### `Frame:HideBlizzardContent()`
+#### `AuctionFrame:HideBlizzardContent()`
 
 Hides every content frame of every display mode (`AuctionHouseFrameDisplayMode`).
 
@@ -2900,11 +3069,11 @@ Hides every content frame of every display mode (`AuctionHouseFrameDisplayMode`)
 **Returns:** `nil`
 
 ```lua
-local Frame = Auctionite.Module.Frame
-Frame:HideBlizzardContent()
+local AuctionFrame = Auctionite.Module.Auctions.AuctionFrame
+AuctionFrame:HideBlizzardContent()
 ```
 
-#### `Frame:RestoreBlizzard()`
+#### `AuctionFrame:RestoreBlizzard()`
 
 Shows the frames of Blizzard's current display mode again.
 
@@ -2913,11 +3082,11 @@ Shows the frames of Blizzard's current display mode again.
 **Returns:** `nil`
 
 ```lua
-local Frame = Auctionite.Module.Frame
-Frame:RestoreBlizzard()
+local AuctionFrame = Auctionite.Module.Auctions.AuctionFrame
+AuctionFrame:RestoreBlizzard()
 ```
 
-#### `Frame:ResolveTab()`
+#### `AuctionFrame:ResolveTab()`
 
 Key of the tab Blizzard has selected (`PanelTemplates_GetSelectedTab`, default Buy).
 
@@ -2926,11 +3095,11 @@ Key of the tab Blizzard has selected (`PanelTemplates_GetSelectedTab`, default B
 **Returns:** `string`
 
 ```lua
-local Frame = Auctionite.Module.Frame
-print(Frame:ResolveTab())
+local AuctionFrame = Auctionite.Module.Auctions.AuctionFrame
+print(AuctionFrame:ResolveTab())
 ```
 
-#### `Frame:ActivateTab(key)`
+#### `AuctionFrame:ActivateTab(key)`
 
 Shows one container and hides the others.
 
@@ -2945,11 +3114,11 @@ Shows one container and hides the others.
 **Fires:** `TabHidden(key, container)`, `TabShown(key, container, previousKey)`
 
 ```lua
-local Frame = Auctionite.Module.Frame
-Frame:ActivateTab("sell")
+local AuctionFrame = Auctionite.Module.Auctions.AuctionFrame
+AuctionFrame:ActivateTab("sell")
 ```
 
-#### `Frame:SelectTab(key)`
+#### `AuctionFrame:SelectTab(key)`
 
 Clicks Blizzard's tab button; the `SetDisplayMode` hook then switches the container.
 
@@ -2960,22 +3129,22 @@ Clicks Blizzard's tab button; the `SetDisplayMode` hook then switches the contai
 **Returns:** `nil`
 
 ```lua
-local Frame = Auctionite.Module.Frame
-Frame:SelectTab("auctions")
+local AuctionFrame = Auctionite.Module.Auctions.AuctionFrame
+AuctionFrame:SelectTab("auctions")
 ```
 
-#### `Frame:Refresh()`
+#### `AuctionFrame:Refresh()`
 
-Re-syncs with Blizzard: shows `AuctioniteFrame`, hides Blizzard content (if enabled in settings) and activates the matching container. No-op unless enabled and attached.
+Re-syncs with Blizzard: shows the overlay frame, hides Blizzard content (if enabled in settings) and activates the matching container. No-op unless enabled and attached.
 
 **Returns:** `nil`
 
 ```lua
-local Frame = Auctionite.Module.Frame
-Frame:Refresh()
+local AuctionFrame = Auctionite.Module.Auctions.AuctionFrame
+AuctionFrame:Refresh()
 ```
 
-#### `Frame:OnTabInit(key, builder)`
+#### `AuctionFrame:OnTabInit(key, builder)`
 
 Runs `builder(container, Frame)` for a tab container, at most once per container and builder.
 
@@ -2989,16 +3158,16 @@ Runs `builder(container, Frame)` for a tab container, at most once per container
 **Returns:** `nil`
 
 ```lua
-local Frame = Auctionite.Module.Frame
-Frame:OnTabInit("buy", function(container)
-    local W = Auctionite.Module.Widgets
+local AuctionFrame = Auctionite.Module.Auctions.AuctionFrame
+AuctionFrame:OnTabInit("buy", function(container)
+    local W = Auctionite.Module.Frame.Widgets
     W:Create("Label", container, { text = "Buy tab", point = { "TOPLEFT", 8, -8 } })
 end)
 ```
 
-## 8. Auctionite.Module.Tabs
+## 6.3 Component Tabs (`Auctionite.Module.Auctions.Tabs`)
 
-Defined in `AuctioniteAuctions/Modules/Frame.lua`. Toggleable, depends on `Frame`. This is where you build your own UI: the three builder functions are empty on purpose. On enable, `Tabs:OnEnable()` hands each builder to `Frame:OnTabInit`, so each runs once per container.
+Defined in `AuctioniteAuctions/Components/AuctionFrame.lua`. Toggleable, depends on the `AuctionFrame` component. This is where you build your own UI: the three builder functions are empty on purpose. On enable, `Tabs:OnEnable()` hands each builder to `AuctionFrame:OnTabInit`, so each runs once per container.
 
 #### `Tabs.Buy(container, frame)`
 
@@ -3007,14 +3176,14 @@ Builder for the buy tab. Empty by default.
 | Parameter | Type | Description |
 |---|---|---|
 | `container` | `Frame` | The tab container (`AuctioniteFrameBuyTab`, ...). |
-| `frame` | `table` | The `Frame` module. |
+| `frame` | `table` | The `AuctionFrame` component. |
 
 **Returns:** `nil`
 
 ```lua
-local Tabs = Auctionite.Module.Tabs
+local Tabs = Auctionite.Module.Auctions.Tabs
 function Tabs.Buy(container, frame)
-    Auctionite.Module.Widgets:Create("SearchBox", container, { width = 260, point = { "TOPLEFT", 8, -8 } })
+    Auctionite.Module.Frame.Widgets:Create("SearchBox", container, { width = 260, point = { "TOPLEFT", 8, -8 } })
 end
 ```
 
@@ -3025,14 +3194,14 @@ Builder for the sell tab. Empty by default.
 | Parameter | Type | Description |
 |---|---|---|
 | `container` | `Frame` | The tab container (`AuctioniteFrameBuyTab`, ...). |
-| `frame` | `table` | The `Frame` module. |
+| `frame` | `table` | The `AuctionFrame` component. |
 
 **Returns:** `nil`
 
 ```lua
-local Tabs = Auctionite.Module.Tabs
+local Tabs = Auctionite.Module.Auctions.Tabs
 function Tabs.Sell(container, frame)
-    Auctionite.Module.Widgets:Create("Label", container, { text = "Sell", point = { "TOPLEFT", 8, -8 } })
+    Auctionite.Module.Frame.Widgets:Create("Label", container, { text = "Sell", point = { "TOPLEFT", 8, -8 } })
 end
 ```
 
@@ -3043,37 +3212,35 @@ Builder for the auctions tab. Empty by default.
 | Parameter | Type | Description |
 |---|---|---|
 | `container` | `Frame` | The tab container (`AuctioniteFrameBuyTab`, ...). |
-| `frame` | `table` | The `Frame` module. |
+| `frame` | `table` | The `AuctionFrame` component. |
 
 **Returns:** `nil`
 
 ```lua
-local Tabs = Auctionite.Module.Tabs
+local Tabs = Auctionite.Module.Auctions.Tabs
 function Tabs.Auctions(container, frame)
-    Auctionite.Module.Widgets:Create("Label", container, { text = "Auctions", point = { "TOPLEFT", 8, -8 } })
+    Auctionite.Module.Frame.Widgets:Create("Label", container, { text = "Auctions", point = { "TOPLEFT", 8, -8 } })
 end
 ```
 
 #### `Tabs:OnEnable()`
 
-Lifecycle hook: registers the three builders with `Frame:OnTabInit`.
+Lifecycle hook: registers the three builders with `AuctionFrame:OnTabInit`.
 
-> **WARN:** Builders are tracked by function identity: replacing `Tabs.Buy` after the tab was built and then re-enabling the module builds a second UI on top of the first.
+> **WARN:** Builders are tracked by function identity: replacing `Tabs.Buy` after the tab was built and then re-enabling the component builds a second UI on top of the first.
 
 **Returns:** `nil`
 
 ```lua
-local Tabs = Auctionite.Module.Tabs
+local Tabs = Auctionite.Module.Auctions.Tabs
 Tabs:OnEnable()
 ```
 
-## 9. Auctionite.Module.Debug and Auctionite.Module.Gallery
+## 6.4 Component Debug (`Auctionite.Module.Auctions.Debug`)
 
-`Debug` is defined in `AuctioniteAuctions/Modules/Frame.lua` (it exists only while `AuctioniteAuctions` is loaded); `Gallery` is defined at the end of `Modules/Widgets.lua` in the core. Both are self-contained and toggleable.
+Defined in `AuctioniteAuctions/Components/AuctionFrame.lua`.
 
-### 9.1 Debug
-
-Depends on `Frame`; **disabled by default**. Enabling it tints the three tab containers (blue buy, green sell, orange auctions) so you can see their bounds. Command (while enabled): `/nite state` prints the active tab, Blizzard's selected tab and whether the Auction House is open.
+Depends on `AuctionFrame`; **disabled by default**. Enabling it tints the three tab containers (blue buy, green sell, orange auctions) so you can see their bounds. Command (while enabled): `/nite state` prints the active tab, Blizzard's selected tab and whether the Auction House is open.
 
 #### `Debug:SetTint(shown)`
 
@@ -3086,7 +3253,7 @@ Shows or hides the tint on every container.
 **Returns:** `nil`
 
 ```lua
-local Debug = Auctionite.Module.Debug
+local Debug = Auctionite.Module.Auctions.Debug
 Debug:SetTint(true)
 ```
 
@@ -3097,7 +3264,7 @@ Lifecycle hook: `SetTint(true)`.
 **Returns:** `nil`
 
 ```lua
-local Debug = Auctionite.Module.Debug
+local Debug = Auctionite.Module.Auctions.Debug
 Debug:OnEnable()
 ```
 
@@ -3108,121 +3275,45 @@ Lifecycle hook: `SetTint(false)`.
 **Returns:** `nil`
 
 ```lua
-local Debug = Auctionite.Module.Debug
+local Debug = Auctionite.Module.Auctions.Debug
 Debug:OnDisable()
 ```
 
-### 9.2 Gallery
+## 6.5 Component ScanData (`Auctionite.Module.Auctions.ScanData`)
 
-Depends on `Widgets` only; enabled by default. A standalone window showing every widget with sample data, useful to check that each widget works on your client and as copy-paste reference. Command (while enabled): `/nite gallery`.
+Defined in `AuctioniteAuctions/Components/Market.lua`. Not toggleable. Owns `AuctioniteDB` (`version` 1), initialized in `OnInitialize` with `Auctionite:InitSavedVariable`. The Scan and Stats components (see [TODO.md](TODO.md)) will build on it.
 
-> **WARN:** The category tree and the time-left column use `AH` only when `AuctioniteAuctions` is loaded; otherwise the tree shows a placeholder node and the column shows the raw number.
-
-#### `Gallery.window` : `Frame?`
-
-The gallery window once built.
-
-```lua
-local Gallery = Auctionite.Module.Gallery
-print(Gallery.window)
-```
-
-#### `Gallery.tree` : `Frame?`
-
-The gallery's `TreeGroup` (refreshed on `Attached` so real categories appear once `AuctioniteAuctions` is loaded and attached).
-
-```lua
-local Gallery = Auctionite.Module.Gallery
-print(Gallery.tree)
-```
-
-#### `Gallery:Build()`
-
-Creates the gallery window (hidden).
-
-**Returns:** `Frame`: the window.
-
-```lua
-local Gallery = Auctionite.Module.Gallery
-local window = Gallery:Build()
-window:Show()
-```
-
-#### `Gallery:Toggle()`
-
-Builds the window on first use, then toggles it.
-
-**Returns:** `nil`
-
-```lua
-local Gallery = Auctionite.Module.Gallery
-Gallery:Toggle()
-```
-
-#### `Gallery:OnInitialize()`
-
-Lifecycle hook: registers the `Attached` callback that fills the tree with real categories (when `Auctionite.Module.AH` exists).
-
-**Returns:** `nil`
-
-```lua
-local Gallery = Auctionite.Module.Gallery
-Gallery:OnInitialize()
-```
-
-#### `Gallery:OnDisable()`
-
-Lifecycle hook: hides the window.
-
-**Returns:** `nil`
-
-```lua
-local Gallery = Auctionite.Module.Gallery
-Gallery:OnDisable()
-```
-
-
-## 10. Auctionite.Module.Config
-
-Defined in `AuctioniteConfig/Config.lua` (load-on-demand). The core loads it when Blizzard's Settings window opens, when the Auctionite Settings page or `AuctioniteMainWindow` is shown, and on `/nite config`. Not toggleable.
+Data layout: `AuctioniteDB.ScanData[realmKey][itemKey] = { Time, Price, Quantity }` (`Time` from `GetServerTime()`, `Price` in copper).
 
 | Member | Description |
 |---|---|
-| `Config.Panel` | The panel (`AuctioniteConfigPanelTemplate`) filling `Auctionite.SettingsCanvas`. |
-| `Config.EnumOptions` | `table<group, table<keyPath, enumName>>`: options shown and set by enum key name. The core's `LogLevel` and `ModuleLoadPolicy` are registered. |
-| `Config:RegisterEnumOption(group, keyPath, enumName)` | Lets `/nite config` accept enum key names for an option. |
-| `Config:CreatePanel()` | Builds the panel (show login message, log level, module load policy, reset). |
-| `Config:Refresh()` | Syncs the panel with `Config.Auctionite`. |
-| `Config:Open()` | `Auctionite:OpenConfig()`. |
-
-`/nite config` (registered when the addon loads; before that the core's bootstrap loads it and forwards the command):
-
-| Command | Action |
-|---|---|
-| `/nite config` | Open the Settings window. |
-| `/nite config list` | List config groups (`Auctionite` and each module). |
-| `/nite config <group>` | Print every option of a group (nested keys as `Layout.Top`). |
-| `/nite config <group> <key>` | Print one option. |
-| `/nite config <group> <key> <value>` | Set an existing option. Booleans accept `true/false/on/off/1/0`; enum options accept key names. Setting `Enabled` of a toggleable module enables or disables it. Fires `ConfigChanged`. |
-| `/nite config reset [group]` | Reset a group (default `Auctionite`). |
+| `ScanData.db` | `AuctioniteDB`. |
+| `ScanData.Migrations` | `AuctioniteDB` upgrade steps by from-version (empty). |
+| `ScanData:Get(realmKey?)` | The realm's table (created if needed) and the realm key; defaults to `Util.GetRealmKey()`. |
+| `ScanData.IsNewer(current, time, price, quantity)` | Last-writer-wins rule: newer `time`, then higher `price`, then higher `quantity`. |
+| `ScanData:Merge(realmKey, itemKey, time, price, quantity)` | Stores the observation if newer. Returns `changed` and a copy of the replaced entry. `realmKey` may be `nil`. |
+| `ScanData:NotifyUpdated(realmKey, count, source?)` | Fires `ScanDataUpdated` once per batch. |
 
 ```lua
-local Config = Auctionite.Module.Config
-Config:RegisterEnumOption("Charts", "Style", "ChartStyle")
+local ScanData = Auctionite.Module.Auctions.ScanData
+if ScanData:Merge(nil, "2589", GetServerTime(), 1250, 20) then
+    ScanData:NotifyUpdated(Auctionite.Util.GetRealmKey(), 1, "MyScan")
+end
 ```
 
-## 11. Auctionite.Module.Charts
+## 7. Module AuctioniteCharts (`Auctionite.Module.Charts`)
 
-Defined in `AuctioniteCharts/Charts.lua` and `Braille.lua` (load-on-demand). Saved settings: `AuctioniteCFG.Charts.FontSize` (default `12`). A braille chart widget that fills its parent container.
+Load-on-demand; no `X-Auctionite-LoadOn`, so it loads with the load policy or as a dependency of another module. `## Dependencies: Auctionite`. Files: `Components/Braille.lua`, `Components/Chart.lua`, `Frames/Chart.xml`, `Fonts/`.
+
+### 7.1 Component Chart (`Auctionite.Module.Charts.Chart`)
+
+A braille chart widget that fills its parent container. Settings: `AuctioniteCFG.Charts.Chart.FontSize` (default `12`).
 
 | Member | Description |
 |---|---|
-| `Charts:Create(parent, style?)` | Creates a chart from `AuctioniteChartTemplate` filling `parent`. |
-| `Charts:Attach(frame)` | Applies `ChartMixin` to a template instance (called by the template's `OnLoad`). |
-| `Charts.ChartMixin` | Methods of every chart (below). |
-| `Charts.Braille` | The braille canvas library (below). |
-| `Charts.FontPath` | Path of the bundled braille font. |
-| `Charts.Palette` | Default series colours (`"RRGGBB"`). |
+| `Chart:Create(parent, style?)` | Creates a chart from `AuctioniteChartTemplate` filling `parent`. |
+| `Chart:Attach(frame)` | Applies `ChartMixin` (called by the template's `OnLoad`). |
+| `Chart.ChartMixin`, `Chart.Braille`, `Chart.FontPath`, `Chart.Palette` | Mixin, braille library, bundled font path, default colours (`"RRGGBB"`). |
 
 | Chart method | Description |
 |---|---|
@@ -3230,15 +3321,14 @@ Defined in `AuctioniteCharts/Charts.lua` and `Braille.lua` (load-on-demand). Sav
 | `SetData(values, color?)` | Replaces all series with one. |
 | `RemoveSeries(index)`, `ClearSeries()` | Remove data. |
 | `SetStyle(style)` | `Enums.ChartStyle`; asserts on invalid values. |
-| `SetRange(min?, max?)` | Fix the value range; `nil` bounds come from the data (bar charts start at 0). |
-| `GetRange()` | The range in use. |
+| `SetRange(min?, max?)`, `GetRange()` | Fix or read the value range (bar charts start at 0 unless a minimum is fixed). |
 | `SetFontSize(size)` | Larger font, fewer cells. |
 | `GetGridSize()` | `cols, rows, pixelWidth, pixelHeight`. |
 | `Layout()`, `Draw()`, `MeasureCell()`, `ApplyFont()`, `Init()` | Internal; `Layout` runs on `OnSizeChanged` and `OnShow`. |
 
 ```lua
-local Charts = Auctionite.Module.Charts
-local chart = Charts:Create(container, Auctionite.Enums.ChartStyle.Line)
+local Chart = Auctionite.Module.Charts.Chart
+local chart = Chart:Create(container, Auctionite.Enums.ChartStyle.Line)
 chart:SetSeries(1, { 10, 12, 9, 15 })
 chart:SetSeries(2, { 11, 11, 11, 11 }, "FFCC33")
 ```
@@ -3247,103 +3337,101 @@ chart:SetSeries(2, { 11, 11, 11, 11 }, "FFCC33")
 <Frame parentKey="Chart" inherits="AuctioniteChartTemplate"/>
 ```
 
-**Braille** (`Charts.Braille`, plain Lua): `Braille.Encode(mask)`, `Braille.Glyphs[0..255]`, `Braille.Blank`, `Braille.Full`, `Braille.NewCanvas(cols, rows)`. Canvas methods: `Resize(cols, rows)`, `Clear()`, `SetDot(x, y, color?)`, `Line(x0, y0, x1, y1, color?)`, `VLine(x, y0, y1, color?)`, `Render(colorize)`, `ScaleX(i, n)`, `ScaleY(value, min, max)`, `PlotLine`, `PlotPoints`, `PlotBars` (all `(values, n, min, max, color)`). Fields `Cols`, `Rows`, `Width` (= cols x 2), `Height` (= rows x 4), `Bits`, `Owner`.
+**Braille library** (`Chart.Braille`, plain Lua): `Encode(mask)`, `Glyphs[0..255]`, `Blank`, `Full`, `NewCanvas(cols, rows)`. Canvas methods: `Resize`, `Clear`, `SetDot(x, y, color?)`, `Line`, `VLine`, `Render(colorize)`, `ScaleX(i, n)`, `ScaleY(value, min, max)`, `PlotLine`, `PlotPoints`, `PlotBars` (`(values, n, min, max, color)`). Fields `Cols`, `Rows`, `Width` (cols x 2), `Height` (rows x 4).
 
 ```lua
-local Braille = Auctionite.Module.Charts.Braille
+local Braille = Auctionite.Module.Charts.Chart.Braille
 local canvas = Braille.NewCanvas(20, 5)
 canvas:PlotLine({ 1, 3, 2, 5, 4 }, 5, 1, 5)
 print(canvas:Render(false))
 ```
 
-## 12. Auctionite.Module.Sync
+## 8. Module AuctioniteSync (`Auctionite.Module.Sync`)
 
-Defined in `AuctioniteSync/Protocol.lua` and `Sync.lua`; not load-on-demand, so it loads at login when enabled in the addon list. Toggleable (`/nite sync on|off`, `/nite disable Sync`). Protocol and behaviour: [DESIGN.md](DESIGN.md#10-auctionitesync).
+Load-on-demand; loads right after AuctioniteAuctions (`## Dependencies: Auctionite, AuctioniteAuctions`; `## X-Auctionite-LoadOn: AuctioniteAuctions`; `## X-Auctionite-Commands: sync`). Files: `Components/Protocol.lua` (private library), `Components/Exchange.lua`. Behaviour and protocol: [DESIGN.md](DESIGN.md#10-auctionitesync).
 
-Saved settings (`AuctioniteCFG.Sync`): `Guild = true`, `Group = true`, `AnnounceInterval = 900`, `MaxSessions = 3`, `MaxQueue = 2000`, plus `Enabled`.
+### 8.1 Component Exchange (`Auctionite.Module.Sync.Exchange`)
+
+Toggleable (on); depends on `Auctions.ScanData`. Settings (`AuctioniteCFG.Sync.Exchange`): `Guild = true`, `Group = true`, `AnnounceInterval = 900`, `MaxSessions = 3`, `MaxQueue = 2000`, plus `Enabled`.
 
 | Member | Description |
 |---|---|
-| `Sync:Announce()` | Queues a Hello on GUILD and PARTY/RAID as configured; returns whether anything was queued. |
-| `Sync:ScheduleAnnounce(delay)` | Announces after `delay` seconds; repeated calls merge. |
-| `Sync:PrintStatus()` | `/nite sync`. |
-| `Sync:GetIndex()` | Checksum index of this realm's scan data. |
-| `Sync:CanSend()` | `false` in combat, in an instance, or during chat messaging lockdown. |
-| `Sync.Stats` | `{ Sent, Received, Merged }`. |
-| `Sync.Sessions`, `Sync.Control`, `Sync.Data`, `Sync.Pending` | Internal state. |
-| `OnHello`, `OnLeaves`, `OnRequest`, `OnData`, `Pump`, `Enqueue`, `EnqueueData`, `OpenSession`, `HasSession`, `ActiveSessions`, `NextMessage` | Internal. |
+| `Exchange:Announce()` | Queues a Hello on GUILD and PARTY/RAID as configured; returns whether anything was queued. |
+| `Exchange:ScheduleAnnounce(delay)` | Announces after `delay` seconds; repeated calls merge. |
+| `Exchange:PrintStatus()` | `/nite sync`. |
+| `Exchange:ScanData()` | `Auctionite.Module.Auctions.ScanData`. |
+| `Exchange:GetIndex()` | Checksum index of this realm's scan data. |
+| `Exchange:CanSend()` | `false` in combat, in an instance, or during chat messaging lockdown. |
+| `Exchange.Stats` | `{ Sent, Received, Merged }`. |
+| `Exchange.Sessions`, `.Control`, `.Data`, `.Pending`; `OnHello`, `OnLeaves`, `OnRequest`, `OnData`, `Pump`, `Enqueue`, `EnqueueData`, `OpenSession`, `HasSession`, `ActiveSessions`, `NextMessage` | Internal. |
 
 | Command | Action |
 |---|---|
 | `/nite sync` | Status. |
 | `/nite sync now` | Announce now. |
-| `/nite sync on` / `off` | Enable or disable the module. |
+| `/nite sync on` / `off` | Enable or disable the Exchange component (works while it is off). |
 
 ```lua
-local Sync = Auctionite.Module.Sync
-if Sync and Sync.isEnabled then Sync:Announce() end
+local Exchange = Auctionite.Module.Sync and Auctionite.Module.Sync.Exchange
+if Exchange and Exchange.isEnabled then Exchange:Announce() end
 ```
 
-The protocol library (`Protocol.lua`) is private to the addon (`ns.Protocol`): `Hash`, `LeafOf`, `EntryHash`, `ToBase36`, `FromBase36`, `IsValidKey`, `BuildIndex`, `EncodeHello`, `EncodeLeaves`, `EncodeRequest`, `EncodeData`, `Decode`, `Diff`.
+The protocol library (`ns.Protocol`, private to the module): `Hash`, `LeafOf`, `EntryHash`, `ToBase36`, `FromBase36`, `IsValidKey`, `BuildIndex`, `EncodeHello`, `EncodeLeaves`, `EncodeRequest`, `EncodeData`, `Decode`, `Diff`.
 
-## 13. Enums
+## 9. Enums
 
-Enums are defined at the top of the file that uses them and appended to `Auctionite.Enums` with `Auctionite:AddEnums` when that file loads, so an addon module's enums exist only while it is loaded.
+Each enum is defined at the top of the file that uses it and appended to `Auctionite.Enums` with `Auctionite:AddEnums` when that file loads, so a module's enums exist only while the module is loaded.
 
 | Enum | Values | Defined in |
 |---|---|---|
 | `LogLevel` | `Debug` 1, `Info` 2, `Warning` 3, `Error` 4, `None` 5 | `Auctionite/Core.lua` |
 | `ModuleState` | `Missing` 0, `Disabled` 1, `Loaded` 2, `Unloaded` 3, `LoadOnDemand` 4, `Loading` 5, `Failed` 6 | `Auctionite/Core.lua` |
 | `ModuleLoadPolicy` | `Manual` 0, `OnLogin` 1, `OnAuctionHouseShow` 2 | `Auctionite/Core.lua` |
-| `AuctionDuration` | `Short` 1, `Medium` 2, `Long` 3 (also `AH.Duration`) | `AuctioniteAuctions/Modules/AuctionHouse.lua` |
-| `ChartStyle` | `Line` 0, `Scatter` 1, `Bar` 2 | `AuctioniteCharts/Charts.lua` |
-| `SyncMessage` | `Hello` 1, `Leaves` 2, `Request` 3, `Data` 4 | `AuctioniteSync/Protocol.lua` |
-| `SyncSendResult` | `Sent` 0, `Throttled` 1, `Failed` 2 | `AuctioniteSync/Sync.lua` |
+| `AuctionDuration` | `Short` 1, `Medium` 2, `Long` 3 (also `AH.Duration`) | `AuctioniteAuctions/Components/AuctionHouse.lua` |
+| `AuctionHouseBackend` | `Modern` 1, `Legacy` 2 | `AuctioniteAuctions/Components/AuctionHouse.lua` |
+| `ChartStyle` | `Line` 0, `Scatter` 1, `Bar` 2 | `AuctioniteCharts/Components/Chart.lua` |
+| `SyncMessage` | `Hello` 1, `Leaves` 2, `Request` 3, `Data` 4 | `AuctioniteSync/Components/Protocol.lua` |
+| `SyncSendResult` | `Sent` 0, `Throttled` 1, `Failed` 2 | `AuctioniteSync/Components/Exchange.lua` |
 
-`ModuleState`: `Unloaded` means enabled but not loaded (failed dependency or pending `/reload`); `LoadOnDemand` means enabled and loadable now; `Loading` and `Failed` are only set by the core.
+`ModuleState`: `Unloaded` = enabled but not loaded (failed dependency or pending `/reload`); `LoadOnDemand` = enabled and loadable now; `Loading` and `Failed` are set only by the core.
 
 ```lua
 local Enums = Auctionite.Enums
 print(Enums.LogLevel.Warning, Auctionite:GetEnumKey(Enums.ModuleState, 4))  --> 3  LoadOnDemand
 ```
 
-## 14. SavedVariables
+## 10. SavedVariables
 
-Both are declared in `Auctionite.toc` (`## SavedVariables: AuctioniteDB, AuctioniteCFG`), so they are available at login even though `AuctioniteConfig` is load-on-demand. Each has a positive integer `version` (currently `1`); `Auctionite.Migrations` holds upgrade steps.
+Each saved variable has a positive integer `version` (currently `1`) and migration steps keyed by from-version.
 
-**`AuctioniteDB`** (scan data):
+**`AuctioniteCFG`** (declared by the core, available at login): configuration grouped by module, then component.
 
-| Key | Type | Meaning |
-|---|---|---|
-| `version` | `number` | Schema version, `1`. |
-| `ScanData` | `table<realmKey, table<itemKey, { Time: number, Price: number, Quantity: number }>>` | Observations; `Time` from `GetServerTime()`, `Price` in copper. |
+| Key | Contents |
+|---|---|
+| `version` | `1` |
+| `Auctionite` | Core settings: `ShowLoginMessage`, `LogLevel`, `ModuleLoadPolicy`. |
+| `Frame` | `Widgets = {}`, `Gallery = { Enabled }`, `Window = { Point, X, Y }` |
+| `Auctions` | `AH = {}`, `AuctionFrame = { HideBlizzardContent, Layout = { Left, Right, Top, Bottom }, Enabled }`, `Tabs = { Enabled }`, `Debug = { Enabled }`, `ScanData = {}` |
+| `Charts` | `Chart = { FontSize }` |
+| `Sync` | `Exchange = { Guild, Group, AnnounceInterval, MaxSessions, MaxQueue, Enabled }` |
 
-**`AuctioniteCFG`** (configuration, one group per module):
+A module's group exists once the module has loaded at least once.
 
-| Key | Type | Meaning |
-|---|---|---|
-| `version` | `number` | Schema version, `1`. |
-| `Auctionite` | `{ ShowLoginMessage, LogLevel, ModuleLoadPolicy, MainWindow = { Point, X, Y } }` | Core settings. |
-| `Gallery` | `{ Enabled }` | Toggle state. |
-| `Frame` | `{ HideBlizzardContent, Layout = { Left, Right, Top, Bottom }, Enabled }` | After `AuctioniteAuctions` loaded once. |
-| `Tabs`, `Debug` | `{ Enabled }` | Toggle state. |
-| `Charts` | `{ FontSize }` | |
-| `Sync` | `{ Guild, Group, AnnounceInterval, MaxSessions, MaxQueue, Enabled }` | |
-| `Widgets`, `AH`, `Config` | `{}` | Always-on modules without settings. |
+**`AuctioniteDB`** (declared by AuctioniteAuctions, so it exists once that module has loaded): `{ version = 1, ScanData = { [realmKey] = { [itemKey] = { Time, Price, Quantity } } } }`.
 
 ```lua
-print(AuctioniteDB.version, AuctioniteCFG.version, AuctioniteCFG.Frame.Layout.Top)
+print(AuctioniteCFG.version, AuctioniteCFG.Auctions and AuctioniteCFG.Auctions.AuctionFrame.Layout.Top)
 ```
 
 > **WARN:** Saved variables are written to disk only on logout, `/reload` or a normal exit.
 
-## 15. XML templates
+## 11. XML templates
 
-All templates are `virtual="true"`. Wrappers inherit a Blizzard template (listed in [API_BLIZZARD.md](API_BLIZZARD.md#6-xml-templates-and-frame-types)); the rest are Auctionite's own. Parent keys are the contract the Lua relies on.
+All templates are `virtual="true"`. Wrappers inherit a Blizzard template (sources in [API_BLIZZARD.md](API_BLIZZARD.md#6-xml-templates-and-frame-types)). Parent keys are the contract the Lua relies on.
 
-| Template | File | Frame type | Inherits | Parent keys / notes |
+| Template | Module file | Frame type | Inherits | Parent keys / notes |
 |---|---|---|---|---|
-| `AuctioniteButtonTemplate` | `Auctionite/Frames/Templates.xml` | `Button` | `UIPanelButtonTemplate` | - |
+| `AuctioniteButtonTemplate` | `AuctioniteFrame/Frames/Templates.xml` | `Button` | `UIPanelButtonTemplate` | - |
 | `AuctioniteCheckButtonTemplate` | same | `CheckButton` | `UICheckButtonTemplate` | `Text` |
 | `AuctioniteEditBoxTemplate` | same | `EditBox` | `InputBoxTemplate` | `autoFocus="false"` |
 | `AuctioniteSearchBoxTemplate` | same | `EditBox` | `SearchBoxTemplate` | `Instructions` |
@@ -3353,7 +3441,7 @@ All templates are `virtual="true"`. Wrappers inherit a Blizzard template (listed
 | `AuctioniteTabButtonTemplate` | same | `Button` | `PanelTabButtonTemplate` | `Text` |
 | `AuctioniteScrollFrameTemplate` | same | `ScrollFrame` | `ScrollFrameTemplate` | `ScrollBar` |
 | `AuctioniteItemButtonTemplate` | same | `ItemButton` | - (native type) | 37x37; needs a frame name |
-| `AuctioniteWindowTemplate` | same | `Frame` | `BasicFrameTemplateWithInset` | `Content`, `TitleText`, `CloseButton`; hidden, movable, `DIALOG` strata. Used by `AuctioniteMainWindow` and the gallery. |
+| `AuctioniteWindowTemplate` | same | `Frame` | `BasicFrameTemplateWithInset` | `Content`, `TitleText`, `CloseButton`; hidden, movable, `DIALOG` strata |
 | `AuctionitePanelBaseTemplate` | same | `Frame` | - | `Title` (hidden), `Content` |
 | `AuctionitePanelTemplate` | same | `Frame` | `InsetFrameTemplate`, `AuctionitePanelBaseTemplate` | |
 | `AuctioniteFlatPanelTemplate` | same | `Frame` | `AuctionitePanelBaseTemplate` | `Background` |
@@ -3365,8 +3453,7 @@ All templates are `virtual="true"`. Wrappers inherit a Blizzard template (listed
 | `AuctioniteTreeRowTemplate` | same | `Button` | `AuctioniteRowTemplate` | adds `ToggleTexture`, `Icon`, `Label` |
 | `AuctioniteTableCellTemplate` | same | `Frame` | - | `Icon`, `Text` |
 | `AuctioniteColumnHeaderTemplate` | same | `Button` | - | `Label`, `Arrow`, `Underline`, `HoverTexture` |
-| `AuctioniteTabContainerTemplate` | `AuctioniteAuctions/Frames/AuctioniteFrame.xml` | `Frame` | - | `DebugBackground`; hidden |
-| `AuctioniteConfigPanelTemplate` | `AuctioniteConfig/Frames/ConfigPanel.xml` | `Frame` | - | `Title`, `Version`, `ShowLoginMessage` (`UICheckButtonTemplate`), `LogLevelLabel`, `LogLevelDropdown`, `LoadPolicyLabel`, `LoadPolicyDropdown` (`WowStyle1DropdownTemplate`), `ResetButton` (`UIPanelButtonTemplate`) |
-| `AuctioniteChartTemplate` | `AuctioniteCharts/Frames/Chart.xml` | `Frame` | - | `setAllPoints`; `Text`, `Measure` (alpha 0); `OnLoad` calls `Auctionite.Module.Charts:Attach(self)` |
-
-`AuctioniteAuctions/Frames/AuctioniteFrame.xml` also defines the frame `AuctioniteFrame` (parent `UIParent`, hidden) with the children `$parentBuyTab` (`BuyTab`), `$parentSellTab` (`SellTab`) and `$parentAuctionsTab` (`AuctionsTab`). The parent keys must match `CONTAINER_KEYS` in `AuctioniteAuctions/Modules/Frame.lua`.
+| `AuctioniteTabContainerTemplate` | `AuctioniteAuctions/Frames/AuctionFrame.xml` | `Frame` | - | `DebugBackground`; hidden |
+| `AuctioniteAuctionFrameTemplate` | same | `Frame` | - | `BuyTab`, `SellTab`, `AuctionsTab` (each `AuctioniteTabContainerTemplate`, `setAllPoints`); must match `CONTAINER_KEYS` in `Components/AuctionFrame.lua` |
+| `AuctioniteConfigPanelTemplate` | `Auctionite/Frames/ConfigPanel.xml` (core) | `Frame` | - | `Title`, `Version`, `ShowLoginMessage`, `LogLevelLabel`, `LogLevelDropdown`, `LoadPolicyLabel`, `LoadPolicyDropdown`, `ResetButton` |
+| `AuctioniteChartTemplate` | `AuctioniteCharts/Frames/Chart.xml` | `Frame` | - | `setAllPoints`; `Text`, `Measure` (alpha 0); `OnLoad` calls `Auctionite.Module.Charts.Chart:Attach(self)` |

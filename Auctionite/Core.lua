@@ -224,7 +224,6 @@ nite.Defaults = {
     ModuleLoadPolicy = Enums.ModuleLoadPolicy.OnAuctionHouseShow,
 }
 
--- [fromVersion] = function(savedVariable) that upgrades it to fromVersion + 1.
 nite.Migrations = {}
 
 -- WARN: data written by a newer Auctionite is left untouched; downgrading cannot be migrated.
@@ -401,7 +400,6 @@ function nite:GetComponent(fullName)
     return module and module.Components[name]
 end
 
--- Accepts "Module.Component" or a component name that is unique across loaded modules.
 function nite:FindComponent(text)
     local exact = self:GetComponent(text)
     if exact then return exact end
