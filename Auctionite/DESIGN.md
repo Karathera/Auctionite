@@ -52,9 +52,10 @@ Addon state is decided in a fixed order: exists, loaded, disabled, load-on-deman
 ```
 Auctionite/            core: Core.lua, Config.lua, Frames/ConfigPanel.xml; saved variable AuctioniteCFG;
                        DESIGN, API_*, TODO
-AuctioniteFrame/       module, load on demand: Frames/Templates.xml, Widgets.lua
-AuctioniteAuctions/    module, load on demand: Frames/AuctionFrame.xml, AuctionHouse.lua,
-                       AuctionFrame.lua, Market.lua; saved variable AuctioniteDB
+AuctioniteFrame/       module, load on demand: Frames/Templates.xml, Widgets.lua, Gallery.lua,
+                       Window.lua
+AuctioniteAuctions/    module, load on demand: Frames/AuctionFrame.xml, AH.lua, AuctionFrame.lua,
+                       Tabs.lua, Debug.lua, ScanData.lua; saved variable AuctioniteDB
 AuctioniteCharts/      module, load on demand: Braille.lua, Chart.lua,
                        Frames/Chart.xml, Fonts/
 AuctioniteSync/        module, load on demand: Protocol.lua, Exchange.lua
@@ -74,7 +75,7 @@ Auctionite (core: module loader, /auctionite, settings)
 ```
 
 - **The core is small:** the `Auctionite` global, the module and component system, the loader, the slash command, the shared API wrappers and `Util`, `AuctioniteCFG`, and the settings (`Config.lua`, `Frames/ConfigPanel.xml`). Settings live in the core so they exist without any module; every other frame lives in a module.
-- **Flat modules.** A module's components are `.lua` files directly in the module folder; there is no `Components/` subfolder. Related components share a file (`Market.lua` holds ScanData and will hold Scan and Stats); a new file is created only to group components.
+- **One file per component, flat.** Each component is one `.lua` file named after it, directly in its module folder (`AuctioniteAuctions/Tabs.lua` is the Tabs component). The first file in the module's toc registers the module. Helper libraries that are not components stay separate (`Braille.lua` for Chart, `Protocol.lua` for Exchange) so they can be tested in plain Lua.
 - **Only XML and data are nested:** XML in `Frames/`, the font in `Fonts/`.
 - **Four documentation files** in `Auctionite/` with strict roles: design, Auctionite API, Blizzard API, plans.
 - **Tests stay outside the addon folders** and are never shipped.
@@ -172,7 +173,7 @@ Thin and faithful: each wrapper forwards to the `C_AuctionHouse` function of the
 
 ### 8.3 ScanData, Scan and Stats
 
-ScanData owns `AuctioniteDB` and today stores one last-writer-wins entry per item. Scan and Stats will live in `Market.lua` next to it; the planned schema (provenance, per-category timestamps) is in [TODO.md](TODO.md).
+ScanData owns `AuctioniteDB` and today stores one last-writer-wins entry per item. Scan and Stats will be `Scan.lua` and `Stats.lua` next to it; the planned schema (provenance, per-category timestamps) is in [TODO.md](TODO.md).
 
 ## 9. Settings (core)
 
@@ -225,7 +226,7 @@ Your starting point for the Charts feature.
 | `Auctionite.Module[name]` for pieces such as `AH`. | `Auctionite.Module[Name][Component]`, for example `Auctionite.Module.Auctions.AH`. |
 | Core alias `Nite` via the addon namespace. | `Auctionite = {}`; local alias `nite`. |
 | Frames unnamed where possible (v0.3.0 draft); Escape could not close windows. | Every frame named except the Auction House overlay; windows close with Escape. |
-| Component files under `Components/`. | Flat: component `.lua` files in the module folder. |
+| Component files under `Components/`, several components per file. | One `.lua` file per component, directly in the module folder. |
 | Both saved variables in the core. | `AuctioniteCFG` in the core, `AuctioniteDB` in AuctioniteAuctions. |
 | A load-on-demand AuctioniteConfig module filled a Settings category the core registered. | AuctioniteConfig merged into the core (`Config.lua`). |
 | AuctioniteSync always loaded. | Loads right after AuctioniteAuctions. |

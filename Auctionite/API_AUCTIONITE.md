@@ -32,7 +32,7 @@ Besides the `Auctionite` table, the slash command and the saved variables, Aucti
 | `AuctioniteDB` | `table?` | saved variable of AuctioniteAuctions | Scan data; exists once AuctioniteAuctions has loaded. |
 | `AuctioniteEventFrame` | `Frame` | `Auctionite/Core.lua` | The core's event frame. |
 | `AuctioniteSettingsPage` | `Frame` | `Auctionite/Config.lua` | The Settings page (children `$parentShowLoginMessage`, `$parentLogLevelDropdown`, ...). |
-| `AuctioniteWindow`, `AuctioniteGallery` | `Frame` | `AuctioniteFrame/Widgets.lua` | The Auctionite window and the widget gallery, created on first use; Escape closes them. |
+| `AuctioniteWindow`, `AuctioniteGallery` | `Frame` | `AuctioniteFrame/Window.lua`, `AuctioniteFrame/Gallery.lua` | The Auctionite window and the widget gallery, created on first use; Escape closes them. |
 | `Auctionite<Prefix><n>` | `Frame` | `Auctionite.Util.NextFrameName` | Every other frame: widgets (`AuctioniteButton3`, `AuctioniteScrollTable7`, ...) and charts (`AuctioniteChart2`); template children get `$parent` names such as `AuctioniteWindowContent`. |
 
 `StaticPopupDialogs.AUCTIONITE_CONFIRM` (used by `Widgets:Confirm`) is an entry in Blizzard's table, not a new global. Virtual XML template names (`Auctionite*Template`) live in the client's template registry, not in `_G`.
@@ -498,7 +498,7 @@ nite:RegisterCommand("greet", function() Greeter:OnShow() end, "print the greeti
 
 ## 5. Module AuctioniteFrame (`Auctionite.Module.Frame`)
 
-Load-on-demand. `## Dependencies: Auctionite`; `## X-Auctionite-Commands: show, gallery`. Loaded by its dependants (AuctioniteAuctions), by the load policy, or by `/nite show` and `/nite gallery`. Files: `Frames/Templates.xml`, `Widgets.lua`.
+Load-on-demand. `## Dependencies: Auctionite`; `## X-Auctionite-Commands: show, gallery`. Loaded by its dependants (AuctioniteAuctions), by the load policy, or by `/nite show` and `/nite gallery`. Files (one per component): `Frames/Templates.xml`, `Widgets.lua`, `Gallery.lua`, `Window.lua`.
 
 | Component | Toggleable | Command |
 |---|---|---|
@@ -1409,7 +1409,7 @@ end)
 
 ## 5.2 Component Gallery (`Auctionite.Module.Frame.Gallery`)
 
-Defined in `AuctioniteFrame/Widgets.lua`.
+Defined in `AuctioniteFrame/Gallery.lua`.
 
 Depends on `Widgets` only; enabled by default. A standalone window showing every widget with sample data, useful to check that each widget works on your client and as copy-paste reference. Command (while enabled): `/nite gallery`.
 
@@ -1480,7 +1480,7 @@ Gallery:OnDisable()
 
 ## 5.3 Component Window (`Auctionite.Module.Frame.Window`)
 
-Defined in `AuctioniteFrame/Widgets.lua`. Depends on `Widgets`. The Auctionite window: a `Widgets` `Window` named `AuctioniteWindow` (Escape closes it), created on first use; its position is saved in `AuctioniteCFG.Frame.Window` (`Point`, `X`, `Y`; defaults `"CENTER"`, `0`, `0`). Command: `/nite show`.
+Defined in `AuctioniteFrame/Window.lua`. Depends on `Widgets`. The Auctionite window: a `Widgets` `Window` named `AuctioniteWindow` (Escape closes it), created on first use; its position is saved in `AuctioniteCFG.Frame.Window` (`Point`, `X`, `Y`; defaults `"CENTER"`, `0`, `0`). Command: `/nite show`.
 
 | Member | Description |
 |---|---|
@@ -1496,7 +1496,7 @@ Window:Toggle()
 
 ## 6. Module AuctioniteAuctions (`Auctionite.Module.Auctions`)
 
-Load-on-demand. `## Dependencies: Auctionite, AuctioniteFrame`; `## SavedVariables: AuctioniteDB`; `## X-Auctionite-LoadOn: AUCTION_HOUSE_SHOW, Blizzard_AuctionHouseUI`; `## X-Auctionite-Commands: layout, state`. Files: `Frames/AuctionFrame.xml`, `AuctionHouse.lua` (AH), `AuctionFrame.lua` (AuctionFrame, Tabs, Debug), `Market.lua` (ScanData; Scan and Stats will live here).
+Load-on-demand. `## Dependencies: Auctionite, AuctioniteFrame`; `## SavedVariables: AuctioniteDB`; `## X-Auctionite-LoadOn: AUCTION_HOUSE_SHOW, Blizzard_AuctionHouseUI`; `## X-Auctionite-Commands: layout, state`. Files (one per component): `Frames/AuctionFrame.xml`, `AH.lua`, `AuctionFrame.lua`, `Tabs.lua`, `Debug.lua`, `ScanData.lua`; Scan and Stats will add `Scan.lua` and `Stats.lua`.
 
 | Component | Toggleable | Depends on | Command |
 |---|---|---|---|
@@ -1508,7 +1508,7 @@ Load-on-demand. `## Dependencies: Auctionite, AuctioniteFrame`; `## SavedVariabl
 
 ## 6.1 Component AH (`Auctionite.Module.Auctions.AH`)
 
-Auction House wrappers. Defined in `AuctioniteAuctions/AuctionHouse.lua`; no dependencies; not toggleable; exists once the AuctioniteAuctions module has loaded. `AH.Backend` (`Enums.AuctionHouseBackend`) is `Modern` when the client has `C_AuctionHouse` and `Legacy` otherwise (Classic Era / Anniversary); on `Legacy` every wrapper errors until the legacy backend exists (see [TODO.md](TODO.md)). `AH:IsSupported()` returns whether the backend is `Modern`. Every wrapper forwards to the `C_AuctionHouse` function named in its entry; argument and return types of those functions are in [API_BLIZZARD.md](API_BLIZZARD.md#3-c_auctionhouse). Wrappers that need the Auction House to be open fail on the Blizzard side when it is not.
+Auction House wrappers. Defined in `AuctioniteAuctions/AH.lua`; no dependencies; not toggleable; exists once the AuctioniteAuctions module has loaded. `AH.Backend` (`Enums.AuctionHouseBackend`) is `Modern` when the client has `C_AuctionHouse` and `Legacy` otherwise (Classic Era / Anniversary); on `Legacy` every wrapper errors until the legacy backend exists (see [TODO.md](TODO.md)). `AH:IsSupported()` returns whether the backend is `Modern`. Every wrapper forwards to the `C_AuctionHouse` function named in its entry; argument and return types of those functions are in [API_BLIZZARD.md](API_BLIZZARD.md#3-c_auctionhouse). Wrappers that need the Auction House to be open fail on the Blizzard side when it is not.
 
 ### 6.1.1 Structure types used by AH
 
@@ -1569,7 +1569,7 @@ print(AH.Error.DatabaseError)
 
 #### `AH.Duration` : `table<string, number>`
 
-Post durations as `luaIndex` values: `Short = 1`, `Medium = 2`, `Long = 3`. The same table as `Auctionite.Enums.AuctionDuration` (defined at the top of `AuctionHouse.lua`). Use `AH:GetDurationText` for the localized label.
+Post durations as `luaIndex` values: `Short = 1`, `Medium = 2`, `Long = 3`. The same table as `Auctionite.Enums.AuctionDuration` (defined at the top of `AH.lua`). Use `AH:GetDurationText` for the localized label.
 
 ```lua
 local AH = Auctionite.Module.Auctions.AH
@@ -3163,7 +3163,7 @@ end)
 
 ## 6.3 Component Tabs (`Auctionite.Module.Auctions.Tabs`)
 
-Defined in `AuctioniteAuctions/AuctionFrame.lua`. Toggleable, depends on the `AuctionFrame` component. This is where you build your own UI: the three builder functions are empty on purpose. On enable, `Tabs:OnEnable()` hands each builder to `AuctionFrame:OnTabInit`, so each runs once per container.
+Defined in `AuctioniteAuctions/Tabs.lua`. Toggleable, depends on the `AuctionFrame` component. This is where you build your own UI: the three builder functions are empty on purpose. On enable, `Tabs:OnEnable()` hands each builder to `AuctionFrame:OnTabInit`, so each runs once per container.
 
 #### `Tabs.Buy(container, frame)`
 
@@ -3234,7 +3234,7 @@ Tabs:OnEnable()
 
 ## 6.4 Component Debug (`Auctionite.Module.Auctions.Debug`)
 
-Defined in `AuctioniteAuctions/AuctionFrame.lua`.
+Defined in `AuctioniteAuctions/Debug.lua`.
 
 Depends on `AuctionFrame`; **disabled by default**. Enabling it tints the three tab containers (blue buy, green sell, orange auctions) so you can see their bounds. Command (while enabled): `/nite state` prints the active tab, Blizzard's selected tab and whether the Auction House is open.
 
@@ -3277,7 +3277,7 @@ Debug:OnDisable()
 
 ## 6.5 Component ScanData (`Auctionite.Module.Auctions.ScanData`)
 
-Defined in `AuctioniteAuctions/Market.lua`. Not toggleable. Owns `AuctioniteDB` (`version` 1), initialized in `OnInitialize` with `Auctionite:InitSavedVariable`. The Scan and Stats components (see [TODO.md](TODO.md)) will build on it.
+Defined in `AuctioniteAuctions/ScanData.lua`. Not toggleable. Owns `AuctioniteDB` (`version` 1), initialized in `OnInitialize` with `Auctionite:InitSavedVariable`. The Scan and Stats components (see [TODO.md](TODO.md)) will build on it.
 
 Data layout: `AuctioniteDB.ScanData[realmKey][itemKey] = { Time, Price, Quantity }` (`Time` from `GetServerTime()`, `Price` in copper).
 
@@ -3299,7 +3299,7 @@ end
 
 ## 7. Module AuctioniteCharts (`Auctionite.Module.Charts`)
 
-Load-on-demand; no `X-Auctionite-LoadOn`, so it loads with the load policy or as a dependency of another module. `## Dependencies: Auctionite`. Files: `Braille.lua`, `Chart.lua`, `Frames/Chart.xml`, `Fonts/`.
+Load-on-demand; no `X-Auctionite-LoadOn`, so it loads with the load policy or as a dependency of another module. `## Dependencies: Auctionite`. Files: `Chart.lua` (component) with its helper library `Braille.lua`, `Frames/Chart.xml`, `Fonts/`.
 
 ### 7.1 Component Chart (`Auctionite.Module.Charts.Chart`)
 
@@ -3344,7 +3344,7 @@ print(canvas:Render(false))
 
 ## 8. Module AuctioniteSync (`Auctionite.Module.Sync`)
 
-Load-on-demand; loads right after AuctioniteAuctions (`## Dependencies: Auctionite, AuctioniteAuctions`; `## X-Auctionite-LoadOn: AuctioniteAuctions`; `## X-Auctionite-Commands: sync`). Files: `Protocol.lua` (private library), `Exchange.lua`. Behaviour and protocol: [DESIGN.md](DESIGN.md#10-auctionitesync).
+Load-on-demand; loads right after AuctioniteAuctions (`## Dependencies: Auctionite, AuctioniteAuctions`; `## X-Auctionite-LoadOn: AuctioniteAuctions`; `## X-Auctionite-Commands: sync`). Files: `Exchange.lua` (component) with its private helper library `Protocol.lua`. Behaviour and protocol: [DESIGN.md](DESIGN.md#10-auctionitesync).
 
 ### 8.1 Component Exchange (`Auctionite.Module.Sync.Exchange`)
 
@@ -3383,8 +3383,8 @@ Each enum is defined at the top of the file that uses it and appended to `Auctio
 | `LogLevel` | `Debug` 1, `Info` 2, `Warning` 3, `Error` 4, `None` 5 | `Auctionite/Core.lua` |
 | `ModuleState` | `Missing` 0, `Disabled` 1, `Loaded` 2, `Unloaded` 3, `LoadOnDemand` 4, `Loading` 5, `Failed` 6 | `Auctionite/Core.lua` |
 | `ModuleLoadPolicy` | `Manual` 0, `OnLogin` 1, `OnAuctionHouseShow` 2 | `Auctionite/Core.lua` |
-| `AuctionDuration` | `Short` 1, `Medium` 2, `Long` 3 (also `AH.Duration`) | `AuctioniteAuctions/AuctionHouse.lua` |
-| `AuctionHouseBackend` | `Modern` 1, `Legacy` 2 | `AuctioniteAuctions/AuctionHouse.lua` |
+| `AuctionDuration` | `Short` 1, `Medium` 2, `Long` 3 (also `AH.Duration`) | `AuctioniteAuctions/AH.lua` |
+| `AuctionHouseBackend` | `Modern` 1, `Legacy` 2 | `AuctioniteAuctions/AH.lua` |
 | `ChartStyle` | `Line` 0, `Scatter` 1, `Bar` 2 | `AuctioniteCharts/Chart.lua` |
 | `SyncMessage` | `Hello` 1, `Leaves` 2, `Request` 3, `Data` 4 | `AuctioniteSync/Protocol.lua` |
 | `SyncSendResult` | `Sent` 0, `Throttled` 1, `Failed` 2 | `AuctioniteSync/Exchange.lua` |
