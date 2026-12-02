@@ -21,8 +21,12 @@ function H.NewPeer(name, opts)
     function f:HookScript(k, fn) self.scripts[k] = fn end
     return f
   end
-  env.CreateFrame = function(_, _, _, template)
+  env.CreateFrame = function(_, name, _, template)
     local f = NewFrame() frames[#frames + 1] = f
+    if name then
+      assert(rawget(env, name) == nil, "duplicate frame name " .. name)
+      f.name = name; rawset(env, name, f)
+    end
     if template == "AuctioniteConfigPanelTemplate" then
       for _, key in ipairs({ "Title", "Version", "LogLevelLabel", "LoadPolicyLabel", "ShowLoginMessage",
                              "LogLevelDropdown", "LoadPolicyDropdown", "ResetButton" }) do f[key] = NewFrame() end

@@ -8,13 +8,14 @@ Settings.RegisterAddOnCategory = function(category) Settings.registered = catego
 Settings.OpenToCategory = function(id) opened = id end
 local files = {
   Auctionite = { "Auctionite/Core.lua", "Auctionite/Config.lua" },
-  AuctioniteFrame = { "AuctioniteFrame/Components/Widgets.lua" },
+  AuctioniteFrame = { "AuctioniteFrame/Widgets.lua" },
 }
 local env = H.NewPeer("Alice", { files = files, settings = Settings, addons = {
   { name = "AuctioniteFrame", lod = true, commands = "show, gallery" },
 } })
 local nite = env.Auctionite
 assert(nite.Module.Config == nil and nite.SettingsPage, "settings are part of the core")
+assert(env.AuctioniteSettingsPage == nite.SettingsPage, "settings page is named")
 assert(Settings.registered and Settings.registered.name == "Auctionite", "Settings category registered at login")
 env.SlashCmdList.AUCTIONITE("config")
 assert(opened == 7, "/nite config opens the Settings page")

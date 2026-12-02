@@ -8,4 +8,4 @@
 ## X-Auctionite-Commands: show, gallery
 
 Frames\Templates.xml
-Components\Widgets.lua
+Widgets.lua

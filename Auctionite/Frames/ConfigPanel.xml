@@ -27,25 +27,25 @@
             </Layer>
         </Layers>
         <Frames>
-            <CheckButton parentKey="ShowLoginMessage" inherits="UICheckButtonTemplate">
+            <CheckButton name="$parentShowLoginMessage" parentKey="ShowLoginMessage" inherits="UICheckButtonTemplate">
                 <Size x="26" y="26"/>
                 <Anchors>
                     <Anchor point="TOPLEFT" relativeKey="$parent.Title" relativePoint="BOTTOMLEFT" x="-4" y="-16"/>
                 </Anchors>
             </CheckButton>
-            <DropdownButton parentKey="LogLevelDropdown" inherits="WowStyle1DropdownTemplate">
+            <DropdownButton name="$parentLogLevelDropdown" parentKey="LogLevelDropdown" inherits="WowStyle1DropdownTemplate">
                 <Size x="200" y="26"/>
                 <Anchors>
                     <Anchor point="LEFT" relativeKey="$parent.LogLevelLabel" relativePoint="LEFT" x="180" y="0"/>
                 </Anchors>
             </DropdownButton>
-            <DropdownButton parentKey="LoadPolicyDropdown" inherits="WowStyle1DropdownTemplate">
+            <DropdownButton name="$parentLoadPolicyDropdown" parentKey="LoadPolicyDropdown" inherits="WowStyle1DropdownTemplate">
                 <Size x="200" y="26"/>
                 <Anchors>
                     <Anchor point="LEFT" relativeKey="$parent.LoadPolicyLabel" relativePoint="LEFT" x="180" y="0"/>
                 </Anchors>
             </DropdownButton>
-            <Button parentKey="ResetButton" inherits="UIPanelButtonTemplate">
+            <Button name="$parentResetButton" parentKey="ResetButton" inherits="UIPanelButtonTemplate">
                 <Size x="140" y="22"/>
                 <Anchors>
                     <Anchor point="TOPLEFT" relativeKey="$parent.LoadPolicyLabel" relativePoint="BOTTOMLEFT" x="0" y="-30"/>

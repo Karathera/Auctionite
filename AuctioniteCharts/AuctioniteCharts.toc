@@ -6,6 +6,6 @@
 ## Dependencies: Auctionite
 ## LoadOnDemand: 1
 
-Components\Braille.lua
-Components\Chart.lua
+Braille.lua
+Chart.lua
 Frames\Chart.xml
