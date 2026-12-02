@@ -9,3 +9,5 @@
 
 Frames\Templates.xml
 Widgets.lua
+Gallery.lua
+Window.lua

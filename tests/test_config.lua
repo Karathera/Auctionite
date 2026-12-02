@@ -8,7 +8,7 @@ Settings.RegisterAddOnCategory = function(category) Settings.registered = catego
 Settings.OpenToCategory = function(id) opened = id end
 local files = {
   Auctionite = { "Auctionite/Core.lua", "Auctionite/Config.lua" },
-  AuctioniteFrame = { "AuctioniteFrame/Widgets.lua" },
+  AuctioniteFrame = { "AuctioniteFrame/Widgets.lua", "AuctioniteFrame/Gallery.lua", "AuctioniteFrame/Window.lua" },
 }
 local env = H.NewPeer("Alice", { files = files, settings = Settings, addons = {
   { name = "AuctioniteFrame", lod = true, commands = "show, gallery" },

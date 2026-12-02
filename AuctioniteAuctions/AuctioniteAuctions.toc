@@ -11,6 +11,8 @@
 ## IconTexture: Interface\Icons\INV_Misc_Coin_01
 
 Frames\AuctionFrame.xml
-AuctionHouse.lua
+AH.lua
 AuctionFrame.lua
-Market.lua
+Tabs.lua
+Debug.lua
+ScanData.lua
