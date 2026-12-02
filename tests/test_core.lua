@@ -21,7 +21,7 @@ nite:RegisterCommand("testcmd", function(arg) Extra.cmd = arg end, "test", Extra
 f:close()
 
 local files = {
-  Auctionite = { "Auctionite/Core.lua" },
+  Auctionite = { "Auctionite/Core.lua", "Auctionite/Config.lua" },
   AuctioniteTest = { "tests/TestModule.lua" },
   AuctioniteLate = { "tests/TestModule.lua" },
 }
