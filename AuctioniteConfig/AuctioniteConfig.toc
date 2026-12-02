@@ -1,11 +1,9 @@
-## Interface: 16001, 120000
-## Title: Auctionite Config
-## Notes: Settings panel and /nite config option commands for Auctionite. Loaded on demand.
+## Interface: 11507, 16001, 40402, 50500, 120000
+## Title: Auctionite |cff0F0C11[Config]|r
+## Notes: Auctionite module: the Auctionite page in the Settings window and /nite config.
 ## Author: Auctionite
-## Version: 0.2.0
+## Version: 0.3.0
 ## Dependencies: Auctionite
-## LoadOnDemand: 1
-## X-Category: Auction
 
-Frames/ConfigPanel.xml
-Config.lua
+Frames\ConfigPanel.xml
+Components\Config.lua

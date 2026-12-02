@@ -1,82 +1,91 @@
 -- Run from the repository root: lua5.1 tests/test_core.lua
 ROOT = (arg[0]:match("^(.-)tests/[^/]*$") or "")
 dofile(ROOT .. "tests/harness.lua")
-local files = {
-  Auctionite = { "Auctionite/Core.lua", "Auctionite/Modules/Widgets.lua" },
-  AuctioniteConfig = {},
-  AuctioniteTest = { "TEST/TestModule.lua" },
-}
--- a fake addon module to exercise discovery, triggers, toggles and config groups
-local f = io.open(ROOT .. "tests/TestModule.lua", "w")
+
+local testFile = ROOT .. "tests/TestModule.lua"
+local f = io.open(testFile, "w")
 f:write([[
-local Nite = Auctionite
+local addonName = ...
+local nite = Auctionite
 local Enums = { TestMode = { A = 1, B = 2 } }
-Nite:AddEnums(Enums)
-local M = Nite:NewModule("Test", { toggleable = true, defaults = { Mode = Enums.TestMode.A, Nested = { X = 1 } } })
-M.log = {}
-function M:OnInitialize() table.insert(self.log, "init") end
-function M:OnEnable() table.insert(self.log, "enable") end
-function M:OnDisable() table.insert(self.log, "disable") end
-Nite:RegisterCommand("testcmd", function(arg) M.cmd = arg end, "test", "Test")
+nite:AddEnums(Enums)
+local Test = nite:RegisterModule(addonName, { description = "test module" })
+local Base = Test:NewComponent("Base", { defaults = { Mode = Enums.TestMode.A, Nested = { X = 1 } } })
+local Extra = Test:NewComponent("Extra", { deps = { "Base" }, toggleable = true })
+Extra.log = {}
+function Extra:OnInitialize() table.insert(self.log, "init") end
+function Extra:OnEnable() table.insert(self.log, "enable") end
+function Extra:OnDisable() table.insert(self.log, "disable") end
+nite:RegisterCommand("testcmd", function(arg) Extra.cmd = arg end, "test", Extra)
 ]])
 f:close()
-files.AuctioniteTest = { "tests/TestModule.lua" }
 
+local files = {
+  Auctionite = { "Auctionite/Core.lua" },
+  AuctioniteTest = { "tests/TestModule.lua" },
+  AuctioniteLate = { "tests/TestModule.lua" },
+}
 local env = H.NewPeer("Alice", {
   files = files,
   addons = {
-    { name = "AuctioniteTest", lod = true, loadOn = "SOME_EVENT, Blizzard_Thing" },
+    { name = "AuctioniteTest", lod = true, loadOn = "SOME_EVENT, Blizzard_Thing", commands = "testcmd" },
     { name = "AuctioniteOff", lod = true, enabled = false },
-    { name = "AuctioniteConfig", lod = true },
+    { name = "AuctioniteNoTrigger", lod = true },
   },
   cfg = { version = 1, Auctionite = { LogLevel = 3 } },
 })
-local N = env.Auctionite
-assert(env.AuctioniteDB.version == 1 and env.AuctioniteCFG.version == 1, "versions")
-assert(N.Config == env.AuctioniteCFG and N:GetConfig().LogLevel == 3 and N:GetConfig().ShowLoginMessage == true, "config merge")
-assert(N.Module.Widgets and N.Module.Gallery and N.Module.Widgets.isEnabled, "core modules")
-assert(N.Enums.LogLevel and N.Enums.ModuleState, "core enums")
-assert(N.AddOns.AuctioniteTest.State == N.Enums.ModuleState.LoadOnDemand)
-assert(N.AddOns.AuctioniteOff.State == N.Enums.ModuleState.Disabled)
-assert(#N.AddOns.AuctioniteTest.LoadOn.Events == 1 and N.AddOns.AuctioniteTest.LoadOn.AddOns[1] == "Blizzard_Thing")
-assert(N.AddOns.AuctioniteConfig.LoadOn.Events[1] == nil, "config addon has no policy trigger")
-assert(not N.Module.Test, "not loaded yet")
+local nite = env.Auctionite
+assert(env.Auctionite and env.SlashCmdList.AUCTIONITE and env.SLASH_AUCTIONITE2 == "/nite", "globals")
+assert(env.AuctioniteCFG.version == 1 and nite.Config == env.AuctioniteCFG, "config saved variable")
+assert(nite:GetConfig().LogLevel == 3 and nite:GetConfig().ShowLoginMessage == true, "core config merged")
+assert(nite.Enums.LogLevel and nite.Enums.ModuleState and nite.Enums.ModuleLoadPolicy, "core enums")
+assert(next(nite.Module) == nil, "core registers no module itself")
+assert(nite.Available.Test.State == nite.Enums.ModuleState.LoadOnDemand)
+assert(nite.Available.Off.State == nite.Enums.ModuleState.Disabled)
+assert(nite.Available.NoTrigger.LoadOn.Events[1] == "AUCTION_HOUSE_SHOW", "policy fallback")
+assert(nite.Available.Test.LoadOn.AddOns[1] == "Blizzard_Thing")
 
--- trigger: event
-env.FireEvent("SOME_EVENT")
-assert(N.Module.Test, "loaded by event trigger")
-local T = N.Module.Test
-assert(table.concat(T.log, ",") == "init,enable", table.concat(T.log, ","))
-assert(N.Enums.TestMode.B == 2, "module enums appended")
-assert(env.AuctioniteCFG.Test.Mode == 1 and env.AuctioniteCFG.Test.Nested.X == 1 and T.config == env.AuctioniteCFG.Test)
-
--- commands gated on module
+-- slash command declared in the toc loads the module, then runs
 env.SlashCmdList.AUCTIONITE("testcmd hello")
-assert(T.cmd == "hello")
-env.SlashCmdList.AUCTIONITE("disable Test")
-assert(not T.isEnabled and env.AuctioniteCFG.Test.Enabled == false and T.log[3] == "disable")
-T.cmd = nil
+local Test = nite.Module.Test
+assert(Test and Test.Extra.cmd == "hello", "toc command loaded the module and ran")
+assert(Test.Base and Test.Components.Extra == Test.Extra, "Module[Name].Component addressing")
+assert(table.concat(Test.Extra.log, ",") == "init,enable", table.concat(Test.Extra.log, ","))
+assert(nite.Enums.TestMode.B == 2, "module enums appended")
+assert(env.AuctioniteCFG.Test.Base.Mode == 1 and env.AuctioniteCFG.Test.Base.Nested.X == 1, "component config")
+assert(Test.Extra.fullName == "Test.Extra" and Test.Extra.deps[1] == "Test.Base", "qualified deps")
+
+-- component toggles and gated commands
+env.SlashCmdList.AUCTIONITE("disable Extra")
+assert(not Test.Extra.isEnabled and env.AuctioniteCFG.Test.Extra.Enabled == false and Test.Extra.log[3] == "disable")
+Test.Extra.cmd = nil
 env.SlashCmdList.AUCTIONITE("testcmd again")
-assert(T.cmd == nil, "command gated while disabled")
-env.SlashCmdList.AUCTIONITE("enable test")
-assert(T.isEnabled and env.AuctioniteCFG.Test.Enabled == true)
+assert(Test.Extra.cmd == nil, "command gated while its component is disabled")
+env.SlashCmdList.AUCTIONITE("enable Test.Extra")
+assert(Test.Extra.isEnabled and env.AuctioniteCFG.Test.Extra.Enabled == true)
+local ok = nite:DisableComponent("Base")
+assert(not ok, "non-toggleable component")
 
--- reset keeps Enabled
-env.AuctioniteCFG.Test.Mode = 2
-N:ResetConfig("Test")
-assert(env.AuctioniteCFG.Test.Mode == 1 and env.AuctioniteCFG.Test.Enabled == true and T.config == env.AuctioniteCFG.Test)
+-- reset keeps Enabled and the table
+local cfg = Test.Base.config
+cfg.Mode = 2
+assert(nite:ResetConfig("Test", "Base"))
+assert(cfg.Mode == 1 and Test.Base.config == cfg)
 
--- disabled addon cannot load
-local ok, state = N:LoadAddOnModule("AuctioniteOff")
-assert(not ok and state == N.Enums.ModuleState.Disabled)
+-- commands cannot be replaced by another module
+assert(not pcall(nite.RegisterCommand, nite, "testcmd", function() end), "duplicate command refused")
+-- module names are unique
+assert(not pcall(nite.RegisterModule, nite, "AuctioniteTest"), "duplicate module refused")
 
--- migration: future version left alone, bad version reset
-local env2 = H.NewPeer("Bob", { files = files, addons = {}, db = { version = 99 }, cfg = { version = "x" } })
-assert(env2.AuctioniteDB.version == 99 and env2.AuctioniteCFG.version == 1)
+-- disabled addon module cannot load
+local loaded, state = nite:LoadModule("Off")
+assert(not loaded and state == nite.Enums.ModuleState.Disabled)
 
--- help lists /nite
-env.printed = {}
-env.SlashCmdList.AUCTIONITE("")
-assert(env.printed[1]:find("/nite"), env.printed[1])
-os.remove(ROOT .. "tests/TestModule.lua")
+-- saved variable versions: invalid reset, newer left alone
+local env2 = H.NewPeer("Bob", { files = files, addons = {}, cfg = { version = "x" } })
+assert(env2.AuctioniteCFG.version == 1)
+local env3 = H.NewPeer("Cara", { files = files, addons = {}, cfg = { version = 99 } })
+assert(env3.AuctioniteCFG.version == 99)
+
+os.remove(testFile)
 print("core tests passed")

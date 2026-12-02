@@ -1,7 +1,7 @@
 -- Run from the repository root: lua5.1 tests/test_charts.lua
 local root = (arg[0]:match("^(.-)tests/[^/]*$") or "")
 local ns = {}
-local B = assert(loadfile(root .. "AuctioniteCharts/Braille.lua"))("AuctioniteCharts", ns)
+local B = assert(loadfile(root .. "AuctioniteCharts/Components/Braille.lua"))("AuctioniteCharts", ns)
 
 -- Encoding checks
 assert(B.Encode(0) == "\226\160\128", "U+2800")
@@ -29,16 +29,20 @@ _G.CreateFrame = function(_, _, parent, template)
   local f = { Text = newFS(), Measure = newFS(), scripts = {} }
   function f:SetScript(k, fn) self.scripts[k] = fn end
   function f:GetSize() return W, H end
-  _G.Auctionite.Module.Charts:Attach(f) -- template OnLoad
+  _G.Auctionite.Module.Charts.Chart:Attach(f) -- template OnLoad
   return f end
 local enum = {}
 _G.Auctionite = { Enums = enum, Module = {},
   AddEnums = function(self, e) for k, v in pairs(e) do self.Enums[k] = v end end,
-  NewModule = function(self, n, opts) local m = { name = n, config = opts.defaults } self.Module[n] = m return m end,
-  GetModule = function(self, n) return self.Module[n] end,
+  RegisterModule = function(self, addon)
+    local m = { name = addon:sub(11) }
+    function m:NewComponent(n, opts) local c = { name = n, config = opts.defaults } self[n] = c return c end
+    self.Module[m.name] = m
+    return m
+  end,
   Error = function(self, ...) print("ERROR", ...) end }
-assert(loadfile(root .. "AuctioniteCharts/Charts.lua"))("AuctioniteCharts", ns)
-local Charts = Auctionite.Module.Charts
+assert(loadfile(root .. "AuctioniteCharts/Components/Chart.lua"))("AuctioniteCharts", ns)
+local Charts = Auctionite.Module.Charts.Chart
 
 local chart = Charts:Create({})
 chart:Layout()

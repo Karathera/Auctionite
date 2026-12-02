@@ -1,5 +1,5 @@
 local addonName, ns = ...
-local Nite = Auctionite
+local nite = Auctionite
 local P = ns.Protocol
 
 local Enums = {
@@ -9,12 +9,15 @@ local Enums = {
         Failed    = 2,
     },
 }
-Nite:AddEnums(Enums)
+nite:AddEnums(Enums)
 
-local SyncMessage = Nite.Enums.SyncMessage
+local SyncMessage = nite.Enums.SyncMessage
 local min, random = math.min, math.random
 
-local Sync = Nite:NewModule("Sync", {
+local Module = nite:RegisterModule(addonName, { description = "Peer-to-peer sync of scan data" })
+
+local Exchange = Module:NewComponent("Exchange", {
+    deps = { "Auctions.ScanData" },
     toggleable = true,
     description = "Peer-to-peer sync of scan data with guild and group members",
     defaults = {
@@ -70,12 +73,12 @@ local HOME = LE_PARTY_CATEGORY_HOME
 -- State
 ---------------------------------------------------------------------------
 
-Sync.Sessions = {}
-Sync.Control  = {}
-Sync.Data     = {}
-Sync.Pending  = {}
-Sync.Tokens   = BURST
-Sync.Stats    = { Sent = 0, Received = 0, Merged = 0 }
+Exchange.Sessions = {}
+Exchange.Control  = {}
+Exchange.Data     = {}
+Exchange.Pending  = {}
+Exchange.Tokens   = BURST
+Exchange.Stats    = { Sent = 0, Received = 0, Merged = 0 }
 
 local function Now()
     return GetTime()
@@ -97,16 +100,20 @@ end
 -- Index
 ---------------------------------------------------------------------------
 
-function Sync:GetIndex()
+function Exchange:ScanData()
+    return nite.Module.Auctions.ScanData
+end
+
+function Exchange:GetIndex()
     if not self.Index or self.IndexDirty then
-        self.Index = P.BuildIndex((Nite:GetScanData(self.RealmKey)))
+        self.Index = P.BuildIndex((self:ScanData():Get(self.RealmKey)))
         self.IndexDirty = false
     end
     return self.Index
 end
 
 -- WARN: Sync's own merges update the index incrementally and fire with source addonName; ignore those.
-function Sync:OnScanDataUpdated(realmKey, _, source)
+function Exchange:OnScanDataUpdated(realmKey, _, source)
     if source == addonName or realmKey ~= self.RealmKey then return end
     self.IndexDirty = true
     self:ScheduleAnnounce(60)
@@ -116,12 +123,12 @@ end
 -- Sessions
 ---------------------------------------------------------------------------
 
-function Sync:HasSession(peer)
+function Exchange:HasSession(peer)
     local expires = self.Sessions[peer]
     return expires ~= nil and expires > Now()
 end
 
-function Sync:ActiveSessions()
+function Exchange:ActiveSessions()
     local count, now = 0, Now()
     for peer, expires in pairs(self.Sessions) do
         if expires > now then
@@ -133,7 +140,7 @@ function Sync:ActiveSessions()
     return count
 end
 
-function Sync:OpenSession(peer)
+function Exchange:OpenSession(peer)
     if not self:HasSession(peer) and self:ActiveSessions() >= self.config.MaxSessions then
         return false
     end
@@ -145,12 +152,12 @@ end
 -- Send queue
 ---------------------------------------------------------------------------
 
-function Sync:Enqueue(text, channel, target)
+function Exchange:Enqueue(text, channel, target)
     self.Control[#self.Control + 1] = { Text = text, Channel = channel, Target = target, Retries = 0 }
 end
 
 -- WARN: messages are encoded when the transfer reaches the front of the queue, so they carry current data.
-function Sync:EnqueueData(peer, leaf)
+function Exchange:EnqueueData(peer, leaf)
     local key = peer .. ":" .. leaf
     if self.Pending[key] or #self.Data >= self.config.MaxQueue then return end
     if not next(self:GetIndex().Members[leaf]) then return end
@@ -159,7 +166,7 @@ function Sync:EnqueueData(peer, leaf)
 end
 
 -- WARN: newer clients restrict addon communication in instances and during chat lockdown; sends wait.
-function Sync:CanSend()
+function Exchange:CanSend()
     if InCombatLockdown() then return false end
     if IsInInstance() then return false end
     if InChatMessagingLockdown and InChatMessagingLockdown() then return false end
@@ -171,7 +178,7 @@ local function DropJob(self, index)
     self.Pending[job.Key] = nil
 end
 
-function Sync:NextMessage()
+function Exchange:NextMessage()
     local item = self.Control[1]
     if item then
         return item, item.Text, item.Channel, item.Target
@@ -184,7 +191,7 @@ function Sync:NextMessage()
         else
             if not job.Messages then
                 local index = self:GetIndex()
-                job.Messages = P.EncodeData(self.RealmKey, job.Leaf, Nite:GetScanData(self.RealmKey), index.Members[job.Leaf])
+                job.Messages = P.EncodeData(self.RealmKey, job.Leaf, self:ScanData():Get(self.RealmKey), index.Members[job.Leaf])
                 job.Next = 1
             end
             local text = job.Messages[job.Next]
@@ -210,7 +217,7 @@ local function Advance(self, item)
     end
 end
 
-function Sync:Pump()
+function Exchange:Pump()
     local now = Now()
     self.Tokens = min(BURST, self.Tokens + (now - (self.LastPump or now)) * RATE)
     self.LastPump = now
@@ -232,7 +239,7 @@ function Sync:Pump()
             if item.Retries > MAX_RETRIES then DropItem(self, item) end
             return
         else
-            Nite:Debug("AuctioniteSync: send failed on", channel, target or "")
+            nite:Debug("AuctioniteSync: send failed on", channel, target or "")
             DropItem(self, item)
         end
     end
@@ -242,7 +249,7 @@ end
 -- Announcing (Hello)
 ---------------------------------------------------------------------------
 
-function Sync:Announce()
+function Exchange:Announce()
     if not self.isEnabled or not self.RealmKey then return false end
     local text = P.EncodeHello(self.RealmKey, self:GetIndex():BucketSums())
     local sent = false
@@ -263,11 +270,11 @@ function Sync:Announce()
     return sent
 end
 
-function Sync:ScheduleAnnounce(delay)
+function Exchange:ScheduleAnnounce(delay)
     if self.AnnounceTimer then return end
     self.AnnounceTimer = C_Timer.NewTimer(delay, function()
-        Sync.AnnounceTimer = nil
-        Sync:Announce()
+        Exchange.AnnounceTimer = nil
+        Exchange:Announce()
     end)
 end
 
@@ -281,7 +288,7 @@ local BroadcastChannels = {
     RAID  = "Group",
 }
 
-function Sync:OnHello(peer, message, channel)
+function Exchange:OnHello(peer, message, channel)
     local setting = BroadcastChannels[channel]
     if not setting or not self.config[setting] then return end
 
@@ -295,7 +302,7 @@ function Sync:OnHello(peer, message, channel)
 end
 
 -- WARN: Leaves are only trusted shortly after our own Hello; anything else needs an open session.
-function Sync:OnLeaves(peer, message)
+function Exchange:OnLeaves(peer, message)
     if not self:HasSession(peer) then
         if not self.LastAnnounce or Now() - self.LastAnnounce > HELLO_REPLY_WINDOW then return end
         if not self:OpenSession(peer) then return end
@@ -315,7 +322,7 @@ function Sync:OnLeaves(peer, message)
     end
 end
 
-function Sync:OnRequest(peer, message)
+function Exchange:OnRequest(peer, message)
     if not self:HasSession(peer) then return end
     for _, leaf in ipairs(message.Leaves) do
         if leaf >= 0 and leaf < P.Leaves then self:EnqueueData(peer, leaf) end
@@ -323,7 +330,7 @@ function Sync:OnRequest(peer, message)
 end
 
 -- WARN: entries stamped in the future would win every later merge, so they are dropped.
-function Sync:OnData(peer, message)
+function Exchange:OnData(peer, message)
     if not self:HasSession(peer) then return end
     self:OpenSession(peer)
 
@@ -333,7 +340,7 @@ function Sync:OnData(peer, message)
     for _, e in ipairs(message.Entries) do
         self.Stats.Received = self.Stats.Received + 1
         if e.Time <= limit then
-            local merged, previous = Nite:MergeScanEntry(self.RealmKey, e.Key, e.Time, e.Price, e.Quantity)
+            local merged, previous = self:ScanData():Merge(self.RealmKey, e.Key, e.Time, e.Price, e.Quantity)
             if merged then
                 changed = changed + 1
                 index:Update(e.Key, previous, e.Time, e.Price, e.Quantity)
@@ -343,17 +350,17 @@ function Sync:OnData(peer, message)
 
     if changed > 0 then
         self.Stats.Merged = self.Stats.Merged + changed
-        Nite:Fire("ScanDataUpdated", self.RealmKey, changed, addonName)
+        self:ScanData():NotifyUpdated(self.RealmKey, changed, addonName)
     end
 end
 
 local Handlers = {
-    [SyncMessage.Leaves]  = Sync.OnLeaves,
-    [SyncMessage.Request] = Sync.OnRequest,
-    [SyncMessage.Data]    = Sync.OnData,
+    [SyncMessage.Leaves]  = Exchange.OnLeaves,
+    [SyncMessage.Request] = Exchange.OnRequest,
+    [SyncMessage.Data]    = Exchange.OnData,
 }
 
-function Sync:CHAT_MSG_ADDON(prefix, text, channel, sender)
+function Exchange:CHAT_MSG_ADDON(prefix, text, channel, sender)
     if prefix ~= P.Prefix or not self.isEnabled then return end
 
     local peer = FullName(sender)
@@ -369,7 +376,7 @@ function Sync:CHAT_MSG_ADDON(prefix, text, channel, sender)
     end
 end
 
-function Sync:GROUP_ROSTER_UPDATE()
+function Exchange:GROUP_ROSTER_UPDATE()
     local size = GetNumGroupMembers(HOME)
     if size > (self.GroupSize or 0) and size > 1 then self:ScheduleAnnounce(30) end
     self.GroupSize = size
@@ -381,8 +388,8 @@ end
 
 local CALLBACKS = { "CHAT_MSG_ADDON", "GROUP_ROSTER_UPDATE" }
 
-function Sync:OnEnable()
-    self.RealmKey = Nite:GetRealmKey()
+function Exchange:OnEnable()
+    self.RealmKey = nite.Util.GetRealmKey()
     self.PlayerName = FullName(UnitName("player"))
     self.GroupSize = GetNumGroupMembers(HOME)
     self.IndexDirty = true
@@ -392,20 +399,20 @@ function Sync:OnEnable()
         self.PrefixRegistered = true
     end
     for _, event in ipairs(CALLBACKS) do
-        Nite:RegisterCallback(event, self[event], self)
+        nite:RegisterCallback(event, self[event], self)
     end
-    Nite:RegisterCallback("ScanDataUpdated", self.OnScanDataUpdated, self)
+    nite:RegisterCallback("ScanDataUpdated", self.OnScanDataUpdated, self)
 
-    self.PumpTicker = C_Timer.NewTicker(PUMP_INTERVAL, function() Sync:Pump() end)
-    self.AnnounceTicker = C_Timer.NewTicker(self.config.AnnounceInterval, function() Sync:Announce() end)
+    self.PumpTicker = C_Timer.NewTicker(PUMP_INTERVAL, function() Exchange:Pump() end)
+    self.AnnounceTicker = C_Timer.NewTicker(self.config.AnnounceInterval, function() Exchange:Announce() end)
     -- WARN: random first delay so a guild logging in together does not announce at once.
     self:ScheduleAnnounce(15 + random() * 30)
 end
 
 -- WARN: an addon message prefix cannot be unregistered; a disabled module just ignores its messages.
-function Sync:OnDisable()
-    for _, event in ipairs(CALLBACKS) do Nite:UnregisterCallback(event, self) end
-    Nite:UnregisterCallback("ScanDataUpdated", self)
+function Exchange:OnDisable()
+    for _, event in ipairs(CALLBACKS) do nite:UnregisterCallback(event, self) end
+    nite:UnregisterCallback("ScanDataUpdated", self)
     for _, key in ipairs({ "PumpTicker", "AnnounceTicker", "AnnounceTimer" }) do
         if self[key] then
             self[key]:Cancel()
@@ -422,25 +429,25 @@ end
 -- /nite sync
 ---------------------------------------------------------------------------
 
-function Sync:PrintStatus()
-    if not self.isEnabled then return Nite:Print("Sync is off (/nite sync on)") end
+function Exchange:PrintStatus()
+    if not self.isEnabled then return nite:Print("Sync is off (/nite sync on)") end
     local index = self:GetIndex()
-    Nite:Print("Sync on - realm", self.RealmKey or "?", "- entries", index.Count)
-    Nite:Print("Sessions", self:ActiveSessions(), "- queued", #self.Control, "control,", #self.Data, "leaf transfers")
-    Nite:Print("Sent", self.Stats.Sent, "messages - received", self.Stats.Received,
+    nite:Print("Sync on - realm", self.RealmKey or "?", "- entries", index.Count)
+    nite:Print("Sessions", self:ActiveSessions(), "- queued", #self.Control, "control,", #self.Data, "leaf transfers")
+    nite:Print("Sent", self.Stats.Sent, "messages - received", self.Stats.Received,
         "entries, merged", self.Stats.Merged)
 end
 
--- WARN: registered without a module gate so "/nite sync on" works while the module is disabled.
-Nite:RegisterCommand("sync", function(arg)
+-- WARN: registered without an owner so "/nite sync on" works while the Exchange component is disabled.
+nite:RegisterCommand("sync", function(arg)
     arg = (arg or ""):lower()
     if arg == "now" then
-        if not Sync:Announce() then Nite:Print("Sync: off, or not in a guild or group.") end
+        if not Exchange:Announce() then nite:Print("Sync: off, or not in a guild or group.") end
     elseif arg == "on" or arg == "off" then
         local ok, reason
-        if arg == "on" then ok, reason = Nite:EnableModule("Sync") else ok, reason = Nite:DisableModule("Sync") end
-        Nite:Print("Sync", ok and arg or tostring(reason))
+        if arg == "on" then ok, reason = nite:EnableComponent(Exchange) else ok, reason = nite:DisableComponent(Exchange) end
+        nite:Print("Sync", ok and arg or tostring(reason))
     else
-        Sync:PrintStatus()
+        Exchange:PrintStatus()
     end
 end, "sync [now | on | off]")

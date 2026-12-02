@@ -1,12 +1,11 @@
-## Interface: 16001, 120000
-## Title: Auctionite Charts
-## Notes: Braille charting widget for Auctionite Modules.
+## Interface: 11507, 16001, 40402, 50500, 120000
+## Title: Auctionite |cff0F0C11[Charts]|r
+## Notes: Auctionite module: braille chart widget sized from its parent container.
 ## Author: Auctionite
-## Version: 0.2.0
+## Version: 0.3.0
 ## Dependencies: Auctionite
 ## LoadOnDemand: 1
-## X-Category: Auction
 
-Braille.lua
-Charts.lua
-Frames/Chart.xml
+Components\Braille.lua
+Components\Chart.lua
+Frames\Chart.xml

@@ -1,5 +1,5 @@
 local addonName, ns = ...
-local Nite = Auctionite
+local nite = Auctionite
 local Braille = ns.Braille
 
 local Enums = {
@@ -9,7 +9,7 @@ local Enums = {
         Bar     = 2,
     },
 }
-Nite:AddEnums(Enums)
+nite:AddEnums(Enums)
 
 local floor = math.floor
 
@@ -19,13 +19,15 @@ local StyleMethods = {
     [Enums.ChartStyle.Bar]     = "PlotBars",
 }
 
-local Charts = Nite:NewModule("Charts", {
+local Module = nite:RegisterModule(addonName, { description = "Braille chart widget" })
+
+local Chart = Module:NewComponent("Chart", {
     description = "Braille chart widget (AuctioniteChartTemplate)",
     defaults = { FontSize = 12 },
 })
-Charts.Braille = Braille
-Charts.FontPath = "Interface\\AddOns\\" .. addonName .. "\\Fonts\\DejaVuSansBraille.ttf"
-Charts.Palette = { "33CCFF", "FFCC33", "66FF66", "FF6666", "CC66FF", "FFFFFF" }
+Chart.Braille = Braille
+Chart.FontPath = "Interface\\AddOns\\" .. addonName .. "\\Fonts\\DejaVuSansBraille.ttf"
+Chart.Palette = { "33CCFF", "FFCC33", "66FF66", "FF6666", "CC66FF", "FFFFFF" }
 
 -- WARN: only used until the font can be measured; DejaVu Sans braille glyphs are 1500/2048 em wide.
 local FALLBACK_WIDTH_RATIO = 1500 / 2048
@@ -50,14 +52,14 @@ end
 ---------------------------------------------------------------------------
 
 local ChartMixin = {}
-Charts.ChartMixin = ChartMixin
+Chart.ChartMixin = ChartMixin
 
-function Charts:Attach(frame)
+function Chart:Attach(frame)
     Mixin(frame, ChartMixin)
     frame:Init()
 end
 
-function Charts:Create(parent, style)
+function Chart:Create(parent, style)
     local chart = CreateFrame("Frame", nil, parent, "AuctioniteChartTemplate")
     if style then chart:SetStyle(style) end
     return chart
@@ -67,7 +69,7 @@ function ChartMixin:Init()
     self.Series   = {}
     self.Style    = Enums.ChartStyle.Line
     -- WARN: charts can be created before the module is initialized (from XML), so config may not exist yet.
-    self.FontSize = Charts.config and Charts.config.FontSize or 12
+    self.FontSize = Chart.config and Chart.config.FontSize or 12
     self.Canvas   = Braille.NewCanvas(0, 0)
 
     self:ApplyFont()
@@ -77,10 +79,10 @@ end
 
 function ChartMixin:ApplyFont()
     local size = self.FontSize
-    if not self.Text:SetFont(Charts.FontPath, size, "") then
-        Nite:Error("AuctioniteCharts: could not load font", Charts.FontPath)
+    if not self.Text:SetFont(Chart.FontPath, size, "") then
+        nite:Error("AuctioniteCharts: could not load font", Chart.FontPath)
     end
-    self.Measure:SetFont(Charts.FontPath, size, "")
+    self.Measure:SetFont(Chart.FontPath, size, "")
     self.Text:SetSpacing(0)
     self.Measure:SetSpacing(0)
 end
@@ -164,7 +166,7 @@ function ChartMixin:SetSeries(index, values, color)
     self.Series[index] = {
         Values = values,
         Count  = values.n or #values,
-        Color  = ToHex(color) or Charts.Palette[(index - 1) % #Charts.Palette + 1],
+        Color  = ToHex(color) or Chart.Palette[(index - 1) % #Chart.Palette + 1],
     }
     self:Draw()
 end
