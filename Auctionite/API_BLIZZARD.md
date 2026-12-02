@@ -7,7 +7,8 @@ Reference for every Blizzard API, frame, template and global that Auctionite tou
 - **Source:** `BlizzardInterfaceCode_forever_1_60_1_71037.zip`, extracted from `_forever_/BlizzardInterfaceCode/Interface/Addons`: WoW Forever game version **1.60.1**, build **71037**, Interface **16001**. Every statement below was checked against those files. Paths are relative to the dump root, for example `Blizzard_AuctionHouseUI/Shared/Blizzard_AuctionHouseFrame.lua`.
 - **Generated tables:** the `C_AuctionHouse` function, event, structure and enumeration tables in section 3 are generated from `Blizzard_APIDocumentationGenerated/AuctionHouseDocumentation.lua`, `AuctionHouseEnumsDocumentation.lua` and `AuctionHouseConstantsDocumentation.lua`, so they match the client's own API documentation exactly. Type notation: `?` = nilable, `= x` = default value, `T<U>` = array or table of `U`.
 - **Not covered:** UI internals that Auctionite does not read or hook (for example the browse result table builders).
-- **Retail:** Auctionite also declares Interface `120000` (retail). Retail was **not** checked against a dump; where code must work on both, it resolves APIs at load time (see section 7 and [DESIGN.md](DESIGN.md#7-client-version-independence)). **Verify in game** on retail.
+- **Other clients:** Auctionite is one codebase for Retail, WoW Forever, Cata / MoP Classic and Classic Era / Anniversary (Interface `11507, 16001, 40402, 50500, 120000`). Only Forever has a dump; the other clients are **not** checked and are **verify in game**. APIs that differ are resolved at load time behind wrappers (see section 7 and [DESIGN.md](DESIGN.md#3-one-codebase-for-every-client)).
+- **Terms:** the **core** is the `Auctionite` addon, a **module** is an `Auctionite<Name>` addon, a **component** is a piece inside a module.
 
 ## 1. Client facts that affect Auctionite
 
@@ -510,22 +511,22 @@ Auctionite never names these directly from Lua; each is wrapped in `Frames/Templ
 
 `Blizzard_UIPanelTemplates` ships a Camelot override file (`Camelot/UIPanelTemplatesOverrides.xml`, defines `RoleCountLargeNoScriptsTemplate`) and `Blizzard_Menu` ships `Camelot/Menu.xml`; neither changes the templates above.
 
-## 7. APIs used by the core, AuctioniteConfig, AuctioniteCharts and AuctioniteSync
+## 7. APIs used by the core, AuctioniteFrame, AuctioniteCharts and AuctioniteSync
 
-Added with the v0.1.0 + v0.2.0 merge. Signatures come from `Blizzard_APIDocumentationGenerated/*` unless another file is named.
+Sections 2 to 6 cover what AuctioniteAuctions and AuctioniteFrame use; this section covers the rest. Signatures come from `Blizzard_APIDocumentationGenerated/*` unless another file is named.
 
 ### 7.1 Addons (`C_AddOns`, `AddOnsDocumentation.lua`)
 
 | Function | Signature | Used by |
 |---|---|---|
-| `C_AddOns.GetNumAddOns()` | `-> number` | `ScanAddOnModules` |
-| `C_AddOns.GetAddOnInfo(name)` | `name: uiAddon -> name, title, notes, loadable, reason, security` | `ScanAddOnModules` (name, title, notes only) |
+| `C_AddOns.GetNumAddOns()` | `-> number` | core `ScanModules` |
+| `C_AddOns.GetAddOnInfo(name)` | `name: uiAddon -> name, title, notes, loadable, reason, security` | core `ScanModules` (name, title, notes only) |
 | `C_AddOns.GetAddOnMetadata(name, variable)` | `-> value: cstring` | `Version`, `X-Auctionite-LoadOn` |
-| `C_AddOns.DoesAddOnExist(name)` | `-> exists: bool` | `GetAddonState` |
-| `C_AddOns.IsAddOnLoaded(name)` | `-> loadedOrLoading: bool, loaded: bool` | `GetAddonState` (first value only) |
-| `C_AddOns.GetAddOnEnableState(name, character = "0")` | `-> state: AddOnEnableState` (`None` 0, `Some` 1, `All` 2) | `GetAddonState` |
-| `C_AddOns.IsAddOnLoadOnDemand(name)` | `-> bool` | `GetAddonState`, `ScanAddOnModules` |
-| `C_AddOns.LoadAddOn(name)` | `-> loaded: bool?, value: string?` | `LoadIfPossible` (first value only) |
+| `C_AddOns.DoesAddOnExist(name)` | `-> exists: bool` | `Auctionite.API.DoesAddOnExist` |
+| `C_AddOns.IsAddOnLoaded(name)` | `-> loadedOrLoading: bool, loaded: bool` | `Auctionite.API.IsAddOnLoaded` (first value only) |
+| `C_AddOns.GetAddOnEnableState(name, character = "0")` | `-> state: AddOnEnableState` (`None` 0, `Some` 1, `All` 2) | `Auctionite.API.IsAddOnDisabled` |
+| `C_AddOns.IsAddOnLoadOnDemand(name)` | `-> bool` | core `GetAddOnState`, `ScanModules` |
+| `C_AddOns.LoadAddOn(name)` | `-> loaded: bool?, value: string?` | core `LoadModule` (first value only) |
 
 `uiAddon` accepts a name or an index. Legacy clients have the same functions as globals; `GetAddOnEnableState` then takes `(character, name)`.
 
@@ -554,6 +555,7 @@ The dump does not state the maximum message length; Sync assumes 255 bytes (**ve
 | `IsInGuild()`, `UnitName(unit)` | | `UnitDocumentation.lua` |
 | `IsLoggedIn()` | `-> bool` | `VoiceChatDocumentation.lua` (listed there; Auctionite tracks `PLAYER_LOGIN` itself) |
 | `IsInGroup(category?)`, `IsInRaid(category?)`, `GetNumGroupMembers(category?)`, `LE_PARTY_CATEGORY_HOME` | | **Not in the generated docs.** Used by Blizzard code (`Blizzard_RestrictedAddOnEnvironment/SecureGroupHeaders.lua`, `Blizzard_ChatFrame/Shared/VoiceChatTranscriptionFrame.lua`); the category argument is **verify in game**. |
+| `C_Item.GetItemQualityColor(quality)` | `-> r, g, b, qualityString` | `ItemDocumentation.lua`; wrapped as `Auctionite.API.GetItemQualityColor` (falls back to the legacy global) |
 | `C_Timer.After`, `C_Timer.NewTimer`, `C_Timer.NewTicker` | | `UITimerDocumentation.lua`; tickers and timers have `:Cancel()` |
 
 ### 7.4 Settings window
@@ -563,9 +565,8 @@ The dump does not state the maximum message length; Sync assumes 255 bytes (**ve
 | `Settings.RegisterCanvasLayoutCategory(frame, name)` | `Blizzard_Settings_Shared/Blizzard_Settings.lua` | returns the category |
 | `Settings.RegisterAddOnCategory(category)` | same | |
 | `Settings.OpenToCategory(categoryID, scrollToElementName?)` | same | `category:GetID()` |
-| `SettingsPanel` (frame, mixin `SettingsPanelMixin`) | `Blizzard_Settings_Shared/Blizzard_SettingsPanel.xml` | hooked with `HookScript("OnShow")` |
 
-`Blizzard_Settings_Shared` has `## AllowLoad: Both` and no `LoadOnDemand`, so it loads before user addons. The separate `Blizzard_Settings` addon is load-on-demand and is not used by Auctionite.
+`Blizzard_Settings_Shared` has `## AllowLoad: Both` and no `LoadOnDemand`, so it loads before user addons. The separate `Blizzard_Settings` addon is load-on-demand and is not used by Auctionite. The core creates its Settings page on its own `Initialized` event, after this addon has loaded; on a client without `Settings` the page is skipped (**verify in game** on Classic Era).
 
 ### 7.5 Fonts and frames used by AuctioniteCharts
 
