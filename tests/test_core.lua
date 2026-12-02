@@ -87,5 +87,18 @@ assert(env2.AuctioniteCFG.version == 1)
 local env3 = H.NewPeer("Cara", { files = files, addons = {}, cfg = { version = 99 } })
 assert(env3.AuctioniteCFG.version == 99)
 
+-- runtime state: never saved, per module and component, StateChanged on change only
+assert(nite.State.Auctionite.LoggedIn == true, "LoggedIn in State")
+assert(Test.state == nite.State.Test and Test.Extra.state == nite.State.Test.Extra, "state tables")
+assert(env.AuctioniteCFG.State == nil and rawget(env, "AuctioniteState") == nil, "state is not saved")
+local changes = {}
+nite:RegisterCallback("StateChanged", function(path, value, old) changes[#changes + 1] = path .. "=" .. tostring(value) .. "<" .. tostring(old) end)
+assert(nite:SetState("Test.Extra.Busy", true) == true)
+assert(nite:SetState("Test.Extra.Busy", true) == false, "unchanged value does not fire")
+nite:SetState("Test.Extra.Busy", false)
+assert(table.concat(changes, ",") == "Test.Extra.Busy=true<nil,Test.Extra.Busy=false<true", table.concat(changes, ","))
+assert(nite:GetState("Test.Extra.Busy") == false and Test.Extra.state.Busy == false)
+assert(nite:GetState("Nope.Missing.Key") == nil)
+
 os.remove(testFile)
 print("core tests passed")

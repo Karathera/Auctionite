@@ -33,8 +33,6 @@ AH.ItemCommodityStatus = Enum.ItemCommodityStatus
 AH.Error = Enum.AuctionHouseError
 AH.Duration = Enums.AuctionDuration
 
-AH.isOpen = false
-
 function AH:IsSupported()
     return self.Backend == Enums.AuctionHouseBackend.Modern
 end
@@ -43,10 +41,12 @@ end
 -- dispatched when OnInitialize runs and the callback below never sees it. The initial state is queried instead.
 function AH:OnInitialize()
     local interaction = C_PlayerInteractionManager
-    AH.isOpen = interaction and Enum.PlayerInteractionType
+    local open = interaction and Enum.PlayerInteractionType
         and interaction.IsInteractingWithNpcOfType(Enum.PlayerInteractionType.Auctioneer) or false
-    nite:RegisterCallback("AUCTION_HOUSE_SHOW", function() AH.isOpen = true end)
-    nite:RegisterCallback("AUCTION_HOUSE_CLOSED", function() AH.isOpen = false end)
+    local path = self.fullName .. ".IsOpen"
+    nite:SetState(path, open and true or false)
+    nite:RegisterCallback("AUCTION_HOUSE_SHOW", function() nite:SetState(path, true) end)
+    nite:RegisterCallback("AUCTION_HOUSE_CLOSED", function() nite:SetState(path, false) end)
     if not self:IsSupported() then
         nite:Warn("AuctioniteAuctions: this client has the legacy Auction House; AH wrappers are not available yet")
     end
@@ -56,7 +56,7 @@ end
 -- State
 ---------------------------------------------------------------------------
 
-function AH:IsOpen() return self.isOpen end
+function AH:IsOpen() return self.state.IsOpen == true end
 function AH:Close() call("CloseAuctionHouse") end
 -- WARN: false means a query now would be queued or dropped by the server throttle.
 function AH:IsReady() return call("IsThrottledMessageSystemReady") end

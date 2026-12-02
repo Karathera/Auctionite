@@ -24,6 +24,13 @@ local function Peer(n)
   return env
 end
 local A, B, C = Peer("Alice"), Peer("Bob"), Peer("Cara")
+
+-- AH state lives in Auctionite.State
+local AH = A.Auctionite.Module.Auctions.AH
+A.FireEvent("AUCTION_HOUSE_SHOW")
+assert(AH:IsOpen() and A.Auctionite.State.Auctions.AH.IsOpen == true)
+A.FireEvent("AUCTION_HOUSE_CLOSED")
+assert(not AH:IsOpen() and A.Auctionite:GetState("Auctions.AH.IsOpen") == false)
 local sc = H.serverClock
 
 local function SD(env) return env.Auctionite.Module.Auctions.ScanData end

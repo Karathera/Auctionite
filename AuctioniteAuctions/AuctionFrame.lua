@@ -41,12 +41,16 @@ end
 function AuctionFrame:OnDisable()
     self.frame:Hide()
     self:RestoreBlizzard()
+    nite:SetState(self.fullName .. ".ActiveTab", nil)
 end
 
 function AuctionFrame:GetFrame() return self.frame end
 function AuctionFrame:GetBlizzardFrame() return self.blizzard end
 function AuctionFrame:GetTab(key) return self.tabs[key] end
-function AuctionFrame:GetActiveTab() return self.activeTab, self.tabs[self.activeTab] end
+function AuctionFrame:GetActiveTab()
+    local key = self.state.ActiveTab
+    return key, key and self.tabs[key]
+end
 
 ---------------------------------------------------------------------------
 -- Attaching
@@ -65,6 +69,7 @@ function AuctionFrame:TryAttach()
     self:Layout()
     self:InstallHooks()
     self:Refresh()
+    nite:SetState(self.fullName .. ".Attached", true)
     nite:Fire("Attached", self.frame, ah)
 end
 
@@ -135,14 +140,14 @@ function AuctionFrame:ResolveTab()
 end
 
 function AuctionFrame:ActivateTab(key)
-    local previous = self.activeTab
+    local previous = self.state.ActiveTab
     for otherKey, container in pairs(self.tabs) do
         if otherKey ~= key and container:IsShown() then
             container:Hide()
             nite:Fire("TabHidden", otherKey, container)
         end
     end
-    self.activeTab = key
+    nite:SetState(self.fullName .. ".ActiveTab", key)
     local container = self.tabs[key]
     if not container:IsShown() then
         container:Show()
