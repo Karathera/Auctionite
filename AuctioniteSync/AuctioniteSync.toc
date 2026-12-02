@@ -8,5 +8,5 @@
 ## X-Auctionite-LoadOn: AuctioniteAuctions
 ## X-Auctionite-Commands: sync
 
-Components\Protocol.lua
-Components\Exchange.lua
+Protocol.lua
+Exchange.lua

@@ -60,7 +60,7 @@ function Chart:Attach(frame)
 end
 
 function Chart:Create(parent, style)
-    local chart = CreateFrame("Frame", nil, parent, "AuctioniteChartTemplate")
+    local chart = CreateFrame("Frame", nite.Util.NextFrameName("Chart"), parent, "AuctioniteChartTemplate")
     if style then chart:SetStyle(style) end
     return chart
 end

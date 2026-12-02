@@ -44,7 +44,7 @@ end
 -- and /nite config still works there.
 function nite:CreateSettingsPage()
     if self.SettingsPage or not Settings then return end
-    local frame = CreateFrame("Frame", nil, nil, "AuctioniteConfigPanelTemplate")
+    local frame = CreateFrame("Frame", "AuctioniteSettingsPage", nil, "AuctioniteConfigPanelTemplate")
     frame.Title:SetText("Auctionite")
     frame.Version:SetText("v" .. self.Version)
     frame.LogLevelLabel:SetText("Log level")

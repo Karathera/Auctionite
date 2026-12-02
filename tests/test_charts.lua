@@ -1,7 +1,7 @@
 -- Run from the repository root: lua5.1 tests/test_charts.lua
 local root = (arg[0]:match("^(.-)tests/[^/]*$") or "")
 local ns = {}
-local B = assert(loadfile(root .. "AuctioniteCharts/Components/Braille.lua"))("AuctioniteCharts", ns)
+local B = assert(loadfile(root .. "AuctioniteCharts/Braille.lua"))("AuctioniteCharts", ns)
 
 -- Encoding checks
 assert(B.Encode(0) == "\226\160\128", "U+2800")
@@ -32,7 +32,7 @@ _G.CreateFrame = function(_, _, parent, template)
   _G.Auctionite.Module.Charts.Chart:Attach(f) -- template OnLoad
   return f end
 local enum = {}
-_G.Auctionite = { Enums = enum, Module = {},
+_G.Auctionite = { Enums = enum, Module = {}, Util = { NextFrameName = function(p) return "Auctionite" .. p .. "1" end },
   AddEnums = function(self, e) for k, v in pairs(e) do self.Enums[k] = v end end,
   RegisterModule = function(self, addon)
     local m = { name = addon:sub(11) }
@@ -41,7 +41,7 @@ _G.Auctionite = { Enums = enum, Module = {},
     return m
   end,
   Error = function(self, ...) print("ERROR", ...) end }
-assert(loadfile(root .. "AuctioniteCharts/Components/Chart.lua"))("AuctioniteCharts", ns)
+assert(loadfile(root .. "AuctioniteCharts/Chart.lua"))("AuctioniteCharts", ns)
 local Charts = Auctionite.Module.Charts.Chart
 
 local chart = Charts:Create({})

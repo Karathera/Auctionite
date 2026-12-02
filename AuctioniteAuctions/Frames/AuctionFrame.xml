@@ -11,7 +11,7 @@
 		</Layers>
 	</Frame>
 
-	<!-- WARN: a virtual template, instantiated unnamed by Components\AuctionFrame.lua, so it adds no globals.
+	<!-- WARN: a virtual template, instantiated unnamed by AuctionFrame.lua, so it adds no globals.
 	     No anchors here: the component re-parents it to AuctionHouseFrame and anchors it after
 	     Blizzard_AuctionHouseUI has loaded. The child parentKeys must match CONTAINER_KEYS in AuctionFrame.lua. -->
 	<Frame name="AuctioniteAuctionFrameTemplate" virtual="true">

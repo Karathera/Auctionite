@@ -7,14 +7,11 @@ local W = Frame:NewComponent("Widgets", { description = "Widget toolkit (scroll 
 
 W.registry = {}
 W.order = {}
-W.counter = 0
 
--- WARN: templated widgets get a unique frame name because Blizzard templates with $parent-named children
--- (and their variants on older clients, which the Forever dump cannot rule out) need one. These names are
--- the only frame globals Auctionite creates.
+-- WARN: every widget frame is named (Blizzard templates with $parent-named children need it, and named
+-- frames are easier to inspect); Util.NextFrameName keeps the names unique across modules.
 function W:NextName(prefix)
-    self.counter = self.counter + 1
-    return "Auctionite" .. prefix .. self.counter
+    return Util.NextFrameName(prefix)
 end
 
 function W:Register(name, constructor)
@@ -110,7 +107,7 @@ end
 
 W:Register("Panel", function(parent, opts)
     local template = opts.style == "flat" and "AuctioniteFlatPanelTemplate" or "AuctionitePanelTemplate"
-    local frame = CreateFrame("Frame", nil, parent, template)
+    local frame = CreateFrame("Frame", W:NextName("Panel"), parent, template)
     frame:SetSize(opts.width or 200, opts.height or 100)
     if opts.title then
         frame.Title:SetText(opts.title)
@@ -121,7 +118,7 @@ W:Register("Panel", function(parent, opts)
 end)
 
 W:Register("Label", function(parent, opts)
-    local frame = CreateFrame("Frame", nil, parent, "AuctioniteLabelTemplate")
+    local frame = CreateFrame("Frame", W:NextName("Label"), parent, "AuctioniteLabelTemplate")
     local text = frame.Text
     if opts.font then text:SetFontObject(opts.font) end
     text:SetJustifyH(opts.justify or "LEFT")
@@ -140,13 +137,13 @@ W:Register("Label", function(parent, opts)
 end)
 
 W:Register("Divider", function(parent, opts)
-    local frame = CreateFrame("Frame", nil, parent, "AuctioniteDividerTemplate")
+    local frame = CreateFrame("Frame", W:NextName("Divider"), parent, "AuctioniteDividerTemplate")
     frame:SetSize(opts.width or 100, opts.thickness or 1)
     return W.Finish(frame, opts, true)
 end)
 
 W:Register("StatusBar", function(parent, opts)
-    local frame = CreateFrame("StatusBar", nil, parent, "AuctioniteStatusBarTemplate")
+    local frame = CreateFrame("StatusBar", W:NextName("StatusBar"), parent, "AuctioniteStatusBarTemplate")
     frame:SetMinMaxValues(opts.min or 0, opts.max or 1)
     frame:SetValue(opts.value or 0)
     local color = opts.color or { 0.2, 0.6, 1 }
@@ -161,7 +158,7 @@ W:Register("StatusBar", function(parent, opts)
 end)
 
 W:Register("MoneyDisplay", function(parent, opts)
-    local frame = CreateFrame("Frame", nil, parent, "AuctioniteMoneyDisplayTemplate")
+    local frame = CreateFrame("Frame", W:NextName("MoneyDisplay"), parent, "AuctioniteMoneyDisplayTemplate")
     if opts.font then frame.Text:SetFontObject(opts.font) end
     frame.Text:SetJustifyH(opts.justify or "LEFT")
     frame:SetHeight(opts.height or 16)
@@ -366,21 +363,22 @@ end)
 ---------------------------------------------------------------------------
 
 W:Register("Window", function(parent, opts)
-    local frame = CreateFrame("Frame", opts.name, parent or UIParent, "AuctioniteWindowTemplate")
+    local name = opts.name or W:NextName("Window")
+    local frame = CreateFrame("Frame", name, parent or UIParent, "AuctioniteWindowTemplate")
     frame:SetSize(opts.width or 400, opts.height or 300)
     function frame:SetTitle(text) self.TitleText:SetText(text or "") end
     frame:SetTitle(opts.title)
     frame:RegisterForDrag("LeftButton")
     frame:SetScript("OnDragStart", frame.StartMoving)
     frame:SetScript("OnDragStop", frame.StopMovingOrSizing)
-    -- WARN: only named frames can join UISpecialFrames (ESC closes them).
-    if opts.name then table.insert(UISpecialFrames, opts.name) end
+    -- WARN: UISpecialFrames holds frame names; Escape hides every shown frame listed there.
+    table.insert(UISpecialFrames, name)
     frame:SetShown(opts.shown == true)
     return W.Finish(frame, { point = opts.point, on = opts.on }, true)
 end)
 
 W:Register("TabGroup", function(parent, opts)
-    local frame = CreateFrame("Frame", nil, parent)
+    local frame = CreateFrame("Frame", W:NextName("TabGroup"), parent)
     frame:SetSize(opts.width or 300, opts.height or 32)
     frame.tabButtons = {}
     frame.selectedKey = nil
@@ -432,7 +430,7 @@ end)
 W:Register("ScrollFrame", function(parent, opts)
     local frame = CreateFrame("ScrollFrame", W:NextName("ScrollFrame"), parent, "AuctioniteScrollFrameTemplate")
     frame:SetSize(opts.width or 300, opts.height or 200)
-    local content = CreateFrame("Frame", nil, frame)
+    local content = CreateFrame("Frame", W:NextName("ScrollContent"), frame)
     content:SetSize(opts.width or 300, opts.contentHeight or 1)
     frame:SetScrollChild(content)
     frame.content = content
@@ -446,7 +444,7 @@ end)
 ---------------------------------------------------------------------------
 
 W:Register("Stack", function(parent, opts)
-    local frame = CreateFrame("Frame", nil, parent)
+    local frame = CreateFrame("Frame", W:NextName("Stack"), parent)
     frame:SetSize(opts.width or 200, opts.height or 200)
     frame.direction = opts.direction or "vertical"
     frame.spacing = opts.spacing or 4
@@ -515,13 +513,13 @@ end)
 -- WARN: initializer(row, elementData) runs every time a pooled row is reused, so per-row one-time
 -- setup must be guarded (rows carry a `built` flag in both widgets below).
 function W.CreateScrollList(parent, rowHeight, rowTemplate, initializer)
-    local container = CreateFrame("Frame", nil, parent)
+    local container = CreateFrame("Frame", W:NextName("List"), parent)
 
-    local scrollBar = CreateFrame("EventFrame", nil, container, "MinimalScrollBar")
+    local scrollBar = CreateFrame("EventFrame", W:NextName("ScrollBar"), container, "MinimalScrollBar")
     scrollBar:SetPoint("TOPRIGHT", container, "TOPRIGHT", -2, -2)
     scrollBar:SetPoint("BOTTOMRIGHT", container, "BOTTOMRIGHT", -2, 2)
 
-    local scrollBox = CreateFrame("Frame", nil, container, "WowScrollBoxList")
+    local scrollBox = CreateFrame("Frame", W:NextName("ScrollBox"), container, "WowScrollBoxList")
     scrollBox:SetPoint("TOPLEFT")
     scrollBox:SetPoint("BOTTOMRIGHT", container, "BOTTOMRIGHT", -14, 0)
 
@@ -538,7 +536,7 @@ function W.CreateScrollList(parent, rowHeight, rowTemplate, initializer)
 end
 
 W:Register("ScrollTable", function(parent, opts)
-    local frame = CreateFrame("Frame", nil, parent)
+    local frame = CreateFrame("Frame", W:NextName("ScrollTable"), parent)
     frame:SetSize(opts.width or 400, opts.height or 300)
     W.Finish(frame, opts)
 
@@ -550,7 +548,7 @@ W:Register("ScrollTable", function(parent, opts)
     frame.sortId, frame.sortAscending = nil, true
     frame.selected, frame.rowTooltip = nil, nil
 
-    frame.header = CreateFrame("Frame", nil, frame)
+    frame.header = CreateFrame("Frame", W:NextName("TableHeader"), frame)
     frame.header:SetPoint("TOPLEFT")
     frame.header:SetPoint("TOPRIGHT")
     frame.header:SetHeight(math.max(headerHeight, 1))
@@ -608,7 +606,7 @@ W:Register("ScrollTable", function(parent, opts)
             column.id = column.id or column.key or ("column" .. index)
             local button = self.headerButtons[index]
             if not button then
-                button = CreateFrame("Button", nil, self.header, "AuctioniteColumnHeaderTemplate")
+                button = CreateFrame("Button", W:NextName("ColumnHeader"), self.header, "AuctioniteColumnHeaderTemplate")
                 button:SetScript("OnClick", function(b) self:OnHeaderClick(b.column) end)
                 self.headerButtons[index] = button
             end
@@ -796,7 +794,7 @@ W:Register("ScrollTable", function(parent, opts)
         for index, column in ipairs(self.columns) do
             local cell = row.cells[index]
             if not cell then
-                cell = CreateFrame("Frame", nil, row, "AuctioniteTableCellTemplate")
+                cell = CreateFrame("Frame", W:NextName("TableCell"), row, "AuctioniteTableCellTemplate")
                 row.cells[index] = cell
             end
             cell:Show()
@@ -822,7 +820,7 @@ W:Register("ScrollTable", function(parent, opts)
 end)
 
 W:Register("TreeGroup", function(parent, opts)
-    local frame = CreateFrame("Frame", nil, parent)
+    local frame = CreateFrame("Frame", W:NextName("TreeGroup"), parent)
     frame:SetSize(opts.width or 200, opts.height or 300)
     W.Finish(frame, opts)
 
@@ -1016,7 +1014,7 @@ end
 
 function Gallery:Build()
     local window = W:Create("Window", UIParent, {
-        title = "Auctionite widget gallery", width = 860, height = 580,
+        name = "AuctioniteGallery", title = "Auctionite widget gallery", width = 860, height = 580,
         point = { "CENTER" },
     })
     local content = window.Content
@@ -1111,7 +1109,7 @@ local Window = Frame:NewComponent("Window", {
 
 function Window:Get()
     if self.frame then return self.frame end
-    local frame = W:Create("Window", UIParent, { title = "Auctionite", width = 600, height = 420 })
+    local frame = W:Create("Window", UIParent, { name = "AuctioniteWindow", title = "Auctionite", width = 600, height = 420 })
     local pos = self.config
     frame:ClearAllPoints()
     frame:SetPoint(pos.Point, UIParent, pos.Point, pos.X, pos.Y)

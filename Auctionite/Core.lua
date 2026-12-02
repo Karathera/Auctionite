@@ -164,6 +164,14 @@ function Util.Debounce(delay, fn)
     end
 end
 
+-- WARN: every frame Auctionite creates is named (only the overlay hooked onto Blizzard's Auction House
+-- window is not), so names must be unique: "Auctionite" .. prefix .. counter.
+local frameCounter = 0
+function Util.NextFrameName(prefix)
+    frameCounter = frameCounter + 1
+    return "Auctionite" .. prefix .. frameCounter
+end
+
 local function NormalizeRealm(name)
     return (name and name:gsub("[%s%-]", "")) or ""
 end
@@ -292,7 +300,7 @@ end
 
 local callbacks = {}
 local registeredEvents = {}
-local eventFrame = CreateFrame("Frame")
+local eventFrame = CreateFrame("Frame", "AuctioniteEventFrame")
 
 -- WARN: RegisterEvent errors on event names a client does not know, hence the pcall.
 function nite:RegisterEvent(event)

@@ -3,10 +3,10 @@ ROOT = (arg[0]:match("^(.-)tests/[^/]*$") or "")
 dofile(ROOT .. "tests/harness.lua")
 local files = {
   Auctionite = { "Auctionite/Core.lua", "Auctionite/Config.lua" },
-  AuctioniteFrame = { "AuctioniteFrame/Components/Widgets.lua" },
-  AuctioniteAuctions = { "AuctioniteAuctions/Components/AuctionHouse.lua", "AuctioniteAuctions/Components/AuctionFrame.lua",
-                         "AuctioniteAuctions/Components/Market.lua" },
-  AuctioniteSync = { "AuctioniteSync/Components/Protocol.lua", "AuctioniteSync/Components/Exchange.lua" },
+  AuctioniteFrame = { "AuctioniteFrame/Widgets.lua" },
+  AuctioniteAuctions = { "AuctioniteAuctions/AuctionHouse.lua", "AuctioniteAuctions/AuctionFrame.lua",
+                         "AuctioniteAuctions/Market.lua" },
+  AuctioniteSync = { "AuctioniteSync/Protocol.lua", "AuctioniteSync/Exchange.lua" },
 }
 local addons = {
   { name = "AuctioniteFrame", lod = true, commands = "show, gallery" },
@@ -69,4 +69,10 @@ local D = H.NewPeer("Dan", { files = files, addons = addons })
 assert(not D.Auctionite.Module.Frame)
 D.SlashCmdList.AUCTIONITE("show")
 assert(D.Auctionite.Module.Frame and D.Auctionite.Module.Frame.Window.frame, "show loaded Frame and built the window")
+assert(D.AuctioniteWindow == D.Auctionite.Module.Frame.Window.frame, "window is named")
+local escape = false
+for _, n in ipairs(D.UISpecialFrames) do if n == "AuctioniteWindow" then escape = true end end
+assert(escape, "Escape closes the window")
+assert(D.AuctioniteEventFrame, "core event frame is named")
+assert(A.Auctionite.Module.Auctions.AuctionFrame.frame.name == nil, "Auction House overlay stays unnamed")
 print("sync tests passed")

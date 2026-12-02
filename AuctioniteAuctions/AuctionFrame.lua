@@ -22,6 +22,8 @@ AuctionFrame.tabKeys = TAB_KEYS
 AuctionFrame.tabs = {}
 
 function AuctionFrame:OnInitialize()
+    -- WARN: the one unnamed Auctionite frame: it is re-parented into Blizzard's AuctionHouseFrame, and
+    -- staying anonymous keeps it (and its tab containers) out of the global namespace Blizzard's UI uses.
     self.frame = CreateFrame("Frame", nil, UIParent, "AuctioniteAuctionFrameTemplate")
     self.frame:Hide()
     for key, parentKey in pairs(CONTAINER_KEYS) do self.tabs[key] = self.frame[parentKey] end
