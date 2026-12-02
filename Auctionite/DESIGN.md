@@ -52,12 +52,12 @@ Addon state is decided in a fixed order: exists, loaded, disabled, load-on-deman
 ```
 Auctionite/            core: Core.lua, Config.lua, Frames/ConfigPanel.xml; saved variable AuctioniteCFG;
                        DESIGN, API_*, TODO
-AuctioniteFrame/       module, load on demand: Frames/Templates.xml, Components/Widgets.lua
-AuctioniteAuctions/    module, load on demand: Frames/AuctionFrame.xml, Components/AuctionHouse.lua,
-                       Components/AuctionFrame.lua, Components/Market.lua; saved variable AuctioniteDB
-AuctioniteCharts/      module, load on demand: Components/Braille.lua, Components/Chart.lua,
+AuctioniteFrame/       module, load on demand: Frames/Templates.xml, Widgets.lua
+AuctioniteAuctions/    module, load on demand: Frames/AuctionFrame.xml, AuctionHouse.lua,
+                       AuctionFrame.lua, Market.lua; saved variable AuctioniteDB
+AuctioniteCharts/      module, load on demand: Braille.lua, Chart.lua,
                        Frames/Chart.xml, Fonts/
-AuctioniteSync/        module, load on demand: Components/Protocol.lua, Components/Exchange.lua
+AuctioniteSync/        module, load on demand: Protocol.lua, Exchange.lua
 tests/                 plain Lua 5.1 tests with a WoW API mock (not shipped)
 ```
 
@@ -74,8 +74,8 @@ Auctionite (core: module loader, /auctionite, settings)
 ```
 
 - **The core is small:** the `Auctionite` global, the module and component system, the loader, the slash command, the shared API wrappers and `Util`, `AuctioniteCFG`, and the settings (`Config.lua`, `Frames/ConfigPanel.xml`). Settings live in the core so they exist without any module; every other frame lives in a module.
-- **Few, long files.** A module's components are grouped into a few files under `Components/`; a new file is created only to group components (`Market.lua` holds ScanData and will hold Scan and Stats).
-- **XML in `Frames/`** of the module that uses it.
+- **Flat modules.** A module's components are `.lua` files directly in the module folder; there is no `Components/` subfolder. Related components share a file (`Market.lua` holds ScanData and will hold Scan and Stats); a new file is created only to group components.
+- **Only XML and data are nested:** XML in `Frames/`, the font in `Fonts/`.
 - **Four documentation files** in `Auctionite/` with strict roles: design, Auctionite API, Blizzard API, plans.
 - **Tests stay outside the addon folders** and are never shipped.
 
@@ -83,9 +83,15 @@ Auctionite (core: module loader, /auctionite, settings)
 
 ### 5.1 The global
 
-Only `Auctionite` (plus the slash command entries, and the saved variables and frame names WoW forces) is global. Code that uses it a lot aliases it locally: `local nite = Auctionite`. The core creates the global first thing in `Core.lua`.
+`Auctionite` is the one table global, with the slash command entries and the saved variables. Code that uses it a lot aliases it locally: `local nite = Auctionite`. The core creates the global first thing in `Core.lua`.
 
-Frames are created unnamed from virtual XML templates (template names are not globals). The exceptions are templated widgets whose Blizzard templates need a frame name because they have `$parent`-named children (or may on older clients, which the Forever dump cannot rule out); `Widgets:NextName` generates those. Auctionite's own windows are unnamed, so ESC does not close them; joining `UISpecialFrames` would require a global name.
+**Every frame Auctionite creates is named**, with one exception: the overlay that AuctioniteAuctions hooks onto Blizzard's `AuctionHouseFrame` (and its three tab containers) stays anonymous, so nothing of Auctionite's enters the names Blizzard's Auction House UI lives among. Singletons have fixed names (`AuctioniteEventFrame`, `AuctioniteSettingsPage`, `AuctioniteWindow`, `AuctioniteGallery`); everything else gets `Auctionite.Util.NextFrameName(prefix)`, one counter for every module, and template children get `$parent` names. Named frames:
+
+- let windows join `UISpecialFrames`, so **Escape closes them**;
+- satisfy Blizzard templates with `$parent`-named children (and their variants on older clients, which the Forever dump cannot rule out);
+- make `/fstack` and `/dump` show where a frame comes from.
+
+Rows of `ScrollTable` and `TreeGroup` are created by Blizzard's ScrollBox pool and keep Blizzard's naming.
 
 ### 5.2 Modules register themselves
 
@@ -166,7 +172,7 @@ Thin and faithful: each wrapper forwards to the `C_AuctionHouse` function of the
 
 ### 8.3 ScanData, Scan and Stats
 
-ScanData owns `AuctioniteDB` and today stores one last-writer-wins entry per item. Scan and Stats will live in `Components/Market.lua` next to it; the planned schema (provenance, per-category timestamps) is in [TODO.md](TODO.md).
+ScanData owns `AuctioniteDB` and today stores one last-writer-wins entry per item. Scan and Stats will live in `Market.lua` next to it; the planned schema (provenance, per-category timestamps) is in [TODO.md](TODO.md).
 
 ## 9. Settings (core)
 
@@ -208,7 +214,6 @@ Your starting point for the Charts feature.
 - **Retail, Cata / MoP Classic, Classic Era:** no dump in the project; **verify in game**. The Interface numbers in the tocs must be kept current.
 - **Forever and `Blizzard_AuctionHouseUI`:** its toc lists `AllowLoadGameType: mainline, cata, mists` while shipping Camelot data files; whether Forever loads it is **verify in game**.
 - **Categories need one Auction House visit** after login.
-- **Windows are unnamed,** so ESC does not close them.
 - **Load triggers and policy** take effect after `/reload`.
 - **The `[Name]` colour `0F0C11`** in the module tocs is nearly black on the addon list.
 
@@ -219,7 +224,8 @@ Your starting point for the Charts feature.
 | "Module" meant a piece of an addon; the core held widgets, the main window, scan data and the Settings page. | Strict terms: core, module (addon), component. The core only loads modules and runs the slash command; widgets moved to AuctioniteFrame and scan data to AuctioniteAuctions. |
 | `Auctionite.Module[name]` for pieces such as `AH`. | `Auctionite.Module[Name][Component]`, for example `Auctionite.Module.Auctions.AH`. |
 | Core alias `Nite` via the addon namespace. | `Auctionite = {}`; local alias `nite`. |
-| Globals `AuctioniteFrame`, `AuctioniteMainWindow`, `AuctioniteGallery`. | Unnamed frames; only names WoW forces. |
+| Frames unnamed where possible (v0.3.0 draft); Escape could not close windows. | Every frame named except the Auction House overlay; windows close with Escape. |
+| Component files under `Components/`. | Flat: component `.lua` files in the module folder. |
 | Both saved variables in the core. | `AuctioniteCFG` in the core, `AuctioniteDB` in AuctioniteAuctions. |
 | A load-on-demand AuctioniteConfig module filled a Settings category the core registered. | AuctioniteConfig merged into the core (`Config.lua`). |
 | AuctioniteSync always loaded. | Loads right after AuctioniteAuctions. |
