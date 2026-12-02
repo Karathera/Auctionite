@@ -138,13 +138,14 @@ One event frame in the core serves everything. `RegisterCallback` accepts WoW ev
 
 `/auctionite`, with `/nite` as an alias. The core provides `help`, `modules`, `config`, `load`, `enable`, `disable` and `toggle`; every other command is appended by a module when it loads (`show`, `gallery`, `layout`, `state`, `sync`). `help` also lists the commands of modules that are not loaded yet.
 
-## 6. Saved variables and enums
+## 6. Saved variables, state and enums
 
 - **`AuctioniteCFG`** (configuration) is declared by the core, so every module's settings exist at login, including those of load-on-demand modules. It is grouped by module and component: `AuctioniteCFG.Auctionite` for the core, `AuctioniteCFG[Module][Component]` for components. The settings UI and `/nite config` are core features too.
 - **`AuctioniteDB`** (scan data) is declared by AuctioniteAuctions, where Scan and Stats live; it exists once that module has loaded.
 - **Versioned:** each has a positive integer `version` (1) and migration steps keyed by the version they upgrade from (`Auctionite:InitSavedVariable`). A missing or invalid version is treated as new data; a newer version is left untouched with a warning.
 - **References stay valid:** `Auctionite.Config` is `AuctioniteCFG`, and `component.config` is the component's table; resets wipe in place.
 - **Keys are PascalCase**; `version` is lowercase.
+- **Runtime state is not configuration.** `Auctionite.State` holds state that more than one module reads (Auction House open, active tab, logged in; later scan progress). It is never saved, so nothing stale survives `/reload`, and it stays out of `/nite config` and the Settings page. It mirrors `AuctioniteCFG`'s shape (`State.Auctionite`, `State[Module][Component]`), and every write goes through `SetState`, which fires `StateChanged` only on a real change, so modules react to each other without reaching into each other's internals. Private bookkeeping (Sync's queues and sessions, the widget registry) stays on the component.
 - **Enums** follow Blizzard's `Enum` style (`Key = integer`) wherever a boolean cannot express the state. Each enum is defined at the top of the file that uses it and appended to `Auctionite.Enums` when that file loads, so a module's enums exist only while it is loaded.
 
 ## 7. AuctioniteFrame
@@ -227,6 +228,7 @@ Your starting point for the Charts feature.
 | Core alias `Nite` via the addon namespace. | `Auctionite = {}`; local alias `nite`. |
 | Frames unnamed where possible (v0.3.0 draft); Escape could not close windows. | Every frame named except the Auction House overlay; windows close with Escape. |
 | Component files under `Components/`, several components per file. | One `.lua` file per component, directly in the module folder. |
+| Runtime flags on components and the core (`AH.isOpen`, `AuctionFrame.activeTab`, `Auctionite.LoggedIn`). | `Auctionite.State`, written with `SetState`, observable through `StateChanged`. |
 | Both saved variables in the core. | `AuctioniteCFG` in the core, `AuctioniteDB` in AuctioniteAuctions. |
 | A load-on-demand AuctioniteConfig module filled a Settings category the core registered. | AuctioniteConfig merged into the core (`Config.lua`). |
 | AuctioniteSync always loaded. | Loads right after AuctioniteAuctions. |

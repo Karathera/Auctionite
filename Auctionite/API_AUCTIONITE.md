@@ -64,7 +64,7 @@ Defined in `Auctionite/Core.lua`. The core is not a module: it has no entry in `
 | `Config` | `table?` | `AuctioniteCFG`; `Config.Auctionite` holds the core's settings, `Config[Module][Component]` a component's. |
 | `Defaults` | `table` | Core settings defaults: `ShowLoginMessage = true`, `LogLevel = Info`, `ModuleLoadPolicy = OnAuctionHouseShow`. |
 | `Migrations` | `table<number, function>` | `AuctioniteCFG` upgrade steps by from-version (empty in version 1). |
-| `LoggedIn` | `boolean?` | `true` from `PLAYER_LOGIN`. |
+| `State` | `table` | Runtime state shared between modules, never saved ([State](#state)). `State.Auctionite.LoggedIn` is `true` from `PLAYER_LOGIN`. |
 
 ```lua
 local nite = Auctionite
@@ -134,6 +134,32 @@ nite:ResetConfig("Auctions", "AuctionFrame")
 ```
 
 > **WARN:** Never replace a config table with a new one; components hold references to theirs.
+
+#### State
+
+`Auctionite.State` holds runtime state that more than one module reads. It is never saved and is rebuilt every session; settings belong in `AuctioniteCFG`, private bookkeeping stays on the component. It has the same shape as `AuctioniteCFG`: `State.Auctionite` for the core, `State[Module]` per module (`module.state`) and `State[Module][Component]` per component (`component.state`). Keys are PascalCase.
+
+| Function | Description |
+|---|---|
+| `Auctionite:GetState(path)` | Value at a dotted path such as `"Auctions.AH.IsOpen"`, or `nil`. |
+| `Auctionite:SetState(path, value)` | Sets the value (creating intermediate tables) and fires `StateChanged (path, value, old)`. Returns `false` without firing when the value is unchanged. |
+
+| Path | Type | Set by |
+|---|---|---|
+| `Auctionite.LoggedIn` | `boolean` | core, at `PLAYER_LOGIN` |
+| `Auctions.AH.IsOpen` | `boolean` | `Auctions.AH` (Auction House interaction, `AUCTION_HOUSE_SHOW` / `AUCTION_HOUSE_CLOSED`) |
+| `Auctions.AuctionFrame.Attached` | `boolean?` | `Auctions.AuctionFrame:TryAttach` |
+| `Auctions.AuctionFrame.ActiveTab` | `string?` | `Auctions.AuctionFrame:ActivateTab`; `nil` while the component is disabled |
+
+```lua
+local nite = Auctionite
+nite:RegisterCallback("StateChanged", function(path, value)
+    if path == "Auctions.AH.IsOpen" then nite:Print("auction house", value and "open" or "closed") end
+end)
+print(nite:GetState("Auctions.AuctionFrame.ActiveTab"))
+```
+
+> **WARN:** Write state only through `SetState`; a direct write skips `StateChanged`. Tables are compared by reference, so replace a table to signal a change.
 
 #### Callbacks and events
 
@@ -343,6 +369,7 @@ print(Auctionite.Util.GetRealmKey())
 | `ComponentDisabled` | `fullName` | `DisableComponent` |
 | `ConfigChanged` | `path, value` | core settings page and `/nite config` (`path` like `"Auctions.AuctionFrame.Layout.Top"`) |
 | `ConfigReset` | `moduleName, componentName?` | `ResetConfig` |
+| `StateChanged` | `path, value, old` | `SetState` |
 | `ScanDataUpdated` | `realmKey, changedCount, source` | `Auctions.ScanData:NotifyUpdated` |
 | `Attached` | `frame, blizzardFrame` | `Auctions.AuctionFrame:TryAttach` |
 | `TabShown` | `key, container, previousKey?` | `Auctions.AuctionFrame:ActivateTab` |
@@ -430,6 +457,7 @@ Returned by `Auctionite:RegisterModule(addon, opts)` and stored at `Auctionite.M
 | `description` | `string` | Shown by `/nite modules`. |
 | `Components` | `table<string, Component>` | Its components. Each is also a field of the module: `module[ComponentName]`. |
 | `config` | `table` | `AuctioniteCFG[Name]`; holds one table per component. |
+| `state` | `table` | `Auctionite.State[Name]`; holds one table per component. |
 | `module:NewComponent(name, opts?)` | | Registers a [component](#4-the-component-object). Asserts if `name` collides with a module field or method. |
 | `module:GetComponent(name)` | | `module.Components[name]`. |
 
@@ -461,6 +489,7 @@ Returned by `module:NewComponent(name, opts)`; reachable as `Auctionite.Module[N
 | `isEnabled` | `boolean` | Current state. |
 | `initialized`, `enableAttempted` | `boolean?` | Lifecycle bookkeeping. |
 | `config` | `table` | `AuctioniteCFG[Module][Component]`; toggleable components also store `Enabled` here. |
+| `state` | `table` | `Auctionite.State[Module][Component]`; write with `Auctionite:SetState`. |
 
 | Optional method | Called |
 |---|---|
@@ -1576,20 +1605,20 @@ local AH = Auctionite.Module.Auctions.AH
 print(AH.Duration.Long)
 ```
 
-#### `AH.isOpen` : `boolean`
+#### State `Auctions.AH.IsOpen` : `boolean`
 
-Tracks `AUCTION_HOUSE_SHOW` / `AUCTION_HOUSE_CLOSED`; initialized from `C_PlayerInteractionManager.IsInteractingWithNpcOfType(Enum.PlayerInteractionType.Auctioneer)`. Read it with `AH:IsOpen()`.
+Tracks `AUCTION_HOUSE_SHOW` / `AUCTION_HOUSE_CLOSED`; initialized from `C_PlayerInteractionManager.IsInteractingWithNpcOfType(Enum.PlayerInteractionType.Auctioneer)` when that API exists. Read it with `AH:IsOpen()` or `AH.state.IsOpen`.
 
 ```lua
 local AH = Auctionite.Module.Auctions.AH
-print(AH.isOpen)
+print(AH.state.IsOpen, Auctionite:GetState("Auctions.AH.IsOpen"))
 ```
 
 ### 6.1.3 State
 
 #### `AH:OnInitialize()`
 
-Component lifecycle hook: sets `AH.isOpen` from the client's current interaction state, then registers the `AUCTION_HOUSE_SHOW` / `AUCTION_HOUSE_CLOSED` callbacks that maintain it.
+Component lifecycle hook: sets the `Auctions.AH.IsOpen` state from the client's current interaction state, then registers the `AUCTION_HOUSE_SHOW` / `AUCTION_HOUSE_CLOSED` callbacks that maintain it.
 
 > **WARN:** The initial state is queried because this addon is normally loaded by the `AUCTION_HOUSE_SHOW` event itself, which the callback below never sees.
 
@@ -2888,13 +2917,13 @@ local AuctionFrame = Auctionite.Module.Auctions.AuctionFrame
 print(AuctionFrame.blizzard ~= nil)
 ```
 
-#### `AuctionFrame.activeTab` : `string?`
+#### State `Auctions.AuctionFrame.ActiveTab` : `string?` and `.Attached` : `boolean?`
 
-Key of the tab shown now.
+Key of the tab shown now (`nil` while the component is disabled), and whether the overlay is attached to `AuctionHouseFrame`. Both are set with `Auctionite:SetState`, so `StateChanged` fires for them.
 
 ```lua
 local AuctionFrame = Auctionite.Module.Auctions.AuctionFrame
-print(AuctionFrame.activeTab)
+print(AuctionFrame.state.ActiveTab, AuctionFrame.state.Attached)
 ```
 
 #### `AuctionFrame.hooked` : `boolean?`
@@ -2933,7 +2962,7 @@ AuctionFrame:OnEnable()
 
 #### `AuctionFrame:OnDisable()`
 
-Lifecycle hook: hides the overlay frame and restores Blizzard's content.
+Lifecycle hook: hides the overlay frame, restores Blizzard's content and clears the `ActiveTab` state.
 
 **Returns:** `nil`
 
@@ -3097,7 +3126,7 @@ print(AuctionFrame:ResolveTab())
 
 #### `AuctionFrame:ActivateTab(key)`
 
-Shows one container and hides the others.
+Shows one container, hides the others and sets the `ActiveTab` state.
 
 > **WARN:** This only switches Auctionite's containers. To change Blizzard's tab use `SelectTab`.
 
