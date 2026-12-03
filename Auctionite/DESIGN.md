@@ -105,6 +105,8 @@ A module's first file calls `Auctionite:RegisterModule(addonName)`, which create
 - **Triggers live in the module's toc** (`## X-Auctionite-LoadOn:`): ALL_CAPS tokens are events, other tokens are addons whose `ADDON_LOADED` triggers the load. Adding a module never touches the core. A load-on-demand module without triggers follows the core setting `ModuleLoadPolicy`.
 - **Commands are declared in the toc too** (`## X-Auctionite-Commands:`), so typing `/nite show` loads AuctioniteFrame and then runs the command it registers.
 - **One initialization path:** `ModuleLoaded` is idempotent and is reached both from `LoadModule` and from the client's `ADDON_LOADED`, so the design does not depend on whether `ADDON_LOADED` is dispatched inside `LoadAddOn`.
+- **No nested loads:** a load triggered by another addon's `ADDON_LOADED` (AuctioniteSync after AuctioniteAuctions) waits one frame, because that event can arrive while the client is still inside `LoadAddOn`.
+- **Bad dependencies stay local:** a component with an unknown or circular dependency is reported and skipped instead of asserting, which would abort `ADDON_LOADED` handling for every module.
 - **Failure is quiet:** a failed load is printed once and not retried automatically; a disabled module is not reported.
 - **Unloading does not exist** in the client: a loaded addon stays loaded until `/reload`. Disabling its components is how a loaded module is made inert.
 
@@ -115,6 +117,8 @@ Components keep the full lifecycle from v0.2.0:
 - `OnInitialize` once when their module loads; `OnEnable` / `OnDisable` on toggles. `OnEnable` never runs before `PLAYER_LOGIN`, because realm and player data are only reliable then.
 - **Dependencies** inside a module (`"AH"`) or across modules (`"Auctions.ScanData"`); disabling cascades to dependants. A component may only depend on components of modules loaded before it (declared in `## Dependencies`), otherwise initialization asserts.
 - **Toggles** (`/nite enable|disable|toggle <Component | Module.Component>`) store `Enabled` in the component's settings. Each component's saved state is applied once, so a component the user disabled is never re-enabled by a later module load.
+- **Only user choices are saved.** Disabling a component switches its dependants off without saving that; they wait for the dependency and come back with it. A command whose component is off says so instead of printing help.
+- **Settings take effect at once:** a component that caches settings defines `ApplyConfig`, called after a reset or a `/nite config` change. Changes that need a `/reload` (the module load policy) say so.
 - **Commands** registered with a component as owner exist only while it is enabled.
 
 | Component | Toggleable | Default | Why |

@@ -17,6 +17,8 @@ local function Peer(n)
   local env = H.NewPeer(n, { files = files, addons = addons })
   assert(env.Auctionite.Module.Auctions == nil, "Auctions is load-on-demand")
   env.FireEvent("AUCTION_HOUSE_SHOW")
+  assert(env.Auctionite.Module.Sync == nil, "a load triggered by another addon waits one frame")
+  H.Step(0)
   local m = env.Auctionite.Module
   assert(m.Frame and m.Auctions and m.Sync, "AH visit loads Frame, Auctions and Sync")
   assert(env.AuctioniteDB.version == 1, "AuctioniteDB owned by Auctions")

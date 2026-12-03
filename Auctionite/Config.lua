@@ -97,10 +97,12 @@ function nite:RegisterEnumOption(path, enumName)
     self.EnumOptions[path] = enumName
 end
 
--- WARN: paths only reach existing keys; new keys are never created from the command line.
+-- WARN: paths only reach existing keys; new keys are never created from the command line. The root
+-- "version" key belongs to the migrations and is never reachable.
 local function Resolve(path)
     local parent, key, canonical = nite.Config, nil, {}
     for part in path:gmatch("[^%.]+") do
+        if key == "version" and parent == nite.Config then return nil end
         if key then
             if type(parent[key]) ~= "table" then return nil end
             parent = parent[key]
@@ -112,6 +114,7 @@ local function Resolve(path)
         if not key then return nil end
         canonical[#canonical + 1] = key
     end
+    if parent == nite.Config and key == "version" then return nil end
     return parent, key, table.concat(canonical, ".")
 end
 
@@ -173,6 +176,8 @@ local function SetValue(parent, key, path, value)
         return nite:DisableComponent(component)
     end
     parent[key] = value
+    component = moduleName == nil and nite:GetComponent((path:match("^([^%.]+%.[^%.]+)%.") or ""))
+    if component then nite:ApplyComponentConfig(component) end
     return true
 end
 
@@ -210,6 +215,12 @@ function nite:RunConfigCommand(arg)
     self:RefreshSettingsPage()
     self:Print(path .. " = " .. FormatValue(path, value))
 end
+
+nite:RegisterCallback("ConfigChanged", function(path)
+    if path == nite.Name .. ".ModuleLoadPolicy" then
+        nite:Print("module load policy changes take effect after /reload")
+    end
+end)
 
 nite:RegisterCommand("config", function(arg) nite:RunConfigCommand(arg) end,
     "config [list | reset [Module[.Component]] | <path> [value]] (no argument opens settings)")

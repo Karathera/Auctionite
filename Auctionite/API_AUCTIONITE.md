@@ -125,7 +125,7 @@ Auctionite:Warn("price looks wrong:", 12345)
 | `Auctionite:InitSavedVariable(globalName, version, defaults?, migrations?)` | Creates the saved variable if needed, checks its `version` (a positive integer), runs `migrations[from]` steps up to `version`, merges `defaults`, and returns it. A newer version on disk is left untouched with a warning. Used by the core for `AuctioniteCFG` and by AuctioniteAuctions for `AuctioniteDB`. |
 | `Auctionite:InitializeConfig()` | Initializes `AuctioniteCFG` and the core group `AuctioniteCFG.Auctionite`. Idempotent. |
 | `Auctionite:GetConfig()` | `AuctioniteCFG.Auctionite` (the core's settings). |
-| `Auctionite:ResetConfig(moduleName?, componentName?)` | Resets the core settings (no arguments), every component of a module, or one component. Tables are wiped in place; components keep `Enabled`. Fires `ConfigReset`. Returns `false` for an unknown name. |
+| `Auctionite:ResetConfig(moduleName?, componentName?)` | Resets the core settings (no arguments), every component of a module, or one component. Tables are wiped in place; components keep `Enabled`. Calls each reset component's `ApplyConfig`, then fires `ConfigReset`. Returns `false` for an unknown name. |
 
 ```lua
 local nite = Auctionite
@@ -187,10 +187,11 @@ nite:RegisterCallback("AUCTION_HOUSE_SHOW", Watcher.OnShow, Watcher)
 | `Auctionite:IsModuleAddOn(addon)`, `Auctionite:ModuleNameOf(addon)` | Prefix test and `"AuctioniteSync"` -> `"Sync"`. |
 | `Auctionite:GetComponent(fullName)` | Component by `"Module.Component"`. |
 | `Auctionite:FindComponent(text)` | `"Module.Component"` or a component name unique across loaded modules; returns `nil, reason` when ambiguous. |
-| `Auctionite:EnableComponent(componentOrName)` | Enables after checking dependencies; saves `Enabled = true` for toggleable components; fires `ComponentEnabled`. Returns `ok, reason?`. |
-| `Auctionite:DisableComponent(componentOrName)` | Toggleable components only. Disables dependants first, saves `Enabled = false`, calls `OnDisable`, fires `ComponentDisabled`. Returns `ok, reason?`. |
+| `Auctionite:EnableComponent(componentOrName)` | Enables after checking dependencies; saves `Enabled = true` for toggleable components; fires `ComponentEnabled`; then re-enables dependants that were waiting for it (see `DisableComponent`). Returns `ok, reason?`. |
+| `Auctionite:DisableComponent(componentOrName)` | Toggleable components only. Saves `Enabled = false`, switches its dependants off first (without saving: they get `waitingForDeps` and come back when it is enabled again), calls `OnDisable`, fires `ComponentDisabled`. Returns `ok, reason?`. |
+| `Auctionite:ApplyComponentConfig(component)` | Calls `component:ApplyConfig()` if the component is enabled and defines it. Used after `ResetConfig` and `/nite config` changes. |
 | `Auctionite:InitializeComponents()` | Gives new components their config and calls `OnInitialize`; enables them when logged in. Idempotent; runs whenever a module loads. |
-| `Auctionite:EnablePendingComponents()` | Applies each component's saved state once. Runs at `PLAYER_LOGIN` and after later initializations. |
+| `Auctionite:EnablePendingComponents()` | Applies each component's saved state once. Runs at `PLAYER_LOGIN` and after later initializations. A component whose dependency is off waits (`waitingForDeps`) and is enabled when the dependency is. |
 
 ```lua
 local nite = Auctionite
@@ -220,7 +221,7 @@ print(loaded, nite:GetEnumKey(nite.Enums.ModuleState, state))
 | Function | Description |
 |---|---|
 | `Auctionite:RegisterCommand(name, handler, help, owner?)` | Adds `/auctionite <name>` (and `/nite <name>`); `handler(arg)` receives the rest of the line. With a component as `owner`, the command exists only while that component is enabled. A name can be registered once; a second registration asserts. |
-| `Auctionite:RunCommand(name, arg)` | Runs a command as if typed. If no loaded module has it but a load-on-demand module lists it in `X-Auctionite-Commands`, that module is loaded first. Returns `false` if nothing ran. |
+| `Auctionite:RunCommand(name, arg)` | Runs a command as if typed. If no loaded module has it but a load-on-demand module lists it in `X-Auctionite-Commands`, that module is loaded first. If the command's owner component is off, prints `<Component> is off (/nite enable <Component>)` instead. Returns `false` if no such command exists. |
 
 The core's own commands: `help`, `modules`, `config` ([2.6](#26-settings-and-nite-config)), `load <Module>`, `enable`/`disable`/`toggle <Component | Module.Component>`. Each module appends its own when it loads (see the module sections).
 
@@ -401,7 +402,7 @@ Toc fields a module may declare:
 ## X-Auctionite-Commands: layout, state
 ```
 
-- **`X-Auctionite-LoadOn`:** ALL_CAPS tokens are WoW events; other tokens are addon names whose `ADDON_LOADED` triggers the load. A load-on-demand module without the field follows `Config.Auctionite.ModuleLoadPolicy` (`OnLogin` = `PLAYER_LOGIN`, `OnAuctionHouseShow` = `AUCTION_HOUSE_SHOW`, `Manual` = none).
+- **`X-Auctionite-LoadOn`:** ALL_CAPS tokens are WoW events; other tokens are addon names whose `ADDON_LOADED` triggers the load one frame later (so `LoadAddOn` calls are never nested). A load-on-demand module without the field follows `Config.Auctionite.ModuleLoadPolicy` (`OnLogin` = `PLAYER_LOGIN`, `OnAuctionHouseShow` = `AUCTION_HOUSE_SHOW`, `Manual` = none).
 - **`X-Auctionite-Commands`:** typing one of these commands loads the module, which then registers and runs it.
 - **Modules are always loaded by default.** Load-on-demand is used where it makes sense: AuctioniteFrame, AuctioniteAuctions, AuctioniteCharts and AuctioniteSync are load-on-demand.
 
@@ -431,7 +432,7 @@ Defined in `Auctionite/Config.lua` and `Auctionite/Frames/ConfigPanel.xml` (core
 | `/nite config` | Open the Settings page. |
 | `/nite config list` | Print every saved option. |
 | `/nite config <path>` | Print an option, or every option under a group. |
-| `/nite config <path> <value>` | Set an existing option. Booleans accept `true/false/on/off/1/0`; enum options accept key names. `<Module>.<Component>.Enabled` enables or disables the component. Fires `ConfigChanged`. |
+| `/nite config <path> <value>` | Set an existing option. Booleans accept `true/false/on/off/1/0`; enum options accept key names. `<Module>.<Component>.Enabled` enables or disables the component; other options of a component call its `ApplyConfig`. The root `version` key is not reachable. Fires `ConfigChanged`; changing `Auctionite.ModuleLoadPolicy` prints that it takes effect after `/reload`. |
 | `/nite config reset [Module[.Component]]` | Reset the core settings, a module's components or one component. |
 
 | Member | Description |
@@ -488,6 +489,8 @@ Returned by `module:NewComponent(name, opts)`; reachable as `Auctionite.Module[N
 | `toggleable`, `enabledByDefault`, `defaults`, `description` | | From `opts`. |
 | `isEnabled` | `boolean` | Current state. |
 | `initialized`, `enableAttempted` | `boolean?` | Lifecycle bookkeeping. |
+| `waitingForDeps` | `boolean?` | Off because a dependency is off; comes back with it. |
+| `broken` | `string?` | Why the component is skipped (unknown or circular dependency); `nil` when fine. |
 | `config` | `table` | `AuctioniteCFG[Module][Component]`; toggleable components also store `Enabled` here. |
 | `state` | `table` | `Auctionite.State[Module][Component]`; write with `Auctionite:SetState`. |
 
@@ -496,6 +499,7 @@ Returned by `module:NewComponent(name, opts)`; reachable as `Auctionite.Module[N
 | `component:OnInitialize()` | once, when its module has loaded |
 | `component:OnEnable()` | when enabled; never before `PLAYER_LOGIN` |
 | `component:OnDisable()` | when disabled |
+| `component:ApplyConfig()` | after its settings were reset or changed with `/nite config`, while enabled (for components that cache settings; AuctionFrame re-anchors, Sync.Exchange restarts its announce timer) |
 
 ```lua
 local nite = Auctionite
@@ -523,7 +527,7 @@ nite:RegisterCommand("greet", function() Greeter:OnShow() end, "print the greeti
 
 > **WARN:** `Enabled` is reserved in a toggleable component's config.
 
-> **WARN:** A component may depend on a component of another module only if that module is loaded first (list it in `## Dependencies`); initialization asserts on unknown dependencies.
+> **WARN:** A component may depend on a component of another module only if that module is loaded first (list it in `## Dependencies`). A component with an unknown or circular dependency is reported once and skipped (`broken`); the rest of its module still initializes, and it recovers if the dependency appears later.
 
 ## 5. Module AuctioniteFrame (`Auctionite.Module.Frame`)
 
