@@ -44,6 +44,13 @@ function AuctionFrame:OnDisable()
     nite:SetState(self.fullName .. ".ActiveTab", nil)
 end
 
+function AuctionFrame:ApplyConfig()
+    if not self.blizzard then return end
+    self:Layout()
+    if not self.config.HideBlizzardContent then self:RestoreBlizzard() end
+    self:Refresh()
+end
+
 function AuctionFrame:GetFrame() return self.frame end
 function AuctionFrame:GetBlizzardFrame() return self.blizzard end
 function AuctionFrame:GetTab(key) return self.tabs[key] end

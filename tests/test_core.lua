@@ -17,6 +17,11 @@ function Extra:OnInitialize() table.insert(self.log, "init") end
 function Extra:OnEnable() table.insert(self.log, "enable") end
 function Extra:OnDisable() table.insert(self.log, "disable") end
 nite:RegisterCommand("testcmd", function(arg) Extra.cmd = arg end, "test", Extra)
+local Lib = Test:NewComponent("Lib", { toggleable = true })
+local User = Test:NewComponent("User", { deps = { "Lib" }, toggleable = true })
+local Broken = Test:NewComponent("Broken", { deps = { "Nope.Missing" } })
+Base.applied = 0
+function Base:ApplyConfig() self.applied = self.applied + 1 end
 ]])
 f:close()
 
@@ -59,8 +64,10 @@ assert(Test.Extra.fullName == "Test.Extra" and Test.Extra.deps[1] == "Test.Base"
 env.SlashCmdList.AUCTIONITE("disable Extra")
 assert(not Test.Extra.isEnabled and env.AuctioniteCFG.Test.Extra.Enabled == false and Test.Extra.log[3] == "disable")
 Test.Extra.cmd = nil
+env.printed = {}
 env.SlashCmdList.AUCTIONITE("testcmd again")
 assert(Test.Extra.cmd == nil, "command gated while its component is disabled")
+assert(env.printed[1]:find("Test.Extra is off", 1, true), "explains why: " .. tostring(env.printed[1]))
 env.SlashCmdList.AUCTIONITE("enable Test.Extra")
 assert(Test.Extra.isEnabled and env.AuctioniteCFG.Test.Extra.Enabled == true)
 local ok = nite:DisableComponent("Base")
@@ -86,6 +93,39 @@ local env2 = H.NewPeer("Bob", { files = files, addons = {}, cfg = { version = "x
 assert(env2.AuctioniteCFG.version == 1)
 local env3 = H.NewPeer("Cara", { files = files, addons = {}, cfg = { version = 99 } })
 assert(env3.AuctioniteCFG.version == 99)
+
+-- fix 1 + 8: a cascaded disable is not saved and the dependant returns with its dependency
+local Lib, User = Test.Lib, Test.User
+assert(Lib.isEnabled and User.isEnabled)
+env.SlashCmdList.AUCTIONITE("disable Lib")
+assert(not User.isEnabled and env.AuctioniteCFG.Test.User.Enabled ~= false, "cascade not saved")
+env.SlashCmdList.AUCTIONITE("enable Lib")
+assert(User.isEnabled, "dependant came back")
+env.SlashCmdList.AUCTIONITE("disable User")
+env.SlashCmdList.AUCTIONITE("disable Lib")
+env.SlashCmdList.AUCTIONITE("enable Lib")
+assert(not User.isEnabled and env.AuctioniteCFG.Test.User.Enabled == false, "user choice kept")
+
+-- fix 4: an unknown dependency skips that component only
+assert(Test.Broken.broken and not Test.Broken.initialized and Test.Base.initialized, "broken component skipped")
+
+-- fix 2: the version key is not reachable from /nite config
+env.SlashCmdList.AUCTIONITE("config version 7")
+assert(env.AuctioniteCFG.version == 1, "version protected")
+
+-- fix 10: set and reset re-apply a component's settings
+local applied = Test.Base.applied
+env.SlashCmdList.AUCTIONITE("config Test.Base.Mode 2")
+assert(Test.Base.applied == applied + 1 and env.AuctioniteCFG.Test.Base.Mode == 2)
+nite:ResetConfig("Test", "Base")
+assert(Test.Base.applied == applied + 2 and env.AuctioniteCFG.Test.Base.Mode == 1)
+
+-- fix 11: load policy changes mention /reload
+env.printed = {}
+env.SlashCmdList.AUCTIONITE("config Auctionite.ModuleLoadPolicy Manual")
+local noticed = false
+for _, line in ipairs(env.printed) do if line:find("/reload", 1, true) then noticed = true end end
+assert(noticed, "reload notice")
 
 -- runtime state: never saved, per module and component, StateChanged on change only
 assert(nite.State.Auctionite.LoggedIn == true, "LoggedIn in State")

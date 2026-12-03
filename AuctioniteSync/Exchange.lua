@@ -409,6 +409,11 @@ function Exchange:OnEnable()
     self:ScheduleAnnounce(15 + random() * 30)
 end
 
+function Exchange:ApplyConfig()
+    if self.AnnounceTicker then self.AnnounceTicker:Cancel() end
+    self.AnnounceTicker = C_Timer.NewTicker(self.config.AnnounceInterval, function() Exchange:Announce() end)
+end
+
 -- WARN: an addon message prefix cannot be unregistered; a disabled module just ignores its messages.
 function Exchange:OnDisable()
     for _, event in ipairs(CALLBACKS) do nite:UnregisterCallback(event, self) end

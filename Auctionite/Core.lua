@@ -270,6 +270,11 @@ function nite:GetConfig()
     return self.Config[addonName]
 end
 
+-- WARN: components that cache settings define ApplyConfig(); it runs after a reset or a /nite config change.
+function nite:ApplyComponentConfig(component)
+    if component.isEnabled and component.ApplyConfig then safecall(component.ApplyConfig, component) end
+end
+
 -- WARN: wipes in place so references held by components (component.config) stay valid.
 function nite:ResetConfig(moduleName, componentName)
     local function reset(config, defaults)
@@ -286,7 +291,10 @@ function nite:ResetConfig(moduleName, componentName)
         local module = self.Module[moduleName]
         if not module then return false end
         for name, component in pairs(module.Components) do
-            if not componentName or componentName == name then reset(component.config, component.defaults) end
+            if not componentName or componentName == name then
+                reset(component.config, component.defaults)
+                self:ApplyComponentConfig(component)
+            end
         end
         if componentName and not module.Components[componentName] then return false end
     end
@@ -463,22 +471,49 @@ function nite:FindComponent(text)
     return found
 end
 
+-- WARN: a component with an unknown or circular dependency is marked broken and skipped, never asserted on:
+-- an error here would abort the ADDON_LOADED handling of every module. A dependency that appears later
+-- (its module loads afterwards) clears the mark on the next sort.
 local function SortComponents()
-    local sorted, visiting, done = {}, {}, {}
+    local sorted, broken, visiting, done = {}, {}, {}, {}
     local function visit(component)
-        if done[component] then return end
-        assert(not visiting[component], "Auctionite: circular component dependency at " .. component.fullName)
+        if done[component] then return not component.broken end
+        if visiting[component] then
+            component.broken = "circular dependency"
+            return false
+        end
         visiting[component] = true
+        component.broken = nil
         for _, depName in ipairs(component.deps) do
             local dep = nite:GetComponent(depName)
-            assert(dep, "Auctionite: component " .. component.fullName .. " needs unknown component " .. depName)
-            visit(dep)
+            if not dep then
+                component.broken = "needs unknown component " .. depName
+            elseif not visit(dep) then
+                component.broken = component.broken or ("needs broken component " .. depName)
+            end
         end
         visiting[component], done[component] = nil, true
+        if component.broken then
+            broken[#broken + 1] = component
+            if component.reportedBroken ~= component.broken then
+                component.reportedBroken = component.broken
+                nite:Error(component.fullName .. " skipped: " .. component.broken)
+            end
+            return false
+        end
         sorted[#sorted + 1] = component
+        return true
     end
     for _, component in ipairs(nite.ComponentOrder) do visit(component) end
+    for _, component in ipairs(broken) do sorted[#sorted + 1] = component end
     nite.ComponentOrder = sorted
+end
+
+local function WantsEnabled(component)
+    if not component.toggleable then return true end
+    local wanted = component.config.Enabled
+    if wanted == nil then wanted = component.enabledByDefault end
+    return wanted
 end
 
 function nite:EnableComponent(component)
@@ -490,10 +525,35 @@ function nite:EnableComponent(component)
         if not (dep and dep.isEnabled) then return false, "needs component " .. depName end
     end
     component.isEnabled = true
+    component.waitingForDeps = nil
     if component.toggleable then component.config.Enabled = true end
     if component.OnEnable then safecall(component.OnEnable, component) end
     self:Fire("ComponentEnabled", component.fullName)
+    for _, other in ipairs(self.ComponentOrder) do
+        if other.waitingForDeps and not other.isEnabled and WantsEnabled(other) then
+            self:EnableComponent(other)
+        end
+    end
     return true
+end
+
+-- WARN: a dependant switched off because its dependency was disabled keeps its saved Enabled flag and
+-- comes back with the dependency (waitingForDeps); only a disable the user asked for is saved.
+local function DisableDependants(self, component)
+    for _, other in ipairs(self.ComponentOrder) do
+        if other.isEnabled then
+            for _, depName in ipairs(other.deps) do
+                if depName == component.fullName then
+                    DisableDependants(self, other)
+                    other.isEnabled = false
+                    other.waitingForDeps = true
+                    if other.OnDisable then safecall(other.OnDisable, other) end
+                    self:Fire("ComponentDisabled", other.fullName)
+                    break
+                end
+            end
+        end
+    end
 end
 
 function nite:DisableComponent(component)
@@ -501,14 +561,9 @@ function nite:DisableComponent(component)
     if not component then return false, "unknown component" end
     if not component.toggleable then return false, "component is not toggleable" end
     component.config.Enabled = false
+    component.waitingForDeps = nil
     if not component.isEnabled then return true end
-    for _, other in ipairs(self.ComponentOrder) do
-        if other.isEnabled then
-            for _, depName in ipairs(other.deps) do
-                if depName == component.fullName then self:DisableComponent(other) end
-            end
-        end
-    end
+    DisableDependants(self, component)
     component.isEnabled = false
     if component.OnDisable then safecall(component.OnDisable, component) end
     self:Fire("ComponentDisabled", component.fullName)
@@ -520,7 +575,7 @@ end
 function nite:InitializeComponents()
     SortComponents()
     for _, component in ipairs(self.ComponentOrder) do
-        if not component.initialized then
+        if not component.initialized and not component.broken then
             component.initialized = true
             local moduleConfig = component.module.config
             local config = type(moduleConfig[component.name]) == "table" and moduleConfig[component.name] or {}
@@ -537,14 +592,12 @@ function nite:EnablePendingComponents()
     for _, component in ipairs(self.ComponentOrder) do
         if component.initialized and not component.enableAttempted then
             component.enableAttempted = true
-            local wanted = true
-            if component.toggleable then
-                wanted = component.config.Enabled
-                if wanted == nil then wanted = component.enabledByDefault end
-            end
-            if wanted then
+            if WantsEnabled(component) then
                 local ok, reason = self:EnableComponent(component)
-                if not ok then self:Print(component.fullName .. " not enabled: " .. reason) end
+                if not ok then
+                    component.waitingForDeps = true
+                    self:Debug(component.fullName .. " waits: " .. reason)
+                end
             end
         end
     end
@@ -669,10 +722,12 @@ function nite:RegisterLoadTriggers()
     end
 end
 
+-- WARN: deferred by one frame. ADDON_LOADED of the trigger addon can arrive while the client is still inside
+-- LoadAddOn for it, and loading another addon from there would nest LoadAddOn calls.
 local function LoadModulesTriggeredBy(addon)
     for name, info in pairs(nite.Available) do
         for _, trigger in ipairs(info.LoadOn.AddOns) do
-            if trigger == addon then AutoLoad(name) end
+            if trigger == addon then C_Timer.After(0, function() AutoLoad(name) end) end
         end
     end
 end
@@ -725,6 +780,11 @@ function nite:RunCommand(name, arg)
     end
     if command and IsAvailable(command) then
         safecall(command.handler, arg or "")
+        return true
+    elseif command then
+        local owner = command.owner
+        self:Print(name .. ": " .. (owner.fullName or owner.name) .. " is off (/nite enable "
+            .. (owner.fullName or owner.name) .. ")")
         return true
     end
     return false
