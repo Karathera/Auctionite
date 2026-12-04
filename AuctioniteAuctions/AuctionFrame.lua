@@ -24,7 +24,7 @@ AuctionFrame.tabs = {}
 function AuctionFrame:OnInitialize()
     -- WARN: the one unnamed Auctionite frame: it is re-parented into Blizzard's AuctionHouseFrame, and
     -- staying anonymous keeps it (and its tab containers) out of the global namespace Blizzard's UI uses.
-    self.frame = CreateFrame("Frame", nil, UIParent, "AuctioniteAuctionFrameTemplate")
+    self.frame = self:OwnFrame(CreateFrame("Frame", nil, UIParent, "AuctioniteAuctionFrameTemplate"))
     self.frame:Hide()
     for key, parentKey in pairs(CONTAINER_KEYS) do self.tabs[key] = self.frame[parentKey] end
 end
@@ -35,10 +35,12 @@ function AuctionFrame:OnEnable()
     end)
     self:RegisterCallback("AUCTION_HOUSE_SHOW", self.TryAttach)
     self:TryAttach()
+    -- WARN: after a re-enable the frame is already attached, so TryAttach does nothing; Refresh hides
+    -- Blizzard's content again and picks the active tab.
+    self:Refresh()
 end
 
 function AuctionFrame:OnDisable()
-    self.frame:Hide()
     self:RestoreBlizzard()
     nite:SetState(self.fullName .. ".ActiveTab", nil)
 end
@@ -92,21 +94,19 @@ function AuctionFrame:SetLayout(side, pixels)
     self:Layout()
 end
 
+local function HideIfHiding(component, content)
+    if component:IsHidingBlizzard() then content:Hide() end
+end
+
 function AuctionFrame:InstallHooks()
-    if self.hooked then return end
-    self.hooked = true
     local ah = self.blizzard
 
     -- WARN: SetDisplayMode returns early when the mode did not change, but post-hooks still run.
-    hooksecurefunc(ah, "SetDisplayMode", function() self:Refresh() end)
-    ah:HookScript("OnShow", function() self:Refresh() end)
+    self:Hook(ah, "SetDisplayMode", self.Refresh)
+    self:HookScript(ah, "OnShow", self.Refresh)
 
     for _, names in pairs(AuctionHouseFrameDisplayMode) do
-        for _, name in ipairs(names) do
-            ah[name]:HookScript("OnShow", function(content)
-                if self:IsHidingBlizzard() then content:Hide() end
-            end)
-        end
+        for _, name in ipairs(names) do self:HookScript(ah[name], "OnShow", HideIfHiding) end
     end
 end
 
@@ -174,12 +174,18 @@ function AuctionFrame:Refresh()
     self:ActivateTab(self:ResolveTab())
 end
 
-function AuctionFrame:OnTabInit(key, builder)
+-- WARN: each builder gets its own panel, owned by the component that registered it, so turning that
+-- component off hides what it built without touching the container or other components' panels.
+function AuctionFrame:OnTabInit(key, builder, owner)
     local container = assert(self.tabs[key], "Auctionite: unknown tab '" .. tostring(key) .. "'")
-    container.builders = container.builders or {}
-    if container.builders[builder] then return end
-    container.builders[builder] = true
-    nite.SafeCall(builder, container, self)
+    assert(type(owner) == "table" and owner.OwnFrame, "Auctionite: OnTabInit needs the owning component")
+    container.panels = container.panels or {}
+    if container.panels[builder] then return container.panels[builder] end
+    local panel = owner:OwnFrame(CreateFrame("Frame", nil, container))
+    panel:SetAllPoints(container)
+    container.panels[builder] = panel
+    nite.SafeCall(builder, panel, self)
+    return panel
 end
 
 nite:RegisterCommand("layout", function(arg)

@@ -22,7 +22,7 @@ These three words are used strictly throughout the documentation and the code:
 
 ## 1. Globals
 
-Besides the `Auctionite` table, the slash command and the saved variables, Auctionite's globals are frame names: **every frame Auctionite creates is named**, except the overlay that is hooked onto Blizzard's `AuctionHouseFrame` (and its tab containers).
+Besides the `Auctionite` table, the slash command and the saved variables, Auctionite's globals are frame names: **every frame Auctionite creates is named**, except the overlay that is hooked onto Blizzard's `AuctionHouseFrame` (and its tab containers and their panels).
 
 | Global | Type | Defined in | Purpose |
 |---|---|---|---|
@@ -498,6 +498,8 @@ Returned by `module:NewComponent(name, opts)`; reachable as `Auctionite.Module[N
 | `config` | `table` | `AuctioniteCFG[Module][Component]`; toggleable components also store `Enabled` here. |
 | `state` | `table` | `Auctionite.State[Module][Component]`; write with `Auctionite:SetState`. |
 | `callbackEvents`, `timers` | `table` | Callbacks and timers registered with the methods below; cleared on disable. |
+| `frames` | `table` | Frames given to `OwnFrame`; the value is `true` while the core keeps the frame hidden. |
+| `hooks` | `table` | Current handlers of `Hook` and `HookScript`, per target. |
 
 | Method | Description |
 |---|---|
@@ -507,6 +509,14 @@ Returned by `module:NewComponent(name, opts)`; reachable as `Auctionite.Module[N
 | `component:NewTicker(seconds, fn, iterations?)` | Calls `fn(component)` every `seconds`, `iterations` times or until cancelled. Returns a handle with `:Cancel()`. |
 
 These four work only while the component is enabled, so call them from `OnEnable` or later; called earlier they assert. On disable the core removes every callback and cancels every timer registered with them, after `OnDisable`. `OnEnable` registers them again on the next enable.
+
+| Method | Description |
+|---|---|
+| `component:OwnFrame(frame)` | Hands `frame` to the core and returns it. On disable the core hides it if shown; on enable, before `OnEnable`, it shows again the frames it hid. A frame owned while the component is off is hidden at once and left to the component to show. |
+| `component:Hook(object, method, fn)` | `hooksecurefunc(object, method, ...)`; the handler runs as `fn(component, ...)` only while the component is enabled. |
+| `component:HookScript(frame, script, fn)` | `frame:HookScript(script, ...)`, with the same rules as `Hook`. |
+
+WoW cannot delete a frame or remove a hook before `/reload`; these make off mean hidden and inactive. Call them at any time. `Hook` and `HookScript` install one real hook per component and target; a later call for the same target replaces the handler, so calling them from `OnEnable` does not stack hooks.
 
 | Optional method | Called |
 |---|---|
@@ -527,6 +537,8 @@ local Greeter = Example:NewComponent("Greeter", {
 function Greeter:OnEnable()
     self:RegisterCallback("AUCTION_HOUSE_SHOW", self.OnShow)
     self:NewTicker(60, function() nite:Debug("still enabled") end)
+    self.frame = self.frame or self:OwnFrame(CreateFrame("Frame", "AuctioniteGreeter", UIParent))
+    self:HookScript(GameTooltip, "OnHide", function() nite:Debug("tooltip hidden") end)
 end
 
 function Greeter:OnShow()
@@ -536,7 +548,7 @@ end
 nite:RegisterCommand("greet", function() Greeter:OnShow() end, "print the greeting", Greeter)
 ```
 
-> **WARN:** `Enabled` is reserved in a toggleable component's config. `RegisterCallback`, `UnregisterCallback`, `After` and `NewTicker` are component methods; a component must not define its own functions with these names.
+> **WARN:** `Enabled` is reserved in a toggleable component's config. `RegisterCallback`, `UnregisterCallback`, `After`, `NewTicker`, `OwnFrame`, `Hook` and `HookScript` are component methods; a component must not define its own functions with these names.
 
 > **WARN:** `component:UnregisterCallback(event)` and the cleanup on disable also remove handlers registered with `Auctionite:RegisterCallback(event, fn, component)`, because they match by owner.
 
@@ -1493,7 +1505,7 @@ window:Show()
 
 #### `Gallery:Toggle()`
 
-Builds the window on first use, then toggles it.
+Builds the window on first use and hands it to the core with `OwnFrame`, then toggles it. Turning Gallery off hides the window; turning it on shows it again if it was open.
 
 **Returns:** `nil`
 
@@ -1507,17 +1519,6 @@ Gallery:Toggle()
 Lifecycle hook: registers the `Attached` callback that fills the tree with real categories (when the AuctioniteAuctions module is loaded). The core removes it on disable.
 
 **Returns:** `nil`
-
-#### `Gallery:OnDisable()`
-
-Lifecycle hook: hides the window.
-
-**Returns:** `nil`
-
-```lua
-local Gallery = Auctionite.Module.Frame.Gallery
-Gallery:OnDisable()
-```
 
 ## 5.3 Component Window (`Auctionite.Module.Frame.Window`)
 
@@ -2938,15 +2939,6 @@ local AuctionFrame = Auctionite.Module.Auctions.AuctionFrame
 print(AuctionFrame.state.ActiveTab, AuctionFrame.state.Attached)
 ```
 
-#### `AuctionFrame.hooked` : `boolean?`
-
-`true` after `InstallHooks` ran (hooks are installed once).
-
-```lua
-local AuctionFrame = Auctionite.Module.Auctions.AuctionFrame
-print(AuctionFrame.hooked)
-```
-
 ### 6.2.2 Methods
 
 #### `AuctionFrame:OnInitialize()`
@@ -2963,7 +2955,7 @@ AuctionFrame:OnInitialize()
 
 #### `AuctionFrame:OnEnable()`
 
-Lifecycle hook: registers the callbacks that call `TryAttach` (`ADDON_LOADED` for `Blizzard_AuctionHouseUI`, `AUCTION_HOUSE_SHOW`), then tries to attach (the Auction House UI may already be loaded). The core removes the callbacks on disable.
+Lifecycle hook: registers the callbacks that call `TryAttach` (`ADDON_LOADED` for `Blizzard_AuctionHouseUI`, `AUCTION_HOUSE_SHOW`), then tries to attach (the Auction House UI may already be loaded) and refreshes, which matters on a re-enable: the frame is already attached, so Refresh hides Blizzard's content again. The core removes the callbacks on disable.
 
 **Returns:** `nil`
 
@@ -2974,7 +2966,7 @@ AuctionFrame:OnEnable()
 
 #### `AuctionFrame:OnDisable()`
 
-Lifecycle hook: hides the overlay frame, restores Blizzard's content and clears the `ActiveTab` state.
+Lifecycle hook: restores Blizzard's content and clears the `ActiveTab` state. The overlay frame is owned (`OwnFrame`), so the core hides it.
 
 **Returns:** `nil`
 
@@ -3075,7 +3067,7 @@ AuctionFrame:SetLayout("Top", 30)
 
 #### `AuctionFrame:InstallHooks()`
 
-Installs, once: a post-hook on `AuctionHouseFrame:SetDisplayMode`, an `OnShow` hook on the frame, and an `OnShow` hook on every content frame named in `AuctionHouseFrameDisplayMode`.
+Installs, through `self:Hook` and `self:HookScript` (once per target, silent while the component is off): a post-hook on `AuctionHouseFrame:SetDisplayMode`, an `OnShow` hook on the frame, and an `OnShow` hook on every content frame named in `AuctionHouseFrameDisplayMode`.
 
 > **WARN:** `SetDisplayMode` returns early when the mode did not change, but post-hooks still run, so `Refresh` runs on every call. Only `hooksecurefunc` and `HookScript` are used; never replace Blizzard methods.
 
@@ -3181,90 +3173,92 @@ local AuctionFrame = Auctionite.Module.Auctions.AuctionFrame
 AuctionFrame:Refresh()
 ```
 
-#### `AuctionFrame:OnTabInit(key, builder)`
+#### `AuctionFrame:OnTabInit(key, builder, owner)`
 
-Runs `builder(container, Frame)` for a tab container, at most once per container and builder.
+Creates a panel that fills the tab container, hands it to `owner` with `OwnFrame`, and runs `builder(panel, AuctionFrame)`, at most once per container and builder. Turning `owner` off hides its panel and leaves the container and other components' panels alone.
 
 > **WARN:** Containers exist from XML load, so builders run immediately, even before the Auction House UI loads. Use the `Attached` callback for anything that needs Blizzard data (for example categories).
 
 | Parameter | Type | Description |
 |---|---|---|
 | `key` | `"buy"\|"sell"\|"auctions"` | Tab key. |
-| `builder` | `fun(container: Frame, frame: table)` | Builds your UI. |
+| `builder` | `fun(panel: Frame, frame: table)` | Builds your UI into `panel`. |
+| `owner` | `table` | The component that owns the panel. |
 
-**Returns:** `nil`
+**Returns:** `Frame` (the panel)
 
 ```lua
 local AuctionFrame = Auctionite.Module.Auctions.AuctionFrame
-AuctionFrame:OnTabInit("buy", function(container)
+local Mine = Auctionite.Module.Example.Mine
+AuctionFrame:OnTabInit("buy", function(panel)
     local W = Auctionite.Module.Frame.Widgets
-    W:Create("Label", container, { text = "Buy tab", point = { "TOPLEFT", 8, -8 } })
-end)
+    W:Create("Label", panel, { text = "Buy tab", point = { "TOPLEFT", 8, -8 } })
+end, Mine)
 ```
 
 ## 6.3 Component Tabs (`Auctionite.Module.Auctions.Tabs`)
 
-Defined in `AuctioniteAuctions/Tabs.lua`. Toggleable, depends on the `AuctionFrame` component. This is where you build your own UI: the three builder functions are empty on purpose. On enable, `Tabs:OnEnable()` hands each builder to `AuctionFrame:OnTabInit`, so each runs once per container.
+Defined in `AuctioniteAuctions/Tabs.lua`. Toggleable, depends on the `AuctionFrame` component. This is where you build your own UI: the three builder functions are empty on purpose. On enable, `Tabs:OnEnable()` hands each builder to `AuctionFrame:OnTabInit` with Tabs as owner, so each runs once, into a panel Tabs owns. Turning Tabs off hides the three panels.
 
-#### `Tabs.Buy(container, frame)`
+#### `Tabs.Buy(panel, frame)`
 
 Builder for the buy tab. Empty by default.
 
 | Parameter | Type | Description |
 |---|---|---|
-| `container` | `Frame` | The tab container (`AuctioniteFrameBuyTab`, ...). |
+| `panel` | `Frame` | A panel that fills the tab container, owned by Tabs. |
 | `frame` | `table` | The `AuctionFrame` component. |
 
 **Returns:** `nil`
 
 ```lua
 local Tabs = Auctionite.Module.Auctions.Tabs
-function Tabs.Buy(container, frame)
-    Auctionite.Module.Frame.Widgets:Create("SearchBox", container, { width = 260, point = { "TOPLEFT", 8, -8 } })
+function Tabs.Buy(panel, frame)
+    Auctionite.Module.Frame.Widgets:Create("SearchBox", panel, { width = 260, point = { "TOPLEFT", 8, -8 } })
 end
 ```
 
-#### `Tabs.Sell(container, frame)`
+#### `Tabs.Sell(panel, frame)`
 
 Builder for the sell tab. Empty by default.
 
 | Parameter | Type | Description |
 |---|---|---|
-| `container` | `Frame` | The tab container (`AuctioniteFrameBuyTab`, ...). |
+| `panel` | `Frame` | A panel that fills the tab container, owned by Tabs. |
 | `frame` | `table` | The `AuctionFrame` component. |
 
 **Returns:** `nil`
 
 ```lua
 local Tabs = Auctionite.Module.Auctions.Tabs
-function Tabs.Sell(container, frame)
-    Auctionite.Module.Frame.Widgets:Create("Label", container, { text = "Sell", point = { "TOPLEFT", 8, -8 } })
+function Tabs.Sell(panel, frame)
+    Auctionite.Module.Frame.Widgets:Create("Label", panel, { text = "Sell", point = { "TOPLEFT", 8, -8 } })
 end
 ```
 
-#### `Tabs.Auctions(container, frame)`
+#### `Tabs.Auctions(panel, frame)`
 
 Builder for the auctions tab. Empty by default.
 
 | Parameter | Type | Description |
 |---|---|---|
-| `container` | `Frame` | The tab container (`AuctioniteFrameBuyTab`, ...). |
+| `panel` | `Frame` | A panel that fills the tab container, owned by Tabs. |
 | `frame` | `table` | The `AuctionFrame` component. |
 
 **Returns:** `nil`
 
 ```lua
 local Tabs = Auctionite.Module.Auctions.Tabs
-function Tabs.Auctions(container, frame)
-    Auctionite.Module.Frame.Widgets:Create("Label", container, { text = "Auctions", point = { "TOPLEFT", 8, -8 } })
+function Tabs.Auctions(panel, frame)
+    Auctionite.Module.Frame.Widgets:Create("Label", panel, { text = "Auctions", point = { "TOPLEFT", 8, -8 } })
 end
 ```
 
 #### `Tabs:OnEnable()`
 
-Lifecycle hook: registers the three builders with `AuctionFrame:OnTabInit`.
+Lifecycle hook: registers the three builders with `AuctionFrame:OnTabInit`, with Tabs as owner.
 
-> **WARN:** Builders are tracked by function identity: replacing `Tabs.Buy` after the tab was built and then re-enabling the component builds a second UI on top of the first.
+> **WARN:** Builders are tracked by function identity: replacing `Tabs.Buy` after the tab was built and then re-enabling the component builds a second panel on top of the first.
 
 **Returns:** `nil`
 

@@ -19,9 +19,16 @@ function Extra:OnDisable() table.insert(self.log, "disable") end
 nite:RegisterCommand("testcmd", function(arg) Extra.cmd = arg end, "test", Extra)
 local Lib = Test:NewComponent("Lib", { toggleable = true })
 local User = Test:NewComponent("User", { deps = { "Lib" }, toggleable = true })
-Lib.pings, Lib.ticks, Lib.afters, Lib.limited = 0, 0, 0, 0
-function Lib:OnInitialize() self.earlyOk = pcall(self.RegisterCallback, self, "TestPing", print) end
+Lib.pings, Lib.ticks, Lib.afters, Lib.limited, Lib.hooked, Lib.shows = 0, 0, 0, 0, 0, 0
+Lib.target = { Do = function() end }
+function Lib:OnInitialize()
+  self.earlyOk = pcall(self.RegisterCallback, self, "TestPing", print)
+  self.early = self:OwnFrame(CreateFrame("Frame"))
+end
 function Lib:OnEnable()
+  self.panel = self.panel or self:OwnFrame(CreateFrame("Frame"))
+  self:Hook(self.target, "Do", function(c, _, n) c.hooked = c.hooked + n end)
+  self:HookScript(self.panel, "OnShow", function(c) c.shows = c.shows + 1 end)
   self:RegisterCallback("TestPing", function(c, n) c.pings = c.pings + n end)
   self:NewTicker(1, function(c) c.ticks = c.ticks + 1 end)
   self:After(5, function(c) c.afters = c.afters + 1 end)
@@ -181,6 +188,27 @@ nite:RegisterCallback("TestPing2", function() nite:DisableComponent(User) end)
 env.SlashCmdList.AUCTIONITE("enable User")
 nite:Fire("TestPing2")
 assert(not User.isEnabled and User.pings == 0, "removed handler skipped during Fire")
+
+-- owned frames and hooks: hidden and quiet while off, one hook however often OnEnable runs
+env.SlashCmdList.AUCTIONITE("enable Lib")
+assert(Lib.isEnabled and not Lib.early:IsShown(), "frame owned while off is hidden, not restored")
+assert(Lib.panel:IsShown(), "panel built in OnEnable is shown")
+Lib.hooked, Lib.shows = 0, 0
+Lib.target:Do(1)
+Lib.panel:Show()
+assert(Lib.hooked == 1 and Lib.shows == 1, "one hook after several enables: " .. Lib.hooked .. " " .. Lib.shows)
+env.SlashCmdList.AUCTIONITE("disable Lib")
+assert(not Lib.panel:IsShown(), "owned frame hidden on disable")
+Lib.target:Do(1)
+assert(Lib.hooked == 1, "hook quiet while disabled")
+env.SlashCmdList.AUCTIONITE("enable Lib")
+assert(Lib.panel:IsShown() and Lib.shows == 2, "core showed the panel again")
+Lib.target:Do(1)
+assert(Lib.hooked == 2, "hook active again")
+Lib.panel:Hide()
+env.SlashCmdList.AUCTIONITE("disable Lib")
+env.SlashCmdList.AUCTIONITE("enable Lib")
+assert(not Lib.panel:IsShown(), "a frame the component hid stays hidden")
 
 os.remove(testFile)
 print("core tests passed")

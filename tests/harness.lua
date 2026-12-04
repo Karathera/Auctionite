@@ -14,11 +14,18 @@ function H.NewPeer(name, opts)
   local noop = function() end
   local FrameMeta = { __index = function(_, k) if type(k) == "string" and k:match("^%u") then return noop end end }
   local function NewFrame()
-    local f = setmetatable({ events = {}, scripts = {} }, FrameMeta)
+    local f = setmetatable({ events = {}, scripts = {}, shown = true }, FrameMeta)
     function f:RegisterEvent(e) self.events[e] = true end
     function f:UnregisterEvent(e) self.events[e] = nil end
     function f:SetScript(k, fn) self.scripts[k] = fn end
-    function f:HookScript(k, fn) self.scripts[k] = fn end
+    function f:HookScript(k, fn)
+      local old = self.scripts[k]
+      self.scripts[k] = old and function(...) old(...) fn(...) end or fn
+    end
+    function f:Show() self.shown = true if self.scripts.OnShow then self.scripts.OnShow(self) end end
+    function f:Hide() self.shown = false end
+    function f:SetShown(v) if v then self:Show() else self:Hide() end end
+    function f:IsShown() return self.shown end
     return f
   end
   env.CreateFrame = function(_, name, _, template)
@@ -83,6 +90,10 @@ function H.NewPeer(name, opts)
     for _, a in ipairs(addons) do if not a.lod and a.enabled ~= false then load(a) end end
   end
   env.CopyTable = deepcopy
+  env.hooksecurefunc = function(t, k, hook)
+    local orig = t[k]
+    t[k] = function(...) local r = { orig(...) } hook(...) return unpack(r) end
+  end
   env.wipe = function(t) for k in pairs(t) do t[k] = nil end return t end
   env.strjoin = function(sep, ...) return table.concat({...}, sep) end
   env.tostringall = function(...) local t = {...} for i = 1, select("#", ...) do t[i] = tostring(t[i]) end return unpack(t, 1, select("#", ...)) end

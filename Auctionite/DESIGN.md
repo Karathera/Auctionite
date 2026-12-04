@@ -88,7 +88,7 @@ Auctionite (core: module loader, /auctionite, settings)
 
 `Auctionite` is the one table global, with the slash command entries and the saved variables. Code that uses it a lot aliases it locally: `local nite = Auctionite`. The core creates the global first thing in `Core.lua`.
 
-**Every frame Auctionite creates is named**, with one exception: the overlay that AuctioniteAuctions hooks onto Blizzard's `AuctionHouseFrame` (and its three tab containers) stays anonymous, so nothing of Auctionite's enters the names Blizzard's Auction House UI lives among. Singletons have fixed names (`AuctioniteEventFrame`, `AuctioniteSettingsPage`, `AuctioniteWindow`, `AuctioniteGallery`); everything else gets `Auctionite.Util.NextFrameName(prefix)`, one counter for every module, and template children get `$parent` names. Named frames:
+**Every frame Auctionite creates is named**, with one exception: the overlay that AuctioniteAuctions hooks onto Blizzard's `AuctionHouseFrame` (and its three tab containers) stays anonymous, as do the panels inside those containers, so nothing of Auctionite's enters the names Blizzard's Auction House UI lives among. Singletons have fixed names (`AuctioniteEventFrame`, `AuctioniteSettingsPage`, `AuctioniteWindow`, `AuctioniteGallery`); everything else gets `Auctionite.Util.NextFrameName(prefix)`, one counter for every module, and template children get `$parent` names. Named frames:
 
 - let windows join `UISpecialFrames`, so **Escape closes them**;
 - satisfy Blizzard templates with `$parent`-named children (and their variants on older clients, which the Forever dump cannot rule out);
@@ -123,6 +123,7 @@ Components keep the full lifecycle from v0.2.0:
 - **Settings take effect at once:** a component that caches settings defines `ApplyConfig`, called after a reset or a `/nite config` change. Changes that need a `/reload` (the module load policy) say so.
 - **Commands** registered with a component as owner exist only while it is enabled.
 - **The core cleans up callbacks and timers.** A component registers them in `OnEnable` with `self:RegisterCallback`, `self:After` and `self:NewTicker`. They run only while it is enabled, and the core removes them on disable, including a disable cascaded from a dependency. `OnDisable` only undoes other work (hiding frames, clearing caches). A forgotten unregister cannot leave a disabled component running.
+- **Off hides built UI.** WoW cannot delete a frame or remove a hook before `/reload`, so a component that is off is hidden and inactive. It hands its frames to the core with `self:OwnFrame(frame)`; the core hides them on disable and shows the ones it hid again on enable, before `OnEnable`. Hooks on Blizzard frames go through `self:Hook(object, method, fn)` and `self:HookScript(frame, script, fn)`: one real hook per component and target, installed on the first call, and the handler runs only while the component is enabled. Tab builders draw into a panel the registering component owns, so turning Tabs off hides its tab content and leaves the containers. A hidden frame still gets events registered with `frame:RegisterEvent`, so components use `self:RegisterCallback` for events.
 
 | Component | Toggleable | Default | Why |
 |---|---|---|---|
@@ -241,6 +242,7 @@ Your starting point for the Charts feature.
 | AuctioniteSync always loaded. | Loads right after AuctioniteAuctions. |
 | Overlay component `Frame`. | `AuctionFrame` (AuctioniteFrame is now a module). |
 | Each component unregistered its own callbacks and cancelled its own timers, or checked `isEnabled` in every handler. | `self:RegisterCallback`, `self:After`, `self:NewTicker`; the core removes them on disable (redesign step 3). |
+| Each component hid its own frames in `OnDisable` (Tabs did not) and checked `isEnabled` in its hooks. | `self:OwnFrame`, `self:Hook`, `self:HookScript`; the core hides and silences them on disable (redesign step 3). |
 | Every addon named `Auctionite<Name>` was a module. | The name prefix and `## X-Auctionite-Module: 1` in the toc (redesign step 3). |
 | Retail-only (v0.1.0) or Forever-only (v0.2.0) code. | One codebase for Retail, Forever, Cata / MoP Classic, Classic Era, with wrappers and an AH backend switch. |
 | v0.2.0: categories from item classes, tab from display mode, fallback template chains, many small files. | Checked against the Forever dump (see the v0.2.0 history in git). |

@@ -8,17 +8,17 @@ local Tabs = Auctions:NewComponent("Tabs", {
     description = "Builders for the buy, sell and auctions tab containers",
 })
 
-function Tabs.Buy(container, frame)
+function Tabs.Buy(panel, frame)
 end
 
-function Tabs.Sell(container, frame)
+function Tabs.Sell(panel, frame)
 end
 
-function Tabs.Auctions(container, frame)
+function Tabs.Auctions(panel, frame)
 end
 
 function Tabs:OnEnable()
-    AuctionFrame:OnTabInit("buy", self.Buy)
-    AuctionFrame:OnTabInit("sell", self.Sell)
-    AuctionFrame:OnTabInit("auctions", self.Auctions)
+    AuctionFrame:OnTabInit("buy", self.Buy, self)
+    AuctionFrame:OnTabInit("sell", self.Sell, self)
+    AuctionFrame:OnTabInit("auctions", self.Auctions, self)
 end
