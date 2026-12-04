@@ -16,7 +16,7 @@ Load-on-demand. `## Dependencies: Auctionite, AuctioniteFrame`; `## SavedVariabl
 
 ## 1.1 Component AH (`Auctionite.Module.Auctions.AH`)
 
-Auction House wrappers. Defined in `AuctioniteAuctions/AH.lua`; no dependencies; not toggleable; exists once the AuctioniteAuctions module has loaded. `AH.Backend` (`Enums.AuctionHouseBackend`) is `Modern` when the client has `C_AuctionHouse` and `Legacy` otherwise (Classic Era and TBC Anniversary); on `Legacy` every wrapper errors until the legacy backend exists (see [todo.md](../todo.md)). `AH:IsSupported()` returns whether the backend is `Modern`. Every wrapper forwards to the `C_AuctionHouse` function named in its entry; argument and return types of those functions are in [blizzard-api.md](../blizzard-api.md#3-c_auctionhouse). Wrappers that need the Auction House to be open fail on the Blizzard side when it is not.
+Auction House wrappers. Defined in `AuctioniteAuctions/AH.lua`; no dependencies; not toggleable; exists once the AuctioniteAuctions module has loaded. `AH.Backend` (`Enums.AuctionHouseBackend`) is `Modern` when the client has `C_AuctionHouse` and `Legacy` otherwise (Classic Era and TBC Anniversary); on `Legacy` every wrapper errors until the legacy backend exists. `AH:IsSupported()` returns whether the backend is `Modern`. Every wrapper forwards to the `C_AuctionHouse` function named in its entry; argument and return types of those functions are in [blizzard-api.md](../blizzard-api.md#3-c_auctionhouse). Wrappers that need the Auction House to be open fail on the Blizzard side when it is not.
 
 ### 1.1.1 Structure types used by AH
 
@@ -268,7 +268,7 @@ print(info and info.itemName)
 
 #### `AH:GetItemKeyFromItem(itemLocation)`
 
-Item key of an item in your bags.
+Item key of an item in the player's bags.
 
 Wraps `C_AuctionHouse.GetItemKeyFromItem`.
 
@@ -305,6 +305,8 @@ print(AH:GetItemKeyRequiredLevel(AH:MakeItemKey(6948)))
 A link for an item in the key's results with player-applied enchants and gems stripped.
 
 Wraps `C_AuctionHouse.GetItemKeySampleLink`.
+
+> **WARN:** Cata and Mists Classic have `C_AuctionHouse` without `GetItemKeySampleLink`. There it returns the item's base link (`Auctionite.API.GetItemInfo`): no suffix or bonus IDs, and `nil` until the client has the item data.
 
 | Parameter | Type | Description |
 |---|---|---|
@@ -410,7 +412,7 @@ for _, result in ipairs(AH:GetBrowseResults()) do print(result.minPrice) end
 
 #### `AH:SearchFavorites(sorts)`
 
-Browses your favorite items.
+Browses the player's favorite items.
 
 Wraps `C_AuctionHouse.SearchForFavorites`.
 
@@ -469,7 +471,7 @@ AH:SearchItem(AH:MakeItemKey(2589), { sorts = { AH:MakeSort(AH.SortOrder.Price, 
 
 #### `AH:SearchItemForSell(itemKey, sorts, separateOwnerItems)`
 
-Sell-side search that can separate your own auctions.
+Sell-side search that can separate the player's own auctions.
 
 Wraps `C_AuctionHouse.SendSellSearchQuery`.
 
@@ -788,7 +790,7 @@ print(AH:IsSellItemValid(ItemLocation:CreateFromBagAndSlot(0, 1), false))
 
 #### `AH:GetAvailablePostCount(itemLocation)`
 
-How many of this item you can still post.
+How many of this item the player can still post.
 
 Wraps `C_AuctionHouse.GetAvailablePostCount`.
 
@@ -805,7 +807,7 @@ print(AH:GetAvailablePostCount(ItemLocation:CreateFromBagAndSlot(0, 1)))
 
 #### `AH:GetDeposit(itemLocation, duration, quantity)`
 
-Deposit in copper; chooses the commodity or item calculation for you.
+Deposit in copper; chooses the commodity or item calculation.
 
 Wraps `C_AuctionHouse.CalculateCommodityDeposit` / `CalculateItemDeposit`.
 
@@ -925,7 +927,7 @@ AH:CancelSell()
 
 Lists bag items that can be auctioned (`IsSellItemValid`).
 
-> **WARN:** Walks bags `0` through `NUM_TOTAL_EQUIPPED_BAG_SLOTS`, so the reagent bag is included.
+> **WARN:** Walks bags `0` through `NUM_TOTAL_EQUIPPED_BAG_SLOTS`, so the reagent bag is included; on clients without a reagent bag (no such constant) through `NUM_BAG_SLOTS`.
 
 | Parameter | Type | Description |
 |---|---|---|
@@ -938,11 +940,11 @@ local AH = Auctionite.Module.Auctions.AH
 for _, item in ipairs(AH:GetSellableItems()) do print(item.name, item.count) end
 ```
 
-### 1.1.9 Your auctions and bids
+### 1.1.9 Owned auctions and bids
 
 #### `AH:QueryOwnedAuctions(sorts)`
 
-Requests your auctions; results arrive with `OWNED_AUCTIONS_UPDATED`.
+Requests the player's auctions; results arrive with `OWNED_AUCTIONS_UPDATED`.
 
 Wraps `C_AuctionHouse.QueryOwnedAuctions`.
 
@@ -959,7 +961,7 @@ AH:QueryOwnedAuctions()
 
 #### `AH:GetOwnedAuctions()`
 
-Your auctions.
+The player's auctions.
 
 Wraps `C_AuctionHouse.GetOwnedAuctions`.
 
@@ -972,7 +974,7 @@ for _, auction in ipairs(AH:GetOwnedAuctions()) do print(auction.auctionID) end
 
 #### `AH:GetNumOwnedAuctions()`
 
-Number of your auctions.
+Number of the player's auctions.
 
 Wraps `C_AuctionHouse.GetNumOwnedAuctions`.
 
@@ -985,7 +987,7 @@ print(AH:GetNumOwnedAuctions())
 
 #### `AH:GetOwnedAuctionInfo(index)`
 
-One of your auctions by 1-based index.
+One of the player's auctions by 1-based index.
 
 Wraps `C_AuctionHouse.GetOwnedAuctionInfo`.
 
@@ -1002,7 +1004,7 @@ print(AH:GetOwnedAuctionInfo(1))
 
 #### `AH:HasFullOwnedAuctionResults()`
 
-True when all of your auctions were received.
+True when all of the player's auctions were received.
 
 Wraps `C_AuctionHouse.HasFullOwnedAuctionResults`.
 
@@ -1032,7 +1034,7 @@ print(AH:CanCancelAuction(1))
 
 #### `AH:CancelAuction(ownedAuctionID)`
 
-Cancels one of your auctions.
+Cancels one of the player's auctions.
 
 Wraps `C_AuctionHouse.CancelAuction`.
 
@@ -1085,7 +1087,7 @@ AH:RequestOwnedAuctionBidderInfo(1)
 
 #### `AH:QueryBids(sorts, auctionIDs)`
 
-Requests your bids; results arrive with `BIDS_UPDATED`.
+Requests the player's bids; results arrive with `BIDS_UPDATED`.
 
 Wraps `C_AuctionHouse.QueryBids`.
 
@@ -1094,7 +1096,7 @@ Wraps `C_AuctionHouse.QueryBids`.
 | Parameter | Type | Description |
 |---|---|---|
 | `sorts` | `AuctionHouseSortType[]?` | Defaults to price ascending. |
-| `auctionIDs` | `number[]?` | Auctions you already track; default `{}`. |
+| `auctionIDs` | `number[]?` | Auctions the caller already tracks; default `{}`. |
 
 **Returns:** `nil`
 
@@ -1105,7 +1107,7 @@ AH:QueryBids()
 
 #### `AH:GetBids()`
 
-Your bids.
+The player's bids.
 
 Wraps `C_AuctionHouse.GetBids`.
 
@@ -1118,7 +1120,7 @@ for _, bid in ipairs(AH:GetBids()) do print(bid.auctionID) end
 
 #### `AH:GetNumBids()`
 
-Number of your bids.
+Number of the player's bids.
 
 Wraps `C_AuctionHouse.GetNumBids`.
 
@@ -1176,7 +1178,7 @@ print(AH:FavoritesAvailable())
 
 #### `AH:HasFavorites()`
 
-True when you have at least one favorite.
+True when the player has at least one favorite.
 
 Wraps `C_AuctionHouse.HasFavorites`.
 
@@ -1648,7 +1650,7 @@ Creates a panel that fills the tab container, hands it to `owner` with `OwnFrame
 | Parameter | Type | Description |
 |---|---|---|
 | `key` | `"buy"\|"sell"\|"auctions"` | Tab key. |
-| `builder` | `fun(panel: Frame, frame: table)` | Builds your UI into `panel`. |
+| `builder` | `fun(panel: Frame, frame: table)` | Builds the tab's UI into `panel`. |
 | `owner` | `table` | The component that owns the panel. |
 
 **Returns:** `Frame` (the panel)
@@ -1664,7 +1666,7 @@ end, Mine)
 
 ## 1.3 Component Tabs (`Auctionite.Module.Auctions.Tabs`)
 
-Defined in `AuctioniteAuctions/Tabs.lua`. Toggleable, depends on the `AuctionFrame` component. This is where you build your own UI: the three builder functions are empty on purpose. On enable, `Tabs:OnEnable()` hands each builder to `AuctionFrame:OnTabInit` with Tabs as owner, so each runs once, into a panel Tabs owns. Turning Tabs off hides the three panels.
+Defined in `AuctioniteAuctions/Tabs.lua`. Toggleable, depends on the `AuctionFrame` component. The tab UI is built here: the three builder functions are empty on purpose. On enable, `Tabs:OnEnable()` hands each builder to `AuctionFrame:OnTabInit` with Tabs as owner, so each runs once, into a panel Tabs owns. Turning Tabs off hides the three panels.
 
 #### `Tabs.Buy(panel, frame)`
 
@@ -1737,7 +1739,7 @@ Tabs:OnEnable()
 
 Defined in `AuctioniteAuctions/Debug.lua`.
 
-Depends on `AuctionFrame`; **disabled by default**. Enabling it tints the three tab containers (blue buy, green sell, orange auctions) so you can see their bounds. Command (while enabled): `/nite state` prints the active tab, Blizzard's selected tab and whether the Auction House is open.
+Depends on `AuctionFrame`; **disabled by default**. Enabling it tints the three tab containers (blue buy, green sell, orange auctions) to show their bounds. Command (while enabled): `/nite state` prints the active tab, Blizzard's selected tab and whether the Auction House is open.
 
 #### `Debug:SetTint(shown)`
 
@@ -1778,7 +1780,7 @@ Debug:OnDisable()
 
 ## 1.5 Component ScanData (`Auctionite.Module.Auctions.ScanData`)
 
-Defined in `AuctioniteAuctions/ScanData.lua`. Not toggleable. Owns `AuctioniteDB` (`version` 1), initialized in `OnInitialize` with `Auctionite:InitSavedVariable`. The Scan and Stats components (see [todo.md](../todo.md)) will build on it.
+Defined in `AuctioniteAuctions/ScanData.lua`. Not toggleable. Owns `AuctioniteDB` (`version` 1), initialized in `OnInitialize` with `Auctionite:InitSavedVariable`. The planned Scan and Stats components will build on it.
 
 Data layout: `AuctioniteDB.ScanData[realmKey][itemKey] = { Time, Price, Quantity }` (`Time` from `GetServerTime()`, `Price` in copper).
 

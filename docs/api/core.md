@@ -1,16 +1,6 @@
 # Auctionite API: core
 
-Reference for the `Auctionite` global, the core, the module and component objects, enums, saved variables and XML templates. Each module has its own file: [frame.md](frame.md), [auctions.md](auctions.md), [charts.md](charts.md), [sync.md](sync.md). Blizzard APIs are in [blizzard-api.md](../blizzard-api.md); design decisions in [DESIGN.md](../../DESIGN.md); planned work in [todo.md](../todo.md).
-
-## Terms
-
-These three words are used strictly throughout the documentation and the code:
-
-| Term | Meaning | Examples |
-|---|---|---|
-| **core** | The `Auctionite` addon. It creates the `Auctionite` global, loads modules, and runs the `/auctionite` command (alias `/nite`). It also holds the API wrappers and `Util` that more than one module uses, and the Auctionite settings (Settings page and `/nite config`). | `Auctionite/Core.lua`, `Auctionite/Config.lua` |
-| **module** | An addon named `Auctionite<Name>` that the core loads if it is installed. It registers itself at `Auctionite.Module[Name]` and appends its commands to `/auctionite`. | AuctioniteFrame, AuctioniteAuctions, AuctioniteCharts, AuctioniteSync |
-| **component** | A piece inside a module, at `Auctionite.Module[Name][Component]`, with optional dependencies, toggle, settings and lifecycle. | `Auctionite.Module.Auctions.AH`, `Auctionite.Module.Frame.Widgets` |
+Reference for the `Auctionite` global, the core, the module and component objects, enums, saved variables and XML templates. Each module has its own file: [frame.md](frame.md), [auctions.md](auctions.md), [charts.md](charts.md), [sync.md](sync.md). Blizzard APIs are in [blizzard-api.md](../blizzard-api.md). Terms (core, module, component) and every design decision are in [DESIGN.md](../../DESIGN.md); this file only says how to use the API.
 
 ## Conventions
 
@@ -18,12 +8,11 @@ These three words are used strictly throughout the documentation and the code:
 - **Calling style:** the core and components use a colon (`AH:Browse()`); stateless helpers use a dot (`Auctionite.Util.FormatMoney()`, `Auctionite.SafeCall()`).
 - **`nite`:** code that uses the `Auctionite` global often aliases it locally with `local nite = Auctionite`. Examples do the same.
 - **Examples** are complete and minimal. Components of load-on-demand modules exist only once their module has loaded; load one with `/nite load <Name>`.
-- **Saved variable keys** are PascalCase; each saved variable's `version` field is lowercase.
-- **Names:** methods, data keys and everything on the `Auctionite` global are PascalCase; an object's own fields are camelCase (`component.isEnabled`, `chart.series`). The full rules are in [DESIGN.md](../../DESIGN.md#12-conventions).
+- **Names** follow [DESIGN.md](../../DESIGN.md#12-conventions): methods, data keys and everything on `Auctionite` are PascalCase; an object's own fields are camelCase.
 
 ## 1. Globals
 
-Besides the `Auctionite` table, the slash command and the saved variables, Auctionite's globals are frame names: **every frame Auctionite creates is named**, except the overlay that is hooked onto Blizzard's `AuctionHouseFrame` (and its tab containers and their panels).
+Besides the `Auctionite` table, the slash command and the saved variables, Auctionite's globals are frame names ([naming rule](../../DESIGN.md#51-the-global)).
 
 | Global | Type | Defined in | Purpose |
 |---|---|---|---|
@@ -80,7 +69,7 @@ for name, module in pairs(nite.Module) do print(name, module.addon) end
 
 #### API wrappers (`Auctionite.API`)
 
-One codebase runs on every client, so Blizzard functions that differ between clients and are used by more than one module are resolved once in the core. Module-specific wrappers live in their component (for example the chat wrappers in `Sync.Exchange`, the Auction House wrappers in `Auctions.AH`).
+Blizzard functions that differ between clients, resolved once at load ([design](../../DESIGN.md#3-one-codebase-for-every-client)). Module-specific wrappers are documented with their component.
 
 | Wrapper | Resolves to | Notes |
 |---|---|---|
@@ -90,6 +79,7 @@ One codebase runs on every client, so Blizzard functions that differ between cli
 | `API.IsAddOnDisabled(name)` | `GetAddOnEnableState` | Handles the `(name, character)` vs `(character, name)` argument order. |
 | `API.GetAutoCompleteRealms` | `C_AutoComplete.GetAutoCompleteRealms`, else the global | May be `nil`. |
 | `API.GetItemQualityColor` | `C_Item.GetItemQualityColor`, else the global | |
+| `API.GetItemInfo` | `C_Item.GetItemInfo`, else the global | Returns nothing until the client has the item data. |
 
 ```lua
 local API = Auctionite.API
@@ -143,7 +133,7 @@ nite:ResetConfig("Auctions", "AuctionFrame")
 
 #### State
 
-`Auctionite.State` holds runtime state that more than one module reads. It is never saved and is rebuilt every session; settings belong in `AuctioniteCFG`, private bookkeeping stays on the component. It has the same shape as `AuctioniteCFG`: `State.Auctionite` for the core, `State[Module]` per module (`module.state`) and `State[Module][Component]` per component (`component.state`). Keys are PascalCase.
+`Auctionite.State` is runtime state that more than one module reads, never saved, with the same shape as `AuctioniteCFG` ([design](../../DESIGN.md#6-saved-variables-state-and-enums)): `State[Module]` is `module.state`, `State[Module][Component]` is `component.state`.
 
 | Function | Description |
 |---|---|
@@ -169,7 +159,7 @@ print(nite:GetState("Auctions.AuctionFrame.ActiveTab"))
 
 #### Events and messages
 
-Two channels: events are WoW's, sent by the client; messages are Auctionite's, sent with `SendMessage` and listed in [2.4](#24-messages).
+Events are WoW's, sent by the client; messages are Auctionite's, sent with `SendMessage` and listed in [2.4](#24-messages) ([design](../../DESIGN.md#55-events-and-messages)).
 
 | Function | Description |
 |---|---|
@@ -423,13 +413,12 @@ Toc fields a module may declare:
 ## X-Auctionite-Messages: Attached, TabShown, TabHidden, ScanDataUpdated
 ```
 
-The core reads these fields from every installed module at login, loaded or not, so it knows what a module offers before the module's code runs.
+The core reads these fields from every installed module at login, loaded or not ([design](../../DESIGN.md#toc-fields)).
 
-- **`X-Auctionite-Module`:** required, value `1`. Without it the addon is not a module, even with the name prefix. Why: the prefix alone would let a foreign `Auctionite...` addon be loaded by the load triggers.
-- **`X-Auctionite-LoadOn`:** ALL_CAPS tokens are WoW events; other tokens are addon names whose `ADDON_LOADED` triggers the load one frame later (so `LoadAddOn` calls are never nested). A load-on-demand module without the field follows `Config.Auctionite.ModuleLoadPolicy` (`OnLogin` = `PLAYER_LOGIN`, `OnAuctionHouseShow` = `AUCTION_HOUSE_SHOW`, `Manual` = none). Why: the triggers stay with the module, so adding a module never touches the core.
-- **`X-Auctionite-Commands`:** typing one of these commands loads the module, which then registers and runs it. Why: a command of a module that is not loaded yet still works and is listed by `help`.
-- **`X-Auctionite-Messages`:** the messages the module sends. Registering or sending a name no one declared asserts; a name declared by two modules is reported and the first is kept. Why: a listener can load before the sender, or without it (Gallery listens for AuctionFrame's `Attached`), so names declared in Lua would come too late to tell a typo from a message of a module that has not loaded.
-- **Modules are always loaded by default.** Load-on-demand is used where it makes sense: AuctioniteFrame, AuctioniteAuctions, AuctioniteCharts and AuctioniteSync are load-on-demand.
+- **`X-Auctionite-Module`:** required, value `1`. Without it the addon is not a module, even with the name prefix.
+- **`X-Auctionite-LoadOn`:** ALL_CAPS tokens are WoW events; other tokens are addon names whose `ADDON_LOADED` triggers the load one frame later (so `LoadAddOn` calls are never nested). A load-on-demand module without the field follows `Config.Auctionite.ModuleLoadPolicy` (`OnLogin` = `PLAYER_LOGIN`, `OnAuctionHouseShow` = `AUCTION_HOUSE_SHOW`, `Manual` = none).
+- **`X-Auctionite-Commands`:** typing one of these commands loads the module, which then registers and runs it.
+- **`X-Auctionite-Messages`:** the messages the module sends. Registering or sending a name no one declared asserts; a name declared by two modules is reported and the first is kept.
 
 > **WARN:** Triggers and the policy are read when the core initializes; changes take effect after `/reload`.
 
@@ -510,7 +499,7 @@ Returned by `module:NewComponent(name, opts)`; reachable as `Auctionite.Module[N
 Option rules:
 
 - `NewComponent` asserts on an unknown `opts` key (a typo such as `togglable`), on `enabledByDefault = false` without `toggleable`, and on an `Enabled` key in `defaults` (reserved for the toggle).
-- A component that is not toggleable may not depend on a toggleable one: a cascade would switch it off anyway. This needs the dependency resolved, so it is reported once and the component is skipped (`broken`), like an unknown dependency.
+- A component that is not toggleable and depends on a toggleable one is reported once and skipped (`broken`), like an unknown dependency.
 
 | Field | Type | Meaning |
 |---|---|---|
@@ -550,7 +539,7 @@ These work only while the component is enabled, so call them from `OnEnable` or 
 | `component:Hook(object, method, fn)` | `hooksecurefunc(object, method, ...)`; the handler runs as `fn(component, ...)` only while the component is enabled. |
 | `component:HookScript(frame, script, fn)` | `frame:HookScript(script, ...)`, with the same rules as `Hook`. |
 
-WoW cannot delete a frame or remove a hook before `/reload`; these make off mean hidden and inactive. Call them at any time. `Hook` and `HookScript` install one real hook per component and target; a later call for the same target replaces the handler, so calling them from `OnEnable` does not stack hooks.
+Call them at any time ([why off means hidden](../../DESIGN.md#54-components)). `Hook` and `HookScript` install one real hook per component and target; a later call for the same target replaces the handler, so calling them from `OnEnable` does not stack hooks.
 
 | Optional method | Called |
 |---|---|
@@ -590,7 +579,7 @@ nite:RegisterCommand("greet", function() Greeter:OnShow() end, "print the greeti
 
 ## 5. Enums
 
-Each enum is defined at the top of the file that uses it and appended to `Auctionite.Enums` with `Auctionite:AddEnums` when that file loads, so a module's enums exist only while the module is loaded.
+Enums are added with `Auctionite:AddEnums` when their file loads, so a module's enums exist only while the module is loaded.
 
 | Enum | Values | Defined in |
 |---|---|---|

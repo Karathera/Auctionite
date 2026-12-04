@@ -88,6 +88,7 @@ end
 API.GetAutoCompleteRealms = (C_AutoComplete and C_AutoComplete.GetAutoCompleteRealms) or _G.GetAutoCompleteRealms
 
 API.GetItemQualityColor = (C_Item and C_Item.GetItemQualityColor) or _G.GetItemQualityColor
+API.GetItemInfo = (C_Item and C_Item.GetItemInfo) or _G.GetItemInfo
 
 ---------------------------------------------------------------------------
 -- Util: helpers used by more than one module
