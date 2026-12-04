@@ -1398,7 +1398,7 @@ print(AuctionFrame.blizzard ~= nil)
 
 #### State `Auctions.AuctionFrame.ActiveTab` : `string?` and `.Attached` : `boolean?`
 
-Key of the tab shown now (`nil` while the component is disabled), and whether the overlay is attached to `AuctionHouseFrame`. Both are set with `Auctionite:SetState`, so `StateChanged` is sent for them.
+Key of the tab shown now (`nil` while the component is disabled), and whether the overlay is attached to `AuctionHouseFrame`. Both are set with `self:SetState`, so `StateChanged` is sent for them.
 
 ```lua
 local AuctionFrame = Auctionite.Module.Auctions.AuctionFrame
@@ -1517,7 +1517,7 @@ AuctionFrame:Layout()
 
 #### `AuctionFrame:SetLayout(side, pixels)`
 
-Changes one inset and re-anchors.
+Changes one inset through `self:SetConfig("Layout." .. side, pixels)`, so `ConfigChanged` is sent and `ApplyConfig` re-anchors.
 
 | Parameter | Type | Description |
 |---|---|---|

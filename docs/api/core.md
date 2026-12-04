@@ -127,16 +127,18 @@ Auctionite:Warn("price looks wrong:", 12345)
 |---|---|
 | `Auctionite:InitSavedVariable(globalName, version, defaults?, migrations?)` | Creates the saved variable if needed, checks its `version` (a positive integer), runs `migrations[from]` steps up to `version`, merges `defaults`, and returns it. A newer version on disk is left untouched with a warning. Used by the core for `AuctioniteCFG` and by AuctioniteAuctions for `AuctioniteDB`. |
 | `Auctionite:InitializeConfig()` | Initializes `AuctioniteCFG` and the core group `AuctioniteCFG.Auctionite`. Idempotent. |
-| `Auctionite:GetConfig()` | `AuctioniteCFG.Auctionite` (the core's settings). |
+| `Auctionite:GetConfig(path?)` | Without `path`: `AuctioniteCFG.Auctionite` (the core's settings). With a dotted path from the root of `AuctioniteCFG` (`"Auctions.AuctionFrame.Layout.Top"`): that value, or `nil`. |
+| `Auctionite:SetConfig(path, value)` | The one way to change a setting. The path must exist (defaults create every key) and is exact case; the value must keep the key's type (and be a valid value for enum options); a table is never set whole. Sends `ConfigChanged (path, value, old)` on a real change and runs the owning component's `ApplyConfig`. `<Module>.<Component>.Enabled` goes through `EnableComponent` / `DisableComponent`. Asserts on a mistake; returns `ok, reason?`. |
 | `Auctionite:ResetConfig(moduleName?, componentName?)` | Resets the core settings (no arguments), every component of a module, or one component. Tables are wiped in place; components keep `Enabled`. Calls each reset component's `ApplyConfig`, then sends `ConfigReset`. Returns `false` for an unknown name. |
 
 ```lua
 local nite = Auctionite
-nite:GetConfig().ShowLoginMessage = false
+nite:SetConfig("Auctionite.ShowLoginMessage", false)
+print(nite:GetConfig("Auctions.AuctionFrame.Layout.Top"))
 nite:ResetConfig("Auctions", "AuctionFrame")
 ```
 
-> **WARN:** Never replace a config table with a new one; components hold references to theirs.
+> **WARN:** Never replace a config table with a new one; components hold references to theirs. Write through `SetConfig`; a direct write skips `ConfigChanged` and `ApplyConfig`.
 
 #### State
 
@@ -144,7 +146,7 @@ nite:ResetConfig("Auctions", "AuctionFrame")
 
 | Function | Description |
 |---|---|
-| `Auctionite:GetState(path)` | Value at a dotted path such as `"Auctions.AH.IsOpen"`, or `nil`. |
+| `Auctionite:GetState(path)` | Value at a dotted path such as `"Auctions.AH.IsOpen"` (exact case), or `nil`. |
 | `Auctionite:SetState(path, value)` | Sets the value (creating intermediate tables) and sends `StateChanged (path, value, old)`. Returns `false` without sending when the value is unchanged. |
 
 | Path | Type | Set by |
@@ -383,7 +385,7 @@ The core declares the first seven; AuctioniteAuctions declares the rest in its t
 | `ModuleLoaded` | `name` | core, after a module's components initialized |
 | `ComponentEnabled` | `fullName` | `EnableComponent` |
 | `ComponentDisabled` | `fullName` | `DisableComponent` |
-| `ConfigChanged` | `path, value` | core settings page and `/nite config` (`path` like `"Auctions.AuctionFrame.Layout.Top"`) |
+| `ConfigChanged` | `path, value, old` | `SetConfig`, used by the settings page and `/nite config` (`path` like `"Auctions.AuctionFrame.Layout.Top"`) |
 | `ConfigReset` | `moduleName, componentName?` | `ResetConfig` |
 | `StateChanged` | `path, value, old` | `SetState` |
 | `ScanDataUpdated` | `realmKey, changedCount, source` | `Auctions.ScanData:NotifyUpdated` |
@@ -447,14 +449,14 @@ Defined in `Auctionite/Config.lua` and `Auctionite/Frames/ConfigPanel.xml` (core
 | `Auctionite:OpenSettings()` | Opens the Settings window on the page. |
 | `Auctionite.SettingsPage`, `Auctionite.SettingsCategory` | The page (`AuctioniteSettingsPage`, from `AuctioniteConfigPanelTemplate`) and its category. |
 
-**`/nite config`:** paths are dotted and case-insensitive from the root of `AuctioniteCFG`, for example `Auctionite.LogLevel` or `Auctions.AuctionFrame.Layout.Top`.
+**`/nite config`:** paths are dotted from the root of `AuctioniteCFG`, for example `Auctionite.LogLevel` or `Auctions.AuctionFrame.Layout.Top`. Typed paths ignore case; the command then calls `SetConfig` with the exact path.
 
 | Command | Action |
 |---|---|
 | `/nite config` | Open the Settings page. |
 | `/nite config list` | Print every saved option. |
 | `/nite config <path>` | Print an option, or every option under a group. |
-| `/nite config <path> <value>` | Set an existing option. Booleans accept `true/false/on/off/1/0`; enum options accept key names. `<Module>.<Component>.Enabled` enables or disables the component; other options of a component call its `ApplyConfig`. The root `version` key is not reachable. Sends `ConfigChanged`; changing `Auctionite.ModuleLoadPolicy` prints that it takes effect after `/reload`. |
+| `/nite config <path> <value>` | Set an existing option. Booleans accept `true/false/on/off/1/0`; enum options accept key names. `<Module>.<Component>.Enabled` enables or disables the component, also one that was never toggled; other options of a component call its `ApplyConfig`. The root `version` key is not reachable. Goes through `SetConfig`; changing `Auctionite.ModuleLoadPolicy` prints that it takes effect after `/reload`. |
 | `/nite config reset [Module[.Component]]` | Reset the core settings, a module's components or one component. |
 
 | Member | Description |
@@ -519,7 +521,7 @@ Option rules:
 | `waitingForDeps` | `boolean?` | Off because a dependency is off; comes back with it. |
 | `broken` | `string?` | Why the component is skipped (unknown or circular dependency, or always on with a toggleable dependency); `nil` when fine. |
 | `config` | `table` | `AuctioniteCFG[Module][Component]`; toggleable components also store `Enabled` here. |
-| `state` | `table` | `Auctionite.State[Module][Component]`; write with `Auctionite:SetState`. |
+| `state` | `table` | `Auctionite.State[Module][Component]`; write with `component:SetState`. |
 | `events`, `messages`, `timers` | `table` | Event handlers, message handlers and timers registered with the methods below; cleared on disable. |
 | `frames` | `table` | Frames given to `OwnFrame`; the value is `true` while the core keeps the frame hidden. |
 | `hooks` | `table` | Current handlers of `Hook` and `HookScript`, per target. |
@@ -530,6 +532,8 @@ Option rules:
 | `component:UnregisterEvent(event)` | Removes the component's handlers for `event`. |
 | `component:RegisterMessage(name, fn)` | Like `Auctionite:RegisterMessage` with the component as owner: `fn(component, ...)`. |
 | `component:UnregisterMessage(name)` | Removes the component's handlers for `name`. |
+| `component:GetState(key)`, `component:SetState(key, value)` | `Auctionite:GetState` / `SetState` with `key` relative to the component: `self:SetState("ActiveTab", "buy")` writes `Auctions.AuctionFrame.ActiveTab`. Work at any time. |
+| `component:GetConfig(key)`, `component:SetConfig(key, value)` | `Auctionite:GetConfig` / `SetConfig` with `key` relative to the component: `self:SetConfig("Layout.Top", 30)`. Work at any time. |
 | `component:After(seconds, fn)` | Calls `fn(component)` once after `seconds`. Returns a handle with `:Cancel()`. |
 | `component:NewTicker(seconds, fn, iterations?)` | Calls `fn(component)` every `seconds`, `iterations` times or until cancelled. Returns a handle with `:Cancel()`. |
 
@@ -573,7 +577,7 @@ end
 nite:RegisterCommand("greet", function() Greeter:OnShow() end, "print the greeting", Greeter)
 ```
 
-> **WARN:** `Enabled` is reserved in a toggleable component's config. `RegisterEvent`, `UnregisterEvent`, `RegisterMessage`, `UnregisterMessage`, `After`, `NewTicker`, `OwnFrame`, `Hook` and `HookScript` are component methods; a component must not define its own functions with these names.
+> **WARN:** `Enabled` is reserved in a toggleable component's config. `RegisterEvent`, `UnregisterEvent`, `RegisterMessage`, `UnregisterMessage`, `GetState`, `SetState`, `GetConfig`, `SetConfig`, `After`, `NewTicker`, `OwnFrame`, `Hook` and `HookScript` are component methods; a component must not define its own functions with these names.
 
 > **WARN:** `component:UnregisterEvent(event)`, `component:UnregisterMessage(name)` and the cleanup on disable also remove handlers registered with `Auctionite:RegisterEvent(event, fn, component)` or `Auctionite:RegisterMessage(name, fn, component)`, because they match by owner.
 

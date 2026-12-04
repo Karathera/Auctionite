@@ -42,7 +42,7 @@ end
 
 function AuctionFrame:OnDisable()
     self:RestoreBlizzard()
-    nite:SetState(self.fullName .. ".ActiveTab", nil)
+    self:SetState("ActiveTab", nil)
 end
 
 function AuctionFrame:ApplyConfig()
@@ -77,7 +77,7 @@ function AuctionFrame:TryAttach()
     self:Layout()
     self:InstallHooks()
     self:Refresh()
-    nite:SetState(self.fullName .. ".Attached", true)
+    self:SetState("Attached", true)
     nite:SendMessage("Attached", self.frame, ah)
 end
 
@@ -89,9 +89,9 @@ function AuctionFrame:Layout()
     self.frame:SetPoint("BOTTOMRIGHT", ah, "BOTTOMRIGHT", -layout.Right, layout.Bottom)
 end
 
+-- WARN: goes through SetConfig, so ConfigChanged is sent and ApplyConfig re-anchors the frame.
 function AuctionFrame:SetLayout(side, pixels)
-    self.config.Layout[side] = pixels
-    self:Layout()
+    self:SetConfig("Layout." .. side, pixels)
 end
 
 local function HideIfHiding(component, content)
@@ -153,7 +153,7 @@ function AuctionFrame:ActivateTab(key)
             nite:SendMessage("TabHidden", otherKey, container)
         end
     end
-    nite:SetState(self.fullName .. ".ActiveTab", key)
+    self:SetState("ActiveTab", key)
     local container = self.tabs[key]
     if not container:IsShown() then
         container:Show()

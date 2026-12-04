@@ -268,8 +268,15 @@ function nite:InitializeConfig()
     return self.Config
 end
 
-function nite:GetConfig()
-    return self.Config[addonName]
+-- WARN: without a path this returns the core's settings table (Auctionite.*), as before paths existed.
+function nite:GetConfig(path)
+    if path == nil then return self.Config[addonName] end
+    local value = self.Config
+    for part in path:gmatch("[^%.]+") do
+        if type(value) ~= "table" then return nil end
+        value = value[part]
+    end
+    return value
 end
 
 -- WARN: components that cache settings define ApplyConfig(); it runs after a reset or a /nite config change.
@@ -545,6 +552,13 @@ function ComponentMethods:UnregisterMessage(name)
     nite:UnregisterMessage(name, self)
     self.messages[name] = nil
 end
+
+-- WARN: keys are relative to the component: self:SetState("ActiveTab", key) writes the State path
+-- <Module>.<Component>.ActiveTab. A component writes only its own state and config; reading others is fine.
+function ComponentMethods:GetState(key) return nite:GetState(self.fullName .. "." .. key) end
+function ComponentMethods:SetState(key, value) return nite:SetState(self.fullName .. "." .. key, value) end
+function ComponentMethods:GetConfig(key) return nite:GetConfig(self.fullName .. "." .. key) end
+function ComponentMethods:SetConfig(key, value) return nite:SetConfig(self.fullName .. "." .. key, value) end
 
 local function StartTimer(component, seconds, fn, iterations)
     local timers, handle = component.timers, {}
