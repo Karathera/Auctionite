@@ -3,10 +3,10 @@
 local nite = Auctionite
 local Auctions = nite.Module.Auctions
 
--- WARN: the overlay targets Blizzard_AuctionHouseUI, which only clients with C_AuctionHouse load; Classic Era
--- and TBC Anniversary use the legacy AuctionFrame until the Legacy overlay exists (step 6).
+-- WARN: the overlay targets Blizzard_AuctionHouseUI, which only Modern-backend clients load. Classic Era and
+-- TBC Anniversary keep Blizzard's legacy AuctionFrame until a Legacy overlay exists.
 local AuctionFrame = Auctions:NewComponent("AuctionFrame", {
-   requires = { "C_AuctionHouse" },
+   requires = { "Auctionite.Module.Auctions.AH.ModernAPI" },
    toggleable = true,
    description = "Overlays AuctionHouseFrame and owns the tab containers",
    defaults = {

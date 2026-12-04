@@ -26,13 +26,43 @@ Auctionite is a toolkit for building a custom Auction House UI:
 Auctionite runs unchanged on **Retail, WoW Forever, Cata / MoP Classic and Classic Era and TBC Anniversary**. There are no per-client copies of any file.
 
 - **Wrappers:** Blizzard functions that differ between clients are resolved once, at file load, behind a wrapper. Wrappers that more than one module needs live in the core (`Auctionite.API`: addon functions, realm list, item quality colour); module-specific ones live in their component (chat in `Sync.Exchange`, the Auction House in `Auctions.AH`). There are no `pcall` chains around verified APIs.
-- **Backends:** where clients differ in whole systems, a component selects a backend. `Auctions.AH` uses `C_AuctionHouse` (`Modern`) on Retail, Forever and Cata / MoP Classic. Classic Era and TBC Anniversary have the legacy Auction House API (`Legacy`); that backend and an overlay for its `AuctionFrame` are not written yet, so on those clients AuctioniteAuctions loads, warns, and leaves Blizzard's Auction House alone.
-- **Missing APIs switch a component off, not the addon.** A component lists the client globals it needs in `requires` (`requires = { "C_AuctionHouse" }`, dotted paths allowed). The core checks them once, when the component is created. If one is missing, the component is unsupported: it is not initialized or enabled, cannot be toggled on that client, its dependants are unsupported too, and `/nite modules` shows `x unsupported (needs C_AuctionHouse)`. It is not reported as an error, because it is expected on that client. Small differences still go behind a wrapper with a fallback; `requires` is for a feature that cannot work without the API. AuctionFrame requires `C_AuctionHouse`, so on Classic Era and TBC Anniversary the overlay, Tabs and Debug are unsupported while AH and ScanData run. Why: a component that hits a missing API at runtime errors on every use, and each component checked for itself in its own way (AH warned, its wrappers threw); one declared list lets the core skip it cleanly and tell the player why.
+- **Game type:** `Auctionite.API.Client` (`Enums.GameClient`) is resolved once at load from `WOW_PROJECT_ID`: 1 `Mainline` (Retail and Forever), 2 `Vanilla` (Classic Era), 5 `TBC` (TBC Anniversary), 14 `Cata`, 19 `Mists`. Any other project leaves it `nil`. The numbers are the `WOW_PROJECT_*` values in the dumps; that Forever reports 1 and TBC Anniversary reports 5 is **verify in game**. Why: the presence of a namespace does not say which system a client uses, since a client can carry part of a namespace it does not use; the game type does.
+- **Backends:** where clients differ in whole systems, a component selects a backend from the game type. `Auctions.AH` uses `C_AuctionHouse` (`Modern`) on `Mainline`, `Cata` and `Mists`, and the legacy Auction House API (`Legacy`) on `Vanilla` and `TBC`. An unknown game type falls back to the presence of `C_AuctionHouse`. The Legacy backend and an overlay for Blizzard's legacy `AuctionFrame` are not written yet, so on Classic Era and TBC Anniversary AuctioniteAuctions loads, warns, and leaves Blizzard's Auction House alone.
+
+```mermaid
+flowchart TD
+    P(["WOW_PROJECT_ID"]):::event --> C["API.Client, resolved at load"]:::core
+    C --> D{"game type"}:::decision
+    D -->|"Mainline, Cata, Mists"| H{"C_AuctionHouse exists"}:::decision
+    D -->|"nil: unknown project"| H
+    D -->|"Vanilla, TBC"| L["AH.Backend = Legacy<br/>AH.ModernAPI = nil"]:::planned
+    H -->|"yes"| M["AH.Backend = Modern<br/>AH.ModernAPI = C_AuctionHouse"]:::toggle
+    H -->|"no"| L
+    M --> O[["AuctionFrame, Tabs, Debug supported"]]:::toggle
+    L --> U["AuctionFrame, Tabs, Debug unsupported<br/>AH wrappers error"]:::error
+    subgraph Legend
+        L1(["client global"]):::event
+        L2["core step"]:::core
+        L3{"choice"}:::decision
+        L4["Modern backend"]:::toggle
+        L5["Legacy backend, not written yet"]:::planned
+        L6["result on the Legacy backend"]:::error
+    end
+    classDef core fill:#0072B2,stroke:#0072B2,color:#fff
+    classDef toggle fill:#E69F00,stroke:#000,color:#000
+    classDef planned fill:#DDDDDD,stroke:#000,color:#000,stroke-dasharray:5 5
+    classDef event fill:#009E73,stroke:#000,color:#000
+    classDef decision fill:#F0E442,stroke:#000,color:#000
+    classDef error fill:#D55E00,stroke:#000,color:#000
+    style Legend fill:none
+```
+
+- **Missing APIs switch a component off, not the addon.** A component lists the client globals it needs in `requires` (`requires = { "C_AuctionHouse" }`, dotted paths allowed). The core checks them once, when the component is created. If one is missing, the component is unsupported: it is not initialized or enabled, cannot be toggled on that client, its dependants are unsupported too, and `/nite modules` shows `x unsupported (needs C_AuctionHouse)`. It is not reported as an error, because it is expected on that client. Small differences still go behind a wrapper with a fallback; `requires` is for a feature that cannot work without the API. AuctionFrame requires `Auctionite.Module.Auctions.AH.ModernAPI`, which AH sets only on the Modern backend, so on Classic Era and TBC Anniversary the overlay, Tabs and Debug are unsupported while AH and ScanData run. Why: a component that hits a missing API at runtime errors on every use, and each component checked for itself in its own way (AH warned, its wrappers threw); one declared list lets the core skip it cleanly and tell the player why.
 - **Templates are checked before release, not at runtime.** Every Blizzard template Auctionite inherits must exist in every client's dump; `tools/check-dumps.sh` checks it. Why: the templates a client has are fixed by its build, so a check against each dump before release finds a missing one before a player does, at no cost at runtime. `C_XMLUtil.GetTemplateInfo` exists in every dump, so `requires` could check templates at runtime if a template ever differs between builds of one client.
 - **A failing `OnEnable` switches its component off.** The core releases what it registered, keeps it off and shows `! error (OnEnable error)` in `/nite modules`; `/nite enable` or `/reload` tries again, a cascade does not. Why: the error was caught, but the component counted as on while half set up.
 - **Load-time safety:** code that runs when a file loads must not touch an API that some client lacks (a test caught `Enum.AuctionHouseTimeLeftBand` being indexed at load on clients without `C_AuctionHouse`).
 - **One toc per addon** with one comma-separated Interface line: `## Interface: 11509, 16001, 20506, 40402, 50500, 120107` (Classic Era, Forever, TBC Anniversary, Cata Classic, MoP Classic, Retail). The Classic Era, Forever, TBC Anniversary and Retail numbers come from the dump versions (1.15.9, 1.60.1, 2.5.6, 12.1.7); Cata and Mists have no dump of their own and are **verify in game**. The line is updated when a client patches. Whether every client accepts a comma-separated line is **verify in game** (Blizzard's tocs in the dumps carry placeholder numbers); a client that does not only shows the addons as out of date. Why: one file per addon to maintain. Per-client tocs (`_Mainline`, `_TBC`, `_Classic`, as Blizzard uses) would repeat the same file list five or six times, and no client needs a different file list yet.
-- **Source of truth:** Blizzard-facing code is checked against `BlizzardInterfaceCode_forever_1_60_1_71037.zip` (WoW Forever 1.60.1, build 71037). Other clients have no dump in the project, so their behaviour is **verify in game**.
+- **Source of truth:** Blizzard-facing code is checked against the dumps in `tools/dumps/`: Retail 12.1.7, Forever 1.60.1, Classic Era 1.15.9 and TBC Anniversary 2.5.6 (`tools/check-dumps.sh`). The Classic Era and TBC Anniversary dumps are one shared classic tree with Vanilla, TBC, Cata and Mists variants and no API documentation per flavor, so which classic client has an API is **verify in game**.
 
 | Difference | Handling |
 |---|---|
@@ -48,7 +78,7 @@ Auctionite runs unchanged on **Retail, WoW Forever, Cata / MoP Classic and Class
 | `ItemButtonMixin:SetItemButtonTexture` and `:SetItemButtonQuality` only on Retail and Forever | The globals `SetItemButtonTexture`, `SetItemButtonQuality` and `SetItemButtonCount`, which every client has; on Retail they forward to the mixin. |
 | `C_AuctionHouse.GetItemKeySampleLink` missing on Cata and Mists Classic | `AH:GetItemKeySampleLink` returns the item's base link there (no suffix or bonus IDs; `nil` until the item is cached). |
 | `C_ChatInfo` vs globals; `SendAddonMessage` returns nothing, a boolean or `Enum.SendAddonMessageResult` | Normalized to `Enums.SyncSendResult` in `Sync.Exchange`. |
-| `C_AuctionHouse` vs the legacy Auction House API | `Auctions.AH` backend switch. |
+| `C_AuctionHouse` vs the legacy Auction House API | `Auctions.AH` backend switch by game type (`API.Client`). |
 
 Addon state is decided in a fixed order: exists, loaded, disabled, load-on-demand, otherwise unloaded. `IsAddOnLoaded` is false for both disabled and unloaded load-on-demand addons, and a disabled load-on-demand addon must not be reported as loadable. `GetAddOnInfo` is not used for state because its return shape and reason strings changed across clients.
 
@@ -480,5 +510,6 @@ The starting point for the Charts feature.
 | Every addon named `Auctionite<Name>` was a module. | The name prefix and `## X-Auctionite-Module: 1` in the toc (redesign step 3). |
 | Object fields mixed camelCase and PascalCase (`chart.Series`, `Exchange.RealmKey` next to `component.isEnabled`). | Object fields camelCase; methods, data keys, exports and the global PascalCase (redesign step 3). |
 | Each component checked for missing client APIs itself (AH warned and its wrappers threw); an `OnEnable` that threw left its component counted as on. | `requires` in `NewComponent` and an unsupported state; a failed `OnEnable` switches the component off (redesign step 4). |
+| `Auctions.AH` chose the Modern backend whenever `C_AuctionHouse` existed; AuctionFrame required `C_AuctionHouse`. | The backend follows the game type from `WOW_PROJECT_ID` (`API.Client`); AuctionFrame requires `AH.ModernAPI` (redesign step 4). |
 | Retail-only (v0.1.0) or Forever-only (v0.2.0) code. | One codebase for Retail, Forever, Cata / MoP Classic, Classic Era, with wrappers and an AH backend switch. |
 | v0.2.0: categories from item classes, tab from display mode, fallback template chains, many small files. | Checked against the Forever dump (see the v0.2.0 history in git). |

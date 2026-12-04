@@ -124,6 +124,8 @@ function H.NewPeer(name, opts)
    env.C_Timer = { After = function(d, fn) timer(d, fn) end, NewTimer = function(d, fn) return timer(d, fn) end, NewTicker = function(d, fn) return timer(d, fn, d) end }
    -- opts.legacyAH: a client without C_AuctionHouse (Classic Era, TBC Anniversary)
    if not opts.legacyAH then env.C_AuctionHouse = {} end
+   -- opts.projectID: WOW_PROJECT_ID (default 1, Mainline); false leaves it nil
+   if opts.projectID ~= false then env.WOW_PROJECT_ID = opts.projectID or 1 end
    env.C_ChatInfo = {
       RegisterAddonMessagePrefix = function() return 0 end,
       InChatMessagingLockdown = function() return false end,

@@ -25,6 +25,13 @@ local Enums = {
       OnLogin            = 1,
       OnAuctionHouseShow = 2,
    },
+   GameClient = {
+      Mainline = 1,
+      Vanilla  = 2,
+      TBC      = 3,
+      Cata     = 4,
+      Mists    = 5,
+   },
 }
 
 nite.Enums = {}
@@ -89,6 +96,19 @@ API.GetAutoCompleteRealms = (C_AutoComplete and C_AutoComplete.GetAutoCompleteRe
 
 API.GetItemQualityColor = (C_Item and C_Item.GetItemQualityColor) or _G.GetItemQualityColor
 API.GetItemInfo = (C_Item and C_Item.GetItemInfo) or _G.GetItemInfo
+
+-- WARN: the game type is read from WOW_PROJECT_ID, not from which APIs exist: a client can carry part of a
+-- namespace it does not use. The numbers are the WOW_PROJECT_* values in the Blizzard dumps; literals because
+-- a missing WOW_PROJECT_* global would make a nil table key. Retail and Forever both report Mainline.
+-- An unknown project leaves API.Client nil and callers fall back to feature checks.
+local PROJECT_CLIENTS = {
+   [1]  = Enums.GameClient.Mainline,
+   [2]  = Enums.GameClient.Vanilla,
+   [5]  = Enums.GameClient.TBC,
+   [14] = Enums.GameClient.Cata,
+   [19] = Enums.GameClient.Mists,
+}
+API.Client = PROJECT_CLIENTS[WOW_PROJECT_ID]
 
 ---------------------------------------------------------------------------
 -- Util: helpers used by more than one module
