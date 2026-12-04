@@ -123,7 +123,7 @@ local function backendFor(peerName, projectID, legacyAH)
    local module = peer.Auctionite.Module.Auctions
    return peer.Auctionite:GetEnumKey(peer.Auctionite.Enums.AuctionHouseBackend, module.AH.Backend), module
 end
-for projectID, expected in pairs({ [1] = "Modern", [14] = "Modern", [19] = "Modern", [2] = "Legacy",
+for projectID, expected in pairs({ [1] = "Modern", [18] = "Modern", [14] = "Modern", [19] = "Modern", [2] = "Legacy",
                                    [5] = "Legacy", [99] = "Modern" }) do
    local backend = backendFor("Q" .. projectID, projectID)
    assert(backend == expected, "project " .. projectID .. ": " .. tostring(backend))
@@ -144,7 +144,8 @@ local function housePeer(peerName, opts)
    local peer = H.NewPeer(peerName, opts)
    return peer, peer.Auctionite.Module.Auctions
 end
-for projectID, split in pairs({ [1] = false, [99] = false, [2] = true, [5] = true, [14] = true, [19] = true }) do
+for projectID, split in pairs({ [1] = false, [99] = false, [2] = true, [5] = true, [18] = true, [14] = true,
+                                [19] = true }) do
    local _, module = housePeer("H" .. projectID, { projectID = projectID, faction = "Horde" })
    local expected = split and "Realm-Horde" or "Realm-Shared"
    assert(module.AH:GetHouseKey() == expected, "home house for project " .. projectID)

@@ -155,7 +155,8 @@ assert(env3.AuctioniteCFG.version == 99)
 -- game type from WOW_PROJECT_ID; an unknown or missing project leaves API.Client nil
 local GameClient = nite.Enums.GameClient
 for projectID, client in pairs({ [1] = GameClient.Mainline, [2] = GameClient.Vanilla, [5] = GameClient.TBC,
-                                 [14] = GameClient.Cata, [19] = GameClient.Mists, [11] = false }) do
+                                 [14] = GameClient.Cata, [19] = GameClient.Mists, [18] = GameClient.Forever,
+                                 [11] = false }) do
    local peer = H.NewPeer("P" .. projectID,
       { files = files, addons = {}, cfg = { version = 1 }, projectID = projectID })
    assert(peer.Auctionite.API.Client == (client or nil), "project " .. projectID)

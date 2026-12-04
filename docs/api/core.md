@@ -514,7 +514,7 @@ Option rules:
 | `waitingForDeps` | `boolean?` | Off because a dependency is off; comes back with it. |
 | `broken` | `string?` | Why the component is skipped (unknown or circular dependency, or always on with a toggleable dependency); `nil` when fine. |
 | `missing` | `string?` | The first `requires` entry the client lacks. |
-| `unsupported` | `string?` | Why the component cannot run on this client (`"needs C_AuctionHouse"`, `"needs unsupported component Auctions.AuctionFrame"`); skipped like `broken`, but not reported as an error. |
+| `unsupported` | `string?` | Why the component cannot run on this client (`"needs Auctionite.Module.Auctions.AH.ModernAPI"`, `"needs unsupported component Auctions.AuctionFrame"`); skipped like `broken`, but not reported as an error. |
 | `failed` | `string?` | Set when `OnEnable` threw; the component is off. Cleared by the next enable. |
 | `config` | `table` | `AuctioniteCFG[Module][Component]`; toggleable components also store `Enabled` here. |
 | `state` | `table` | `Auctionite.State[Module][Component]`; write with `component:SetState`. |
@@ -588,7 +588,7 @@ Enums are added with `Auctionite:AddEnums` when their file loads, so a module's 
 | `LogLevel` | `Debug` 1, `Info` 2, `Warning` 3, `Error` 4, `None` 5 | `Auctionite/Core.lua` |
 | `ModuleState` | `Missing` 0, `Disabled` 1, `Loaded` 2, `Unloaded` 3, `LoadOnDemand` 4, `Loading` 5, `Failed` 6 | `Auctionite/Core.lua` |
 | `ModuleLoadPolicy` | `Manual` 0, `OnLogin` 1, `OnAuctionHouseShow` 2 | `Auctionite/Core.lua` |
-| `GameClient` | `Mainline` 1, `Vanilla` 2, `TBC` 3, `Cata` 4, `Mists` 5 | `Auctionite/Core.lua` |
+| `GameClient` | `Mainline` 1, `Vanilla` 2, `TBC` 3, `Cata` 4, `Mists` 5, `Forever` 6 | `Auctionite/Core.lua` |
 | `AuctionDuration` | `Short` 1, `Medium` 2, `Long` 3 (also `AH.Duration`) | `AuctioniteAuctions/AH.lua` |
 | `AuctionHouseBackend` | `Modern` 1, `Legacy` 2 | `AuctioniteAuctions/AH.lua` |
 | `AuctionHouse` | `Shared` 1, `Alliance` 2, `Horde` 3, `Neutral` 4 | `AuctioniteAuctions/AH.lua` |

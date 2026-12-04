@@ -12,7 +12,7 @@ Load-on-demand. `## Dependencies: Auctionite, AuctioniteFrame`; `## SavedVariabl
 | `AuctionFrame` | yes (on) | - | `/nite layout` |
 | `Tabs` | yes (on) | `AuctionFrame` | - |
 | `Debug` | yes (**off**) | `AuctionFrame` | `/nite state` |
-| `ScanData` | no | - | - |
+| `ScanData` | no | `AH` | - |
 
 ## 1.1 Component AH (`Auctionite.Module.Auctions.AH`)
 
@@ -132,7 +132,7 @@ print(AH:IsOpen())
 
 #### House key
 
-`AH.SplitHouses` is `true` on clients whose Auction Houses are split by faction (`Enums.GameClient` `Vanilla`, `TBC`, `Cata`, `Mists`; **verify in game**). A house key is `Util.GetRealmKey()` and the house name, as in `Firemaw-Horde` or `Draenor-Shared`. Design: [DESIGN.md](../../DESIGN.md#83-scandata-scan-and-stats).
+`AH.SplitHouses` is `true` on clients whose Auction Houses are split by faction (`Enums.GameClient` `Vanilla`, `TBC`, `Forever`, `Cata`, `Mists`; Cata and Mists **verify in game**). A house key is `Util.GetRealmKey()` and the house name, as in `Firemaw-Horde` or `Draenor-Shared`. Design: [DESIGN.md](../../DESIGN.md#83-scandata-scan-and-stats).
 
 | Member | Returns |
 |---|---|
@@ -1402,7 +1402,7 @@ AH:Browse({ categories = categories, filters = filters })
 
 ## 1.2 Component AuctionFrame (`Auctionite.Module.Auctions.AuctionFrame`)
 
-Defined in `AuctioniteAuctions/AuctionFrame.lua`. Toggleable (`/nite disable AuctionFrame`), enabled by default, no dependencies. `requires = { "C_AuctionHouse" }`: on Classic Era and TBC Anniversary it is unsupported, and so are Tabs and Debug, which depend on it. It attaches the overlay frame (an unnamed instance of `AuctioniteAuctionFrameTemplate`, `AuctionFrame.frame`) to Blizzard's `AuctionHouseFrame`, hides Blizzard's tab content and shows one container per tab.
+Defined in `AuctioniteAuctions/AuctionFrame.lua`. Toggleable (`/nite disable AuctionFrame`), enabled by default, no dependencies. `requires = { "Auctionite.Module.Auctions.AH.ModernAPI" }`: on the Legacy backend (Classic Era and TBC Anniversary) it is unsupported, and so are Tabs and Debug, which depend on it. It attaches the overlay frame (an unnamed instance of `AuctioniteAuctionFrameTemplate`, `AuctionFrame.frame`) to Blizzard's `AuctionHouseFrame`, hides Blizzard's tab content and shows one container per tab.
 
 Saved settings (`AuctionFrame.config` = `AuctioniteCFG.Auctions.AuctionFrame`, defaults): `HideBlizzardContent = true`, `Layout = { Left = 4, Right = 4, Top = 29, Bottom = 27 }`.
 
