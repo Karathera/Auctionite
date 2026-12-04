@@ -1,0 +1,35 @@
+# Auctionite API: AuctioniteSync
+
+Terms, conventions, the core and the component object are in [core.md](core.md). Blizzard APIs are in [blizzard-api.md](../blizzard-api.md).
+
+## 1. Module AuctioniteSync (`Auctionite.Module.Sync`)
+
+Load-on-demand; loads right after AuctioniteAuctions (`## Dependencies: Auctionite, AuctioniteAuctions`; `## X-Auctionite-LoadOn: AuctioniteAuctions`; `## X-Auctionite-Commands: sync`). Files: `Exchange.lua` (component) with its private helper library `Protocol.lua`. Behaviour and protocol: [DESIGN.md](../../DESIGN.md#10-auctionitesync).
+
+### 1.1 Component Exchange (`Auctionite.Module.Sync.Exchange`)
+
+Toggleable (on); depends on `Auctions.ScanData`. Settings (`AuctioniteCFG.Sync.Exchange`): `Guild = true`, `Group = true`, `AnnounceInterval = 900`, `MaxSessions = 3`, `MaxQueue = 2000`, plus `Enabled`.
+
+| Member | Description |
+|---|---|
+| `Exchange:Announce()` | Queues a Hello on GUILD and PARTY/RAID as configured; returns whether anything was queued. |
+| `Exchange:ScheduleAnnounce(delay)` | Announces after `delay` seconds; repeated calls merge. Does nothing while Exchange is disabled. |
+| `Exchange:PrintStatus()` | `/nite sync`. |
+| `Exchange:ScanData()` | `Auctionite.Module.Auctions.ScanData`. |
+| `Exchange:GetIndex()` | Checksum index of this realm's scan data. |
+| `Exchange:CanSend()` | `false` in combat, in an instance, or during chat messaging lockdown. |
+| `Exchange.Stats` | `{ Sent, Received, Merged }`. |
+| `Exchange.Sessions`, `.Control`, `.Data`, `.Pending`; `OnHello`, `OnLeaves`, `OnRequest`, `OnData`, `Pump`, `Enqueue`, `EnqueueData`, `OpenSession`, `HasSession`, `ActiveSessions`, `NextMessage` | Internal. |
+
+| Command | Action |
+|---|---|
+| `/nite sync` | Status. |
+| `/nite sync now` | Announce now. |
+| `/nite sync on` / `off` | Enable or disable the Exchange component (works while it is off). |
+
+```lua
+local Exchange = Auctionite.Module.Sync and Auctionite.Module.Sync.Exchange
+if Exchange and Exchange.isEnabled then Exchange:Announce() end
+```
+
+The protocol library (`ns.Protocol`, private to the module): `Hash`, `LeafOf`, `EntryHash`, `ToBase36`, `FromBase36`, `IsValidKey`, `BuildIndex`, `EncodeHello`, `EncodeLeaves`, `EncodeRequest`, `EncodeData`, `Decode`, `Diff`.
