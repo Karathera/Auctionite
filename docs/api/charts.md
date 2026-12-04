@@ -38,7 +38,7 @@ chart:SetSeries(2, { 11, 11, 11, 11 }, "FFCC33")
 <Frame parentKey="Chart" inherits="AuctioniteChartTemplate"/>
 ```
 
-**Braille library** (`Chart.Braille`, plain Lua): `Encode(mask)`, `Glyphs[0..255]`, `Blank`, `Full`, `NewCanvas(cols, rows)`. Canvas methods: `Resize`, `Clear`, `SetDot(x, y, color?)`, `Line`, `VLine`, `Render(colorize)`, `ScaleX(i, n)`, `ScaleY(value, min, max)`, `PlotLine`, `PlotPoints`, `PlotBars` (`(values, n, min, max, color)`). Fields `Cols`, `Rows`, `Width` (cols x 2), `Height` (rows x 4).
+**Braille library** (`Chart.Braille`, plain Lua): `Encode(mask)`, `Glyphs[0..255]`, `Blank`, `Full`, `NewCanvas(cols, rows)`. Canvas methods: `Resize`, `Clear`, `SetDot(x, y, color?)`, `Line`, `VLine`, `Render(colorize)`, `ScaleX(i, n)`, `ScaleY(value, min, max)`, `PlotLine`, `PlotPoints`, `PlotBars` (`(values, n, min, max, color)`). Fields `cols`, `rows`, `width` (cols x 2), `height` (rows x 4).
 
 ```lua
 local Braille = Auctionite.Module.Charts.Chart.Braille

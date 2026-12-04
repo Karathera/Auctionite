@@ -235,6 +235,19 @@ Your starting point for the Charts feature.
 - **Hook, never replace** Blizzard functions and scripts.
 - **Ask before core changes;** features you implement yourself get guidance in [todo.md](docs/todo.md), not code.
 - **Documentation is checked against the code and the dump,** and uses the terms core, module and component strictly.
+- **Names:** one rule per kind of name.
+  - Functions and methods are PascalCase: `SetConfig`, `chart:SetSeries`.
+  - Tables that name a type or group code are PascalCase: the `Auctionite` global and everything on it (`Auctionite.Config`, `Auctionite.Util`), modules, components, mixins, classes (`Braille`, `Canvas`), enums, and what a file exports on its module or component (`Chart.Palette`, `Chart.FontPath`).
+  - Data keys are PascalCase: saved variables, config, State, enum values, and plain records without methods (`Available` entries, scan entries, sync messages, chart series). Each saved variable's `version` is lowercase.
+  - Object fields are camelCase: what an object keeps about itself at runtime, such as the component fields (`isEnabled`, `fullName`, `config`), a chart's `series` and `canvas`, and Sync's `sessions` and `realmKey`.
+  - Frame children set by `parentKey` are PascalCase (`chart.Text`), like Blizzard's.
+  - Option tables passed to a function have camelCase keys, like parameters: `NewComponent(name, { deps = { ... }, toggleable = true })`.
+  - Locals and parameters are camelCase. File-level constants are UPPER_SNAKE: `PUMP_INTERVAL`.
+  - Messages are PascalCase (`TabShown`), commands lowercase (`/nite sync`); WoW events keep Blizzard's ALL_CAPS.
+  - Global names start with `Auctionite`: frames, templates and saved variables (`AuctioniteWindow`, `AuctioniteChartTemplate`, `AuctioniteCFG`).
+  - Files: Lua files are PascalCase, one per component (`AuctionFrame.lua`); XML goes in `Frames/`; tests are `tests/test_<area>.lua`; shell tools are kebab-case (`tools/build-zip.sh`); files in `docs/` are lowercase kebab-case, root docs uppercase (`DESIGN.md`).
+
+  Why: object fields were split about evenly between camelCase and PascalCase, so a reader could not tell a field from a method or from saved data. camelCase sets an object's own state apart from methods and data, which stay PascalCase as in Blizzard's API, and matches the component fields the core already had. `parentKey` children stay PascalCase because they sit next to Blizzard's own children on the same frames.
 
 ## 13. Known limitations
 
@@ -268,5 +281,6 @@ Your starting point for the Charts feature.
 | `help` was one sorted list; `/nite modules` colored on/off green and red. | `help` grouped by module; `+ on` / `- off` in sky blue and orange (redesign step 3). |
 | Config had no setter; code wrote `self.config` directly and skipped `ConfigChanged` and `ApplyConfig`. `/nite config` could not reach `Enabled` of a component that was never toggled. | `SetConfig` and `GetConfig(path)`; component shortcuts `GetState`, `SetState`, `GetConfig`, `SetConfig` with relative keys (redesign step 3). |
 | Every addon named `Auctionite<Name>` was a module. | The name prefix and `## X-Auctionite-Module: 1` in the toc (redesign step 3). |
+| Object fields mixed camelCase and PascalCase (`chart.Series`, `Exchange.RealmKey` next to `component.isEnabled`). | Object fields camelCase; methods, data keys, exports and the global PascalCase (redesign step 3). |
 | Retail-only (v0.1.0) or Forever-only (v0.2.0) code. | One codebase for Retail, Forever, Cata / MoP Classic, Classic Era, with wrappers and an AH backend switch. |
 | v0.2.0: categories from item classes, tab from display mode, fallback template chains, many small files. | Checked against the Forever dump (see the v0.2.0 history in git). |

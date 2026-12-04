@@ -35,46 +35,46 @@ Canvas.__index = Canvas
 Braille.Canvas = Canvas
 
 function Braille.NewCanvas(cols, rows)
-   local canvas = setmetatable({ Bits = {}, Owner = {} }, Canvas)
+   local canvas = setmetatable({ bits = {}, owner = {} }, Canvas)
    canvas:Resize(cols or 0, rows or 0)
    return canvas
 end
 
 function Canvas:Resize(cols, rows)
-   self.Cols   = math.max(floor(cols), 0)
-   self.Rows   = math.max(floor(rows), 0)
-   self.Width  = self.Cols * 2
-   self.Height = self.Rows * 4
+   self.cols   = math.max(floor(cols), 0)
+   self.rows   = math.max(floor(rows), 0)
+   self.width  = self.cols * 2
+   self.height = self.rows * 4
    self:Clear()
 end
 
 function Canvas:Clear()
-   local bits, owner = self.Bits, self.Owner
+   local bits, owner = self.bits, self.owner
    for i = #bits, 1, -1 do
       bits[i] = nil
    end
    for k in pairs(owner) do
       owner[k] = nil
    end
-   for i = 1, self.Cols * self.Rows do
+   for i = 1, self.cols * self.rows do
       bits[i] = 0
    end
 end
 
 function Canvas:SetDot(x, y, color)
    x, y = floor(x), floor(y)
-   if x < 0 or y < 0 or x >= self.Width or y >= self.Height then
+   if x < 0 or y < 0 or x >= self.width or y >= self.height then
       return
    end
-   local index = floor(y / 4) * self.Cols + floor(x / 2) + 1
+   local index = floor(y / 4) * self.cols + floor(x / 2) + 1
    local bit = DOT_BITS[x % 2][y % 4]
-   local mask = self.Bits[index]
+   local mask = self.bits[index]
    -- WARN: arithmetic instead of bit.bor so this file also runs in plain Lua 5.1 tests.
    if floor(mask / bit) % 2 == 0 then
-      self.Bits[index] = mask + bit
+      self.bits[index] = mask + bit
    end
    if color then
-      self.Owner[index] = color
+      self.owner[index] = color
    end
 end
 
@@ -103,8 +103,8 @@ end
 function Canvas:Render(colorize)
    local lines = {}
    local parts = {}
-   local cols, bits, owner = self.Cols, self.Bits, self.Owner
-   for row = 0, self.Rows - 1 do
+   local cols, bits, owner = self.cols, self.bits, self.owner
+   for row = 0, self.rows - 1 do
       local n = 0
       local current
       for col = 1, cols do
@@ -132,7 +132,7 @@ end
 ----------------------------------------------------------------------
 
 function Canvas:ScaleY(value, min, max)
-   local h = self.Height - 1
+   local h = self.height - 1
    if max == min then
       return floor(h / 2)
    end
@@ -143,7 +143,7 @@ end
 
 function Canvas:ScaleX(i, n)
    if n <= 1 then return 0 end
-   return floor((i - 1) * (self.Width - 1) / (n - 1) + 0.5)
+   return floor((i - 1) * (self.width - 1) / (n - 1) + 0.5)
 end
 
 function Canvas:PlotLine(values, n, min, max, color)
@@ -175,8 +175,8 @@ end
 
 function Canvas:PlotBars(values, n, min, max, color)
    if n < 1 then return end
-   local width = self.Width
-   local base = (min < 0 and max > 0) and self:ScaleY(0, min, max) or (self.Height - 1)
+   local width = self.width
+   local base = (min < 0 and max > 0) and self:ScaleY(0, min, max) or (self.height - 1)
    local gap = width / n >= 3
    for x = 0, width - 1 do
       local i = floor(x * n / width) + 1

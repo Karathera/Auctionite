@@ -9,9 +9,9 @@ assert(B.Encode(255) == "\226\163\191", "U+28FF")
 assert(B.Encode(0x47) == "\226\161\135", "U+2847")
 local c = B.NewCanvas(2, 1)
 c:SetDot(0,0); c:SetDot(0,3); c:SetDot(1,1); c:SetDot(3,3)
-assert(c.Bits[1] == 0x01 + 0x40 + 0x10, "bits " .. c.Bits[1]); assert(c.Bits[2] == 0x80)
+assert(c.bits[1] == 0x01 + 0x40 + 0x10, "bits " .. c.bits[1]); assert(c.bits[2] == 0x80)
 c:SetDot(0,0) -- idempotent
-assert(c.Bits[1] == 0x51)
+assert(c.bits[1] == 0x51)
 c:SetDot(-1,0); c:SetDot(4,0); c:SetDot(0,4) -- out of bounds ignored
 
 -- Mock WoW API
@@ -55,24 +55,33 @@ for i = 1, 40 do vals[i] = math.sin(i / 4) * 10 + i / 2 end
 chart:SetSeries(1, vals)
 local out = chart.Text.text
 assert(out:find("|cff33CCFF"), "color escape")
-local plain = chart.Canvas:Render(false)
+local plain = chart.canvas:Render(false)
 print("Line:\n" .. plain)
 
-chart:SetStyle(enum.ChartStyle.Bar)
 chart:SetData({3, 7, 2, 9, 5, 6, 1, 8})
-print("Bar:\n" .. chart.Canvas:Render(false))
+local asLine = chart.canvas:Render(false)
+chart:SetStyle(enum.ChartStyle.Bar)
+local asBar = chart.canvas:Render(false)
+assert(asBar ~= asLine, "SetStyle redraws in the new style")
+print("Bar:\n" .. asBar)
 
 chart:SetStyle(enum.ChartStyle.Scatter)
 chart:SetSeries(2, {n = 5, 1, nil, 4, 2, 5}, {1, 0, 0})
-assert(chart.Series[2].Color == "FF0000")
-print("Scatter (2 series):\n" .. chart.Canvas:Render(false))
+assert(chart.series[2].Color == "FF0000")
+print("Scatter (2 series):\n" .. chart.canvas:Render(false))
 
 chart:SetStyle(enum.ChartStyle.Line)
 chart:SetData({n = 6, 1, 2, nil, 4, 5, 6})
-print("Line with gap:\n" .. chart.Canvas:Render(false))
+print("Line with gap:\n" .. chart.canvas:Render(false))
+
+local autoScaled = chart.canvas:Render(false)
+chart:SetRange(0, 100)
+assert(chart.canvas:Render(false) ~= autoScaled, "SetRange rescales")
+chart:SetRange(nil, nil)
+assert(chart.canvas:Render(false) == autoScaled, "clearing the range scales to the data again")
 
 -- Resize: grid follows the container
 W, H = 100, 48; chart:Layout()
 print("resized grid", chart:GetGridSize())
-assert(chart.Canvas.Cols == 11 and chart.Canvas.Rows == 4)
+assert(chart.canvas.cols == 11 and chart.canvas.rows == 4)
 print("all tests passed")

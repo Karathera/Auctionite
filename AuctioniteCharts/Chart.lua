@@ -66,11 +66,11 @@ function Chart:Create(parent, style)
 end
 
 function ChartMixin:Init()
-   self.Series   = {}
-   self.Style    = Enums.ChartStyle.Line
+   self.series   = {}
+   self.style    = Enums.ChartStyle.Line
    -- WARN: charts can be created before the module is initialized (from XML), so config may not exist yet.
-   self.FontSize = Chart.config and Chart.config.FontSize or 12
-   self.Canvas   = Braille.NewCanvas(0, 0)
+   self.fontSize = Chart.config and Chart.config.FontSize or 12
+   self.canvas   = Braille.NewCanvas(0, 0)
 
    self:ApplyFont()
    self:SetScript("OnSizeChanged", self.Layout)
@@ -78,7 +78,7 @@ function ChartMixin:Init()
 end
 
 function ChartMixin:ApplyFont()
-   local size = self.FontSize
+   local size = self.fontSize
    if not self.Text:SetFont(Chart.FontPath, size, "") then
       nite:Error("AuctioniteCharts: could not load font", Chart.FontPath)
    end
@@ -89,7 +89,7 @@ end
 
 -- WARN: measured on every layout because the bundled font may not be loaded on the first call.
 function ChartMixin:MeasureCell()
-   local m, size = self.Measure, self.FontSize
+   local m, size = self.Measure, self.fontSize
 
    m:SetText(string.rep(Braille.Full, 10))
    local width = (m.GetUnboundedStringWidth and m:GetUnboundedStringWidth() or m:GetStringWidth()) / 10
@@ -111,19 +111,19 @@ function ChartMixin:Layout()
    local cols = floor((width or 0) / cellWidth)
    local rows = floor((height or 0) / lineHeight)
 
-   local canvas = self.Canvas
-   if cols ~= canvas.Cols or rows ~= canvas.Rows then
+   local canvas = self.canvas
+   if cols ~= canvas.cols or rows ~= canvas.rows then
       canvas:Resize(cols, rows)
    end
    self:Draw()
 end
 
 function ChartMixin:GetRange()
-   if self.FixedMin and self.FixedMax then
-      return self.FixedMin, self.FixedMax
+   if self.fixedMin and self.fixedMax then
+      return self.fixedMin, self.fixedMax
    end
    local min, max
-   for _, series in pairs(self.Series) do
+   for _, series in pairs(self.series) do
       for i = 1, series.Count do
          local v = series.Values[i]
          if v ~= nil then
@@ -132,25 +132,25 @@ function ChartMixin:GetRange()
          end
       end
    end
-   min, max = self.FixedMin or min or 0, self.FixedMax or max or 0
-   if self.Style == Enums.ChartStyle.Bar and not self.FixedMin and min > 0 then
+   min, max = self.fixedMin or min or 0, self.fixedMax or max or 0
+   if self.style == Enums.ChartStyle.Bar and not self.fixedMin and min > 0 then
       min = 0
    end
    return min, max
 end
 
 function ChartMixin:Draw()
-   local canvas = self.Canvas
+   local canvas = self.canvas
    canvas:Clear()
 
-   if canvas.Cols > 0 and canvas.Rows > 0 then
+   if canvas.cols > 0 and canvas.rows > 0 then
       local min, max = self:GetRange()
-      local method = StyleMethods[self.Style]
+      local method = StyleMethods[self.style]
       local indexes = {}
-      for index in pairs(self.Series) do indexes[#indexes + 1] = index end
+      for index in pairs(self.series) do indexes[#indexes + 1] = index end
       table.sort(indexes)
       for _, index in ipairs(indexes) do
-         local series = self.Series[index]
+         local series = self.series[index]
          canvas[method](canvas, series.Values, series.Count, min, max, series.Color)
       end
    end
@@ -163,7 +163,7 @@ end
 ---------------------------------------------------------------------------
 
 function ChartMixin:SetSeries(index, values, color)
-   self.Series[index] = {
+   self.series[index] = {
       Values = values,
       Count  = values.n or #values,
       Color  = ToHex(color) or Chart.Palette[(index - 1) % #Chart.Palette + 1],
@@ -172,38 +172,38 @@ function ChartMixin:SetSeries(index, values, color)
 end
 
 function ChartMixin:SetData(values, color)
-   wipe(self.Series)
+   wipe(self.series)
    self:SetSeries(1, values, color)
 end
 
 function ChartMixin:RemoveSeries(index)
-   self.Series[index] = nil
+   self.series[index] = nil
    self:Draw()
 end
 
 function ChartMixin:ClearSeries()
-   wipe(self.Series)
+   wipe(self.series)
    self:Draw()
 end
 
 function ChartMixin:SetStyle(style)
    assert(StyleMethods[style], "AuctioniteCharts: invalid ChartStyle " .. tostring(style))
-   self.Style = style
+   self.style = style
    self:Draw()
 end
 
 function ChartMixin:SetRange(min, max)
-   self.FixedMin, self.FixedMax = min, max
+   self.fixedMin, self.fixedMax = min, max
    self:Draw()
 end
 
 function ChartMixin:SetFontSize(size)
-   self.FontSize = size
+   self.fontSize = size
    self:ApplyFont()
    self:Layout()
 end
 
 function ChartMixin:GetGridSize()
-   local c = self.Canvas
-   return c.Cols, c.Rows, c.Width, c.Height
+   local c = self.canvas
+   return c.cols, c.rows, c.width, c.height
 end

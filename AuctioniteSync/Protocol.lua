@@ -106,10 +106,10 @@ Index.__index = Index
 P.Index = Index
 
 function P.BuildIndex(data)
-   local index = setmetatable({ Sums = {}, Members = {}, Count = 0 }, Index)
+   local index = setmetatable({ sums = {}, members = {}, count = 0 }, Index)
    for leaf = 0, P.Leaves - 1 do
-      index.Sums[leaf] = 0
-      index.Members[leaf] = {}
+      index.sums[leaf] = 0
+      index.members[leaf] = {}
    end
    for itemKey, e in pairs(data) do
       if P.IsValidKey(itemKey) then
@@ -121,9 +121,9 @@ end
 
 function Index:Add(itemKey, time, price, quantity)
    local leaf = P.LeafOf(itemKey)
-   self.Sums[leaf] = (self.Sums[leaf] + P.EntryHash(itemKey, time, price, quantity)) % MOD
-   self.Members[leaf][itemKey] = true
-   self.Count = self.Count + 1
+   self.sums[leaf] = (self.sums[leaf] + P.EntryHash(itemKey, time, price, quantity)) % MOD
+   self.members[leaf][itemKey] = true
+   self.count = self.count + 1
 end
 
 function Index:Update(itemKey, previous, time, price, quantity)
@@ -131,7 +131,7 @@ function Index:Update(itemKey, previous, time, price, quantity)
       local leaf = P.LeafOf(itemKey)
       local old = P.EntryHash(itemKey, previous.Time, previous.Price, previous.Quantity)
       local new = P.EntryHash(itemKey, time, price, quantity)
-      self.Sums[leaf] = (self.Sums[leaf] - old + new) % MOD
+      self.sums[leaf] = (self.sums[leaf] - old + new) % MOD
    else
       self:Add(itemKey, time, price, quantity)
    end
@@ -141,7 +141,7 @@ function Index:BucketSum(bucket)
    local sum = 0
    local first = bucket * P.LeavesPerBucket
    for leaf = first, first + P.LeavesPerBucket - 1 do
-      sum = (sum + self.Sums[leaf]) % MOD
+      sum = (sum + self.sums[leaf]) % MOD
    end
    return sum
 end
@@ -158,7 +158,7 @@ function Index:LeafSums(bucket)
    local sums = {}
    local first = bucket * P.LeavesPerBucket
    for i = 0, P.LeavesPerBucket - 1 do
-      sums[i] = self.Sums[first + i]
+      sums[i] = self.sums[first + i]
    end
    return sums
 end

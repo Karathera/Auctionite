@@ -18,8 +18,8 @@ Toggleable (on); depends on `Auctions.ScanData`. Settings (`AuctioniteCFG.Sync.E
 | `Exchange:ScanData()` | `Auctionite.Module.Auctions.ScanData`. |
 | `Exchange:GetIndex()` | Checksum index of this realm's scan data. |
 | `Exchange:CanSend()` | `false` in combat, in an instance, or during chat messaging lockdown. |
-| `Exchange.Stats` | `{ Sent, Received, Merged }`. |
-| `Exchange.Sessions`, `.Control`, `.Data`, `.Pending`; `OnHello`, `OnLeaves`, `OnRequest`, `OnData`, `Pump`, `Enqueue`, `EnqueueData`, `OpenSession`, `HasSession`, `ActiveSessions`, `NextMessage` | Internal. |
+| `Exchange.stats` | `{ Sent, Received, Merged }`. |
+| `Exchange.sessions`, `.control`, `.data`, `.pending`; `OnHello`, `OnLeaves`, `OnRequest`, `OnData`, `Pump`, `Enqueue`, `EnqueueData`, `OpenSession`, `HasSession`, `ActiveSessions`, `NextMessage` | Internal. |
 
 | Command | Action |
 |---|---|

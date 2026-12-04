@@ -55,6 +55,7 @@ local elapsed = 0
 for _ = 1, 60 do H.Run(60); elapsed = elapsed + 60; if Same(A, B) and Same(B, C) then break end end
 print("converged after", elapsed, "s:", Count(A), Count(B), Count(C), "messages", H.sent)
 assert(Same(A, B) and Same(B, C))
+assert(A.Auctionite.Module.Sync.Exchange:GetIndex().count == Count(A), "index counts every entry")
 local e = SD(A):Get()["1200"]
 assert(e.Time == sc - 1000 + 1200 and e.Price == 500 + 1200 * 7, "newest wins")
 
@@ -69,6 +70,13 @@ C.SlashCmdList.AUCTIONITE("sync on")
 C.SlashCmdList.AUCTIONITE("sync now")
 H.Run(120)
 assert(SD(C):Get()["99999"], "Cara caught up after sync on")
+
+local function Timers(ex) local n = 0 for _ in pairs(ex.timers) do n = n + 1 end return n end
+local exA = A.Auctionite.Module.Sync.Exchange
+H.Run(120)
+local before = Timers(exA)
+exA:ScheduleAnnounce(5); exA:ScheduleAnnounce(5)
+assert(Timers(exA) == before + 1, "a pending announce is not scheduled twice")
 
 C.FireEvent("CHAT_MSG_ADDON", "AuctioniteSync", "D1~Realm~00~zzz,zzzzzzz,1,1", "WHISPER", "Mallory-Realm")
 assert(not SD(C):Get()["zzz"])
