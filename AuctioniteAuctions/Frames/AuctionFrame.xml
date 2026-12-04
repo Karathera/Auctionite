@@ -1,24 +1,24 @@
 <Ui xmlns="http://www.blizzard.com/wow/ui/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.blizzard.com/wow/ui/
 ..\..\Blizzard_SharedXML\UI.xsd">
 
-	<Frame name="AuctioniteTabContainerTemplate" hidden="true" virtual="true">
-		<Layers>
-			<Layer level="BACKGROUND">
-				<Texture parentKey="DebugBackground" setAllPoints="true" hidden="true">
-					<Color r="1" g="1" b="1" a="0.12"/>
-				</Texture>
-			</Layer>
-		</Layers>
-	</Frame>
+    <Frame name="AuctioniteTabContainerTemplate" hidden="true" virtual="true">
+        <Layers>
+            <Layer level="BACKGROUND">
+                <Texture parentKey="DebugBackground" setAllPoints="true" hidden="true">
+                    <Color r="1" g="1" b="1" a="0.12"/>
+                </Texture>
+            </Layer>
+        </Layers>
+    </Frame>
 
-	<!-- WARN: a virtual template, instantiated unnamed by AuctionFrame.lua, so it adds no globals.
-	     No anchors here: the component re-parents it to AuctionHouseFrame and anchors it after
-	     Blizzard_AuctionHouseUI has loaded. The child parentKeys must match CONTAINER_KEYS in AuctionFrame.lua. -->
-	<Frame name="AuctioniteAuctionFrameTemplate" virtual="true">
-		<Frames>
-			<Frame parentKey="BuyTab" inherits="AuctioniteTabContainerTemplate" setAllPoints="true"/>
-			<Frame parentKey="SellTab" inherits="AuctioniteTabContainerTemplate" setAllPoints="true"/>
-			<Frame parentKey="AuctionsTab" inherits="AuctioniteTabContainerTemplate" setAllPoints="true"/>
-		</Frames>
-	</Frame>
+    <!-- WARN: a virtual template, instantiated unnamed by AuctionFrame.lua, so it adds no globals.
+         No anchors here: the component re-parents it to AuctionHouseFrame and anchors it after
+         Blizzard_AuctionHouseUI has loaded. The child parentKeys must match CONTAINER_KEYS in AuctionFrame.lua. -->
+    <Frame name="AuctioniteAuctionFrameTemplate" virtual="true">
+        <Frames>
+            <Frame parentKey="BuyTab" inherits="AuctioniteTabContainerTemplate" setAllPoints="true"/>
+            <Frame parentKey="SellTab" inherits="AuctioniteTabContainerTemplate" setAllPoints="true"/>
+            <Frame parentKey="AuctionsTab" inherits="AuctioniteTabContainerTemplate" setAllPoints="true"/>
+        </Frames>
+    </Frame>
 </Ui>
