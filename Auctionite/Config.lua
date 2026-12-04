@@ -2,21 +2,21 @@ local nite = Auctionite
 local Enums = nite.Enums
 
 local LogLevelLabels = {
-    [Enums.LogLevel.Debug]   = "Debug",
-    [Enums.LogLevel.Info]    = "Info",
-    [Enums.LogLevel.Warning] = "Warning",
-    [Enums.LogLevel.Error]   = "Error",
-    [Enums.LogLevel.None]    = "None",
+   [Enums.LogLevel.Debug]   = "Debug",
+   [Enums.LogLevel.Info]    = "Info",
+   [Enums.LogLevel.Warning] = "Warning",
+   [Enums.LogLevel.Error]   = "Error",
+   [Enums.LogLevel.None]    = "None",
 }
 
 local LoadPolicyLabels = {
-    [Enums.ModuleLoadPolicy.Manual]             = "Manually",
-    [Enums.ModuleLoadPolicy.OnLogin]            = "On login",
-    [Enums.ModuleLoadPolicy.OnAuctionHouseShow] = "When the Auction House opens",
+   [Enums.ModuleLoadPolicy.Manual]             = "Manually",
+   [Enums.ModuleLoadPolicy.OnLogin]            = "On login",
+   [Enums.ModuleLoadPolicy.OnAuctionHouseShow] = "When the Auction House opens",
 }
 
 local function SetCoreOption(key, value)
-    nite:SetConfig(nite.Name .. "." .. key, value)
+   nite:SetConfig(nite.Name .. "." .. key, value)
 end
 
 ---------------------------------------------------------------------------
@@ -24,61 +24,61 @@ end
 ---------------------------------------------------------------------------
 
 local function SetupEnumDropdown(dropdown, enum, labels, key)
-    dropdown:SetupMenu(function(_, rootDescription)
-        local values = {}
-        for _, value in pairs(enum) do values[#values + 1] = value end
-        table.sort(values)
-        for _, value in ipairs(values) do
-            rootDescription:CreateRadio(
-                labels[value] or nite:GetEnumKey(enum, value),
-                function(v) return nite:GetConfig()[key] == v end,
-                function(v) SetCoreOption(key, v) end,
-                value
-            )
-        end
-    end)
+   dropdown:SetupMenu(function(_, rootDescription)
+      local values = {}
+      for _, value in pairs(enum) do values[#values + 1] = value end
+      table.sort(values)
+      for _, value in ipairs(values) do
+         rootDescription:CreateRadio(
+            labels[value] or nite:GetEnumKey(enum, value),
+            function(v) return nite:GetConfig()[key] == v end,
+            function(v) SetCoreOption(key, v) end,
+            value
+         )
+      end
+   end)
 end
 
 -- WARN: runs on the core's Initialized event; clients without the Settings API get no page,
 -- and /nite config still works there.
 function nite:CreateSettingsPage()
-    if self.SettingsPage or not Settings then return end
-    local frame = CreateFrame("Frame", "AuctioniteSettingsPage", nil, "AuctioniteConfigPanelTemplate")
-    frame.Title:SetText("Auctionite")
-    frame.Version:SetText("v" .. self.Version)
-    frame.LogLevelLabel:SetText("Log level")
-    frame.LoadPolicyLabel:SetText("Load modules")
-    frame.ShowLoginMessage.Text:SetText("Show login message")
-    frame.ShowLoginMessage:SetScript("OnClick", function(button)
-        SetCoreOption("ShowLoginMessage", button:GetChecked() and true or false)
-    end)
-    SetupEnumDropdown(frame.LogLevelDropdown, Enums.LogLevel, LogLevelLabels, "LogLevel")
-    SetupEnumDropdown(frame.LoadPolicyDropdown, Enums.ModuleLoadPolicy, LoadPolicyLabels, "ModuleLoadPolicy")
-    frame.ResetButton:SetText("Reset to defaults")
-    frame.ResetButton:SetScript("OnClick", function()
-        nite:ResetConfig()
-        nite:RefreshSettingsPage()
-    end)
-    frame:SetScript("OnShow", function() nite:RefreshSettingsPage() end)
+   if self.SettingsPage or not Settings then return end
+   local frame = CreateFrame("Frame", "AuctioniteSettingsPage", nil, "AuctioniteConfigPanelTemplate")
+   frame.Title:SetText("Auctionite")
+   frame.Version:SetText("v" .. self.Version)
+   frame.LogLevelLabel:SetText("Log level")
+   frame.LoadPolicyLabel:SetText("Load modules")
+   frame.ShowLoginMessage.Text:SetText("Show login message")
+   frame.ShowLoginMessage:SetScript("OnClick", function(button)
+      SetCoreOption("ShowLoginMessage", button:GetChecked() and true or false)
+   end)
+   SetupEnumDropdown(frame.LogLevelDropdown, Enums.LogLevel, LogLevelLabels, "LogLevel")
+   SetupEnumDropdown(frame.LoadPolicyDropdown, Enums.ModuleLoadPolicy, LoadPolicyLabels, "ModuleLoadPolicy")
+   frame.ResetButton:SetText("Reset to defaults")
+   frame.ResetButton:SetScript("OnClick", function()
+      nite:ResetConfig()
+      nite:RefreshSettingsPage()
+   end)
+   frame:SetScript("OnShow", function() nite:RefreshSettingsPage() end)
 
-    self.SettingsPage = frame
-    self.SettingsCategory = Settings.RegisterCanvasLayoutCategory(frame, "Auctionite")
-    Settings.RegisterAddOnCategory(self.SettingsCategory)
+   self.SettingsPage = frame
+   self.SettingsCategory = Settings.RegisterCanvasLayoutCategory(frame, "Auctionite")
+   Settings.RegisterAddOnCategory(self.SettingsCategory)
 end
 
 function nite:RefreshSettingsPage()
-    local frame = self.SettingsPage
-    if not frame then return end
-    frame.ShowLoginMessage:SetChecked(self:GetConfig().ShowLoginMessage)
-    frame.LogLevelDropdown:GenerateMenu()
-    frame.LoadPolicyDropdown:GenerateMenu()
+   local frame = self.SettingsPage
+   if not frame then return end
+   frame.ShowLoginMessage:SetChecked(self:GetConfig().ShowLoginMessage)
+   frame.LogLevelDropdown:GenerateMenu()
+   frame.LoadPolicyDropdown:GenerateMenu()
 end
 
 function nite:OpenSettings()
-    if not self.SettingsCategory then
-        return self:Print("this client has no Settings window page; use /nite config <path> [value]")
-    end
-    Settings.OpenToCategory(self.SettingsCategory:GetID())
+   if not self.SettingsCategory then
+      return self:Print("this client has no Settings window page; use /nite config <path> [value]")
+   end
+   Settings.OpenToCategory(self.SettingsCategory:GetID())
 end
 
 nite:RegisterMessage("Initialized", function() nite:CreateSettingsPage() end)
@@ -88,178 +88,178 @@ nite:RegisterMessage("Initialized", function() nite:CreateSettingsPage() end)
 ---------------------------------------------------------------------------
 
 nite.EnumOptions = {
-    [nite.Name .. ".LogLevel"]         = "LogLevel",
-    [nite.Name .. ".ModuleLoadPolicy"] = "ModuleLoadPolicy",
+   [nite.Name .. ".LogLevel"]         = "LogLevel",
+   [nite.Name .. ".ModuleLoadPolicy"] = "ModuleLoadPolicy",
 }
 
 function nite:RegisterEnumOption(path, enumName)
-    self.EnumOptions[path] = enumName
+   self.EnumOptions[path] = enumName
 end
 
 -- WARN: paths only reach existing keys; new keys are never created. The root "version" key belongs to the
 -- migrations and is never reachable. Code passes exact paths; only typed paths (/nite config) ignore case.
 local function Resolve(path, ignoreCase)
-    local parent, key, canonical = nite.Config, nil, {}
-    for part in path:gmatch("[^%.]+") do
-        if key == "version" and parent == nite.Config then return nil end
-        if key then
-            if type(parent[key]) ~= "table" then return nil end
-            parent = parent[key]
-        end
-        key = nil
-        if not ignoreCase then
-            if parent[part] ~= nil then key = part end
-        else
-            for existing in pairs(parent) do
-                if type(existing) == "string" and existing:lower() == part:lower() then key = existing end
-            end
-        end
-        if not key then return nil end
-        canonical[#canonical + 1] = key
-    end
-    if parent == nite.Config and key == "version" then return nil end
-    return parent, key, table.concat(canonical, ".")
+   local parent, key, canonical = nite.Config, nil, {}
+   for part in path:gmatch("[^%.]+") do
+      if key == "version" and parent == nite.Config then return nil end
+      if key then
+         if type(parent[key]) ~= "table" then return nil end
+         parent = parent[key]
+      end
+      key = nil
+      if not ignoreCase then
+         if parent[part] ~= nil then key = part end
+      else
+         for existing in pairs(parent) do
+            if type(existing) == "string" and existing:lower() == part:lower() then key = existing end
+         end
+      end
+      if not key then return nil end
+      canonical[#canonical + 1] = key
+   end
+   if parent == nite.Config and key == "version" then return nil end
+   return parent, key, table.concat(canonical, ".")
 end
 
 -- WARN: <Module>.<Component>.Enabled is handled before Resolve: the key is missing until the component was
 -- toggled once (a component off by default has none), and it must go through the toggle so OnEnable and
 -- OnDisable run.
 local function EnabledComponent(path, ignoreCase)
-    local name = path:match("^([^%.]+%.[^%.]+)%.[Ee][Nn][Aa][Bb][Ll][Ee][Dd]$")
-    if not name or (not ignoreCase and path:sub(-8) ~= ".Enabled") then return nil end
-    local component = ignoreCase and nite:FindComponent(name) or nite:GetComponent(name)
-    return component and component.toggleable and component or nil
+   local name = path:match("^([^%.]+%.[^%.]+)%.[Ee][Nn][Aa][Bb][Ll][Ee][Dd]$")
+   if not name or (not ignoreCase and path:sub(-8) ~= ".Enabled") then return nil end
+   local component = ignoreCase and nite:FindComponent(name) or nite:GetComponent(name)
+   return component and component.toggleable and component or nil
 end
 
 local function EnumFor(path)
-    local name = nite.EnumOptions[path]
-    return name and Enums[name]
+   local name = nite.EnumOptions[path]
+   return name and Enums[name]
 end
 
 local function FormatValue(path, value)
-    local enum = EnumFor(path)
-    if enum then return (nite:GetEnumKey(enum, value) or "?") .. " (" .. tostring(value) .. ")" end
-    return tostring(value)
+   local enum = EnumFor(path)
+   if enum then return (nite:GetEnumKey(enum, value) or "?") .. " (" .. tostring(value) .. ")" end
+   return tostring(value)
 end
 
 local function PrintTree(tbl, prefix)
-    local keys = {}
-    for key in pairs(tbl) do
-        if key ~= "version" then keys[#keys + 1] = key end
-    end
-    table.sort(keys, function(a, b) return tostring(a) < tostring(b) end)
-    for _, key in ipairs(keys) do
-        local path = prefix and (prefix .. "." .. key) or tostring(key)
-        if type(tbl[key]) == "table" then
-            PrintTree(tbl[key], path)
-        else
-            nite:Print("  " .. path .. " = " .. FormatValue(path, tbl[key]))
-        end
-    end
+   local keys = {}
+   for key in pairs(tbl) do
+      if key ~= "version" then keys[#keys + 1] = key end
+   end
+   table.sort(keys, function(a, b) return tostring(a) < tostring(b) end)
+   for _, key in ipairs(keys) do
+      local path = prefix and (prefix .. "." .. key) or tostring(key)
+      if type(tbl[key]) == "table" then
+         PrintTree(tbl[key], path)
+      else
+         nite:Print("  " .. path .. " = " .. FormatValue(path, tbl[key]))
+      end
+   end
 end
 
 local function ParseValue(path, current, text)
-    local enum = EnumFor(path)
-    if enum then
-        for key, value in pairs(enum) do
-            if key:lower() == text:lower() then return value end
-        end
-        local n = tonumber(text)
-        if n and nite:IsEnumValue(enum, n) then return n end
-        return nil
-    end
-    local kind = type(current)
-    if kind == "boolean" then
-        text = text:lower()
-        if text == "true" or text == "on" or text == "1" then return true end
-        if text == "false" or text == "off" or text == "0" then return false end
-    elseif kind == "number" then
-        return tonumber(text)
-    elseif kind == "string" then
-        return text
-    end
+   local enum = EnumFor(path)
+   if enum then
+      for key, value in pairs(enum) do
+         if key:lower() == text:lower() then return value end
+      end
+      local n = tonumber(text)
+      if n and nite:IsEnumValue(enum, n) then return n end
+      return nil
+   end
+   local kind = type(current)
+   if kind == "boolean" then
+      text = text:lower()
+      if text == "true" or text == "on" or text == "1" then return true end
+      if text == "false" or text == "off" or text == "0" then return false end
+   elseif kind == "number" then
+      return tonumber(text)
+   elseif kind == "string" then
+      return text
+   end
 end
 
 -- WARN: the one way to change a setting, so ConfigChanged and ApplyConfig always run. A path must exist
 -- (defaults create every key) and a value must keep the key's type, so a typo or a wrong type asserts.
 -- Returns ok, reason (a toggle can fail on a missing dependency).
 function nite:SetConfig(path, value)
-    local component = EnabledComponent(path, false)
-    if component then
-        assert(type(value) == "boolean", "Auctionite: SetConfig: " .. path .. " expects a boolean")
-        local old = component.config.Enabled
-        local ok, reason
-        if value then
-            ok, reason = self:EnableComponent(component)
-        else
-            ok, reason = self:DisableComponent(component)
-        end
-        if ok and old ~= value then self:SendMessage("ConfigChanged", path, value, old) end
-        return ok, reason
-    end
-    local parent, key, canonical = Resolve(path, false)
-    assert(parent, "Auctionite: SetConfig: unknown config path '" .. tostring(path) .. "'")
-    local old = parent[key]
-    assert(type(old) ~= "table", "Auctionite: SetConfig: " .. canonical .. " is a table; set one of its keys")
-    assert(type(value) == type(old), "Auctionite: SetConfig: " .. canonical .. " expects a " .. type(old))
-    local enum = EnumFor(canonical)
-    assert(not enum or self:IsEnumValue(enum, value),
-        "Auctionite: SetConfig: " .. canonical .. " expects an enum value")
-    if old == value then return true end
-    parent[key] = value
-    local owner = self:GetComponent(canonical:match("^([^%.]+%.[^%.]+)%.") or "")
-    if owner then self:ApplyComponentConfig(owner) end
-    self:SendMessage("ConfigChanged", canonical, value, old)
-    return true
+   local component = EnabledComponent(path, false)
+   if component then
+      assert(type(value) == "boolean", "Auctionite: SetConfig: " .. path .. " expects a boolean")
+      local old = component.config.Enabled
+      local ok, reason
+      if value then
+         ok, reason = self:EnableComponent(component)
+      else
+         ok, reason = self:DisableComponent(component)
+      end
+      if ok and old ~= value then self:SendMessage("ConfigChanged", path, value, old) end
+      return ok, reason
+   end
+   local parent, key, canonical = Resolve(path, false)
+   assert(parent, "Auctionite: SetConfig: unknown config path '" .. tostring(path) .. "'")
+   local old = parent[key]
+   assert(type(old) ~= "table", "Auctionite: SetConfig: " .. canonical .. " is a table; set one of its keys")
+   assert(type(value) == type(old), "Auctionite: SetConfig: " .. canonical .. " expects a " .. type(old))
+   local enum = EnumFor(canonical)
+   assert(not enum or self:IsEnumValue(enum, value),
+      "Auctionite: SetConfig: " .. canonical .. " expects an enum value")
+   if old == value then return true end
+   parent[key] = value
+   local owner = self:GetComponent(canonical:match("^([^%.]+%.[^%.]+)%.") or "")
+   if owner then self:ApplyComponentConfig(owner) end
+   self:SendMessage("ConfigChanged", canonical, value, old)
+   return true
 end
 
 function nite:RunConfigCommand(arg)
-    local first, rest = (arg or ""):match("^(%S*)%s*(.-)$")
-    if first == "" then return self:OpenSettings() end
+   local first, rest = (arg or ""):match("^(%S*)%s*(.-)$")
+   if first == "" then return self:OpenSettings() end
 
-    if first:lower() == "list" then
-        self:Print("AuctioniteCFG:")
-        return PrintTree(self.Config)
-    end
+   if first:lower() == "list" then
+      self:Print("AuctioniteCFG:")
+      return PrintTree(self.Config)
+   end
 
-    if first:lower() == "reset" then
-        local moduleName, componentName = rest:match("^([^%.%s]*)%.?(%S*)$")
-        if moduleName == "" then moduleName = nil end
-        if componentName == "" then componentName = nil end
-        if not self:ResetConfig(moduleName, componentName) then return self:Print("unknown '" .. rest .. "'") end
-        self:RefreshSettingsPage()
-        return self:Print((rest ~= "" and rest or self.Name) .. " reset")
-    end
+   if first:lower() == "reset" then
+      local moduleName, componentName = rest:match("^([^%.%s]*)%.?(%S*)$")
+      if moduleName == "" then moduleName = nil end
+      if componentName == "" then componentName = nil end
+      if not self:ResetConfig(moduleName, componentName) then return self:Print("unknown '" .. rest .. "'") end
+      self:RefreshSettingsPage()
+      return self:Print((rest ~= "" and rest or self.Name) .. " reset")
+   end
 
-    local path, current
-    local component = EnabledComponent(first, true)
-    if component then
-        path, current = component.fullName .. ".Enabled", component.isEnabled
-    else
-        local parent, key
-        parent, key, path = Resolve(first, true)
-        if not parent then return self:Print("unknown option '" .. first .. "' (try /nite config list)") end
-        current = parent[key]
-    end
-    if type(current) == "table" then
-        self:Print(path .. ":")
-        return PrintTree(current, path)
-    end
-    if rest == "" then return self:Print(path .. " = " .. FormatValue(path, current)) end
+   local path, current
+   local component = EnabledComponent(first, true)
+   if component then
+      path, current = component.fullName .. ".Enabled", component.isEnabled
+   else
+      local parent, key
+      parent, key, path = Resolve(first, true)
+      if not parent then return self:Print("unknown option '" .. first .. "' (try /nite config list)") end
+      current = parent[key]
+   end
+   if type(current) == "table" then
+      self:Print(path .. ":")
+      return PrintTree(current, path)
+   end
+   if rest == "" then return self:Print(path .. " = " .. FormatValue(path, current)) end
 
-    local value = ParseValue(path, current, rest)
-    if value == nil then return self:Print("invalid value '" .. rest .. "' for " .. path) end
-    local ok, reason = self:SetConfig(path, value)
-    if not ok then return self:Print(path .. ": " .. tostring(reason)) end
-    self:RefreshSettingsPage()
-    self:Print(path .. " = " .. FormatValue(path, value))
+   local value = ParseValue(path, current, rest)
+   if value == nil then return self:Print("invalid value '" .. rest .. "' for " .. path) end
+   local ok, reason = self:SetConfig(path, value)
+   if not ok then return self:Print(path .. ": " .. tostring(reason)) end
+   self:RefreshSettingsPage()
+   self:Print(path .. " = " .. FormatValue(path, value))
 end
 
 nite:RegisterMessage("ConfigChanged", function(path)
-    if path == nite.Name .. ".ModuleLoadPolicy" then
-        nite:Print("module load policy changes take effect after /reload")
-    end
+   if path == nite.Name .. ".ModuleLoadPolicy" then
+      nite:Print("module load policy changes take effect after /reload")
+   end
 end)
 
 nite:RegisterCommand("config", function(arg) nite:RunConfigCommand(arg) end,
-    "config [list | reset [Module[.Component]] | <path> [value]] (no argument opens settings)")
+   "config [list | reset [Module[.Component]] | <path> [value]] (no argument opens settings)")

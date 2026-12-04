@@ -18,6 +18,11 @@ indent_size = 4
 [*.{yml,yaml,json,jsonc}]
 indent_size = 2
 
+# Lua: 3-space indent. Keys other than the standard ones are read by EmmyLuaCodeStyle, the formatter in
+# lua-language-server.
+[*.lua]
+indent_size = 3
+
 # Two trailing spaces are a hard line break in Markdown. Prose lines are not wrapped.
 [*.md]
 trim_trailing_whitespace = false

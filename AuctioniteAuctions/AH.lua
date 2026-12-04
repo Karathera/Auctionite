@@ -2,14 +2,14 @@ local addonName = ...
 local nite = Auctionite
 
 local Enums = {
-    -- WARN: durations are luaIndex values (1-3); the labels are the client's AUCTION_DURATION_* strings.
-    AuctionDuration = { Short = 1, Medium = 2, Long = 3 },
-    AuctionHouseBackend = { Modern = 1, Legacy = 2 },
+   -- WARN: durations are luaIndex values (1-3); the labels are the client's AUCTION_DURATION_* strings.
+   AuctionDuration = { Short = 1, Medium = 2, Long = 3 },
+   AuctionHouseBackend = { Modern = 1, Legacy = 2 },
 }
 nite:AddEnums(Enums)
 
 local Auctions = nite:RegisterModule(addonName, {
-    description = "Auction House: API wrappers, AuctionFrame overlay, tab containers, scan data",
+   description = "Auction House: API wrappers, AuctionFrame overlay, tab containers, scan data",
 })
 
 local AH = Auctions:NewComponent("AH", { description = "Auction House API wrappers and helpers" })
@@ -19,10 +19,10 @@ local AH = Auctions:NewComponent("AH", { description = "Auction House API wrappe
 AH.Backend = C_AuctionHouse and Enums.AuctionHouseBackend.Modern or Enums.AuctionHouseBackend.Legacy
 
 local function call(name, ...)
-    if AH.Backend ~= Enums.AuctionHouseBackend.Modern then
-        error("Auctionite: the legacy Auction House backend is not implemented yet (AH:" .. name .. ")", 2)
-    end
-    return C_AuctionHouse[name](...)
+   if AH.Backend ~= Enums.AuctionHouseBackend.Modern then
+      error("Auctionite: the legacy Auction House backend is not implemented yet (AH:" .. name .. ")", 2)
+   end
+   return C_AuctionHouse[name](...)
 end
 
 -- WARN: these Blizzard enums are nil on clients without C_AuctionHouse.
@@ -34,21 +34,21 @@ AH.Error = Enum.AuctionHouseError
 AH.Duration = Enums.AuctionDuration
 
 function AH:IsSupported()
-    return self.Backend == Enums.AuctionHouseBackend.Modern
+   return self.Backend == Enums.AuctionHouseBackend.Modern
 end
 
 -- WARN: this module is normally loaded BY the AUCTION_HOUSE_SHOW event, so that event has already been
 -- dispatched when OnInitialize runs and the callback below never sees it. The initial state is queried instead.
 function AH:OnInitialize()
-    local interaction = C_PlayerInteractionManager
-    local open = interaction and Enum.PlayerInteractionType
-        and interaction.IsInteractingWithNpcOfType(Enum.PlayerInteractionType.Auctioneer) or false
-    self:SetState("IsOpen", open and true or false)
-    nite:RegisterEvent("AUCTION_HOUSE_SHOW", function() self:SetState("IsOpen", true) end)
-    nite:RegisterEvent("AUCTION_HOUSE_CLOSED", function() self:SetState("IsOpen", false) end)
-    if not self:IsSupported() then
-        nite:Warn("AuctioniteAuctions: this client has the legacy Auction House; AH wrappers are not available yet")
-    end
+   local interaction = C_PlayerInteractionManager
+   local open = interaction and Enum.PlayerInteractionType
+      and interaction.IsInteractingWithNpcOfType(Enum.PlayerInteractionType.Auctioneer) or false
+   self:SetState("IsOpen", open and true or false)
+   nite:RegisterEvent("AUCTION_HOUSE_SHOW", function() self:SetState("IsOpen", true) end)
+   nite:RegisterEvent("AUCTION_HOUSE_CLOSED", function() self:SetState("IsOpen", false) end)
+   if not self:IsSupported() then
+      nite:Warn("AuctioniteAuctions: this client has the legacy Auction House; AH wrappers are not available yet")
+   end
 end
 
 ---------------------------------------------------------------------------
@@ -67,24 +67,24 @@ function AH:ShouldAutoPopulatePrice() return call("ShouldAutoPopulatePrice") end
 -- Enum.AuctionHouseTimeLeftBand does not exist without C_AuctionHouse, so the map stays empty there.
 local TIME_LEFT_GLOBALS = {}
 if Enum.AuctionHouseTimeLeftBand then
-    local Band = Enum.AuctionHouseTimeLeftBand
-    TIME_LEFT_GLOBALS[Band.Short] = "TIME_LEFT_SHORT"
-    TIME_LEFT_GLOBALS[Band.Medium] = "TIME_LEFT_MEDIUM"
-    TIME_LEFT_GLOBALS[Band.Long] = "TIME_LEFT_LONG"
-    TIME_LEFT_GLOBALS[Band.VeryLong] = "TIME_LEFT_VERY_LONG"
+   local Band = Enum.AuctionHouseTimeLeftBand
+   TIME_LEFT_GLOBALS[Band.Short] = "TIME_LEFT_SHORT"
+   TIME_LEFT_GLOBALS[Band.Medium] = "TIME_LEFT_MEDIUM"
+   TIME_LEFT_GLOBALS[Band.Long] = "TIME_LEFT_LONG"
+   TIME_LEFT_GLOBALS[Band.VeryLong] = "TIME_LEFT_VERY_LONG"
 end
 
 function AH.TimeLeftText(band)
-    local globalName = TIME_LEFT_GLOBALS[band]
-    return globalName and _G[globalName] or ""
+   local globalName = TIME_LEFT_GLOBALS[band]
+   return globalName and _G[globalName] or ""
 end
 
 function AH.ItemKeyToString(itemKey)
-    return table.concat({ itemKey.itemID, itemKey.itemLevel, itemKey.itemSuffix, itemKey.battlePetSpeciesID }, ":")
+   return table.concat({ itemKey.itemID, itemKey.itemLevel, itemKey.itemSuffix, itemKey.battlePetSpeciesID }, ":")
 end
 
 function AH:GetDurationText(duration)
-    return _G["AUCTION_DURATION_" .. ({ "ONE", "TWO", "THREE" })[duration]]
+   return _G["AUCTION_DURATION_" .. ({ "ONE", "TWO", "THREE" })[duration]]
 end
 
 ---------------------------------------------------------------------------
@@ -92,10 +92,10 @@ end
 ---------------------------------------------------------------------------
 
 function AH:MakeItemKey(itemID, itemLevel, itemSuffix, battlePetSpeciesID)
-    return call("MakeItemKey", itemID, itemLevel or 0, itemSuffix or 0, battlePetSpeciesID or 0)
+   return call("MakeItemKey", itemID, itemLevel or 0, itemSuffix or 0, battlePetSpeciesID or 0)
 end
 function AH:GetItemKeyInfo(itemKey, restrictQualityToFilter)
-    return call("GetItemKeyInfo", itemKey, restrictQualityToFilter or false)
+   return call("GetItemKeyInfo", itemKey, restrictQualityToFilter or false)
 end
 function AH:GetItemKeyFromItem(itemLocation) return call("GetItemKeyFromItem", itemLocation) end
 function AH:GetItemKeyRequiredLevel(itemKey) return call("GetItemKeyRequiredLevel", itemKey) end
@@ -103,8 +103,8 @@ function AH:GetItemKeySampleLink(itemKey) return call("GetItemKeySampleLink", it
 
 -- WARN: GetItemKeyInfo returns nil until the client has the item data (ITEM_KEY_ITEM_INFO_RECEIVED).
 function AH:IsCommodity(itemKey)
-    local info = self:GetItemKeyInfo(itemKey)
-    return info ~= nil and info.isCommodity
+   local info = self:GetItemKeyInfo(itemKey)
+   return info ~= nil and info.isCommodity
 end
 
 ---------------------------------------------------------------------------
@@ -112,23 +112,23 @@ end
 ---------------------------------------------------------------------------
 
 function AH:MakeSort(sortOrder, reverse)
-    return { sortOrder = sortOrder, reverseSort = reverse and true or false }
+   return { sortOrder = sortOrder, reverseSort = reverse and true or false }
 end
 
 local function defaultSorts()
-    return { AH:MakeSort(AH.SortOrder.Price, false) }
+   return { AH:MakeSort(AH.SortOrder.Price, false) }
 end
 
 function AH:Browse(opts)
-    opts = opts or {}
-    call("SendBrowseQuery", {
-        searchString = opts.text or "",
-        minLevel = opts.minLevel,
-        maxLevel = opts.maxLevel,
-        sorts = opts.sorts or defaultSorts(),
-        filters = opts.filters or {},
-        itemClassFilters = opts.categories,
-    })
+   opts = opts or {}
+   call("SendBrowseQuery", {
+      searchString = opts.text or "",
+      minLevel = opts.minLevel,
+      maxLevel = opts.maxLevel,
+      sorts = opts.sorts or defaultSorts(),
+      filters = opts.filters or {},
+      itemClassFilters = opts.categories,
+   })
 end
 
 function AH:BrowseMore() call("RequestMoreBrowseResults") end
@@ -143,55 +143,55 @@ function AH:SearchItemKeys(itemKeys, sorts) call("SearchForItemKeys", itemKeys, 
 
 -- WARN: the server allows 100 search queries per minute (see the API docs on SendSearchQuery).
 function AH:SearchItem(itemKey, opts)
-    opts = opts or {}
-    call("SendSearchQuery", itemKey, opts.sorts or defaultSorts(), opts.separateOwnerItems or false,
-        opts.minLevel or 0, opts.maxLevel or 0)
+   opts = opts or {}
+   call("SendSearchQuery", itemKey, opts.sorts or defaultSorts(), opts.separateOwnerItems or false,
+      opts.minLevel or 0, opts.maxLevel or 0)
 end
 
 -- WARN: Blizzard clears itemLevel and itemSuffix on the key before a sell search (see the API docs).
 function AH:SearchItemForSell(itemKey, sorts, separateOwnerItems)
-    call("SendSellSearchQuery", itemKey, sorts or defaultSorts(), separateOwnerItems or false)
+   call("SendSellSearchQuery", itemKey, sorts or defaultSorts(), separateOwnerItems or false)
 end
 
 function AH:RefreshResults(itemKey, minLevel, maxLevel)
-    if self:IsCommodity(itemKey) then
-        call("RefreshCommoditySearchResults", itemKey.itemID)
-    else
-        call("RefreshItemSearchResults", itemKey, minLevel, maxLevel)
-    end
+   if self:IsCommodity(itemKey) then
+      call("RefreshCommoditySearchResults", itemKey.itemID)
+   else
+      call("RefreshItemSearchResults", itemKey, minLevel, maxLevel)
+   end
 end
 
 function AH:HasSearchResults(itemKey) return call("HasSearchResults", itemKey) end
 
 function AH:HasFullResults(itemKey)
-    if self:IsCommodity(itemKey) then return call("HasFullCommoditySearchResults", itemKey.itemID) end
-    return call("HasFullItemSearchResults", itemKey)
+   if self:IsCommodity(itemKey) then return call("HasFullCommoditySearchResults", itemKey.itemID) end
+   return call("HasFullItemSearchResults", itemKey)
 end
 
 function AH:RequestMoreResults(itemKey)
-    if self:IsCommodity(itemKey) then return call("RequestMoreCommoditySearchResults", itemKey.itemID) end
-    return call("RequestMoreItemSearchResults", itemKey)
+   if self:IsCommodity(itemKey) then return call("RequestMoreCommoditySearchResults", itemKey.itemID) end
+   return call("RequestMoreItemSearchResults", itemKey)
 end
 
 function AH:GetNumResults(itemKey)
-    if self:IsCommodity(itemKey) then return call("GetNumCommoditySearchResults", itemKey.itemID) end
-    return call("GetNumItemSearchResults", itemKey)
+   if self:IsCommodity(itemKey) then return call("GetNumCommoditySearchResults", itemKey.itemID) end
+   return call("GetNumItemSearchResults", itemKey)
 end
 
 function AH:GetResult(itemKey, index)
-    if self:IsCommodity(itemKey) then return call("GetCommoditySearchResultInfo", itemKey.itemID, index) end
-    return call("GetItemSearchResultInfo", itemKey, index)
+   if self:IsCommodity(itemKey) then return call("GetCommoditySearchResultInfo", itemKey.itemID, index) end
+   return call("GetItemSearchResultInfo", itemKey, index)
 end
 
 function AH:GetResultsQuantity(itemKey)
-    if self:IsCommodity(itemKey) then return call("GetCommoditySearchResultsQuantity", itemKey.itemID) end
-    return call("GetItemSearchResultsQuantity", itemKey)
+   if self:IsCommodity(itemKey) then return call("GetCommoditySearchResultsQuantity", itemKey.itemID) end
+   return call("GetItemSearchResultsQuantity", itemKey)
 end
 
 function AH:GetResults(itemKey)
-    local results = {}
-    for index = 1, self:GetNumResults(itemKey) do results[index] = self:GetResult(itemKey, index) end
-    return results, self:IsCommodity(itemKey)
+   local results = {}
+   for index = 1, self:GetNumResults(itemKey) do results[index] = self:GetResult(itemKey, index) end
+   return results, self:IsCommodity(itemKey)
 end
 
 function AH:GetAuctionInfo(auctionID) return call("GetAuctionInfoByID", auctionID) end
@@ -217,54 +217,54 @@ function AH:GetQuoteDurationRemaining() return call("GetQuoteDurationRemaining")
 
 function AH:GetItemCommodityStatus(itemLocation) return call("GetItemCommodityStatus", itemLocation) end
 function AH:IsSellItemValid(itemLocation, displayError)
-    return call("IsSellItemValid", itemLocation, displayError ~= false)
+   return call("IsSellItemValid", itemLocation, displayError ~= false)
 end
 function AH:GetAvailablePostCount(itemLocation) return call("GetAvailablePostCount", itemLocation) end
 
 function AH:GetDeposit(itemLocation, duration, quantity)
-    if self:GetItemCommodityStatus(itemLocation) == self.ItemCommodityStatus.Commodity then
-        return call("CalculateCommodityDeposit", C_Item.GetItemID(itemLocation), duration, quantity)
-    end
-    return call("CalculateItemDeposit", itemLocation, duration, quantity)
+   if self:GetItemCommodityStatus(itemLocation) == self.ItemCommodityStatus.Commodity then
+      return call("CalculateCommodityDeposit", C_Item.GetItemID(itemLocation), duration, quantity)
+   end
+   return call("CalculateItemDeposit", itemLocation, duration, quantity)
 end
 
 -- WARN: both Post functions return needsConfirmation; when true, nothing is posted until the
 -- matching Confirm* call (the AUCTION_HOUSE_POST_WARNING event is Blizzard's cue to ask the player).
 function AH:PostItem(itemLocation, duration, quantity, bid, buyout)
-    return call("PostItem", itemLocation, duration, quantity, bid, buyout)
+   return call("PostItem", itemLocation, duration, quantity, bid, buyout)
 end
 function AH:PostCommodity(itemLocation, duration, quantity, unitPrice)
-    return call("PostCommodity", itemLocation, duration, quantity, unitPrice)
+   return call("PostCommodity", itemLocation, duration, quantity, unitPrice)
 end
 function AH:ConfirmPostItem(itemLocation, duration, quantity, bid, buyout)
-    call("ConfirmPostItem", itemLocation, duration, quantity, bid, buyout)
+   call("ConfirmPostItem", itemLocation, duration, quantity, bid, buyout)
 end
 function AH:ConfirmPostCommodity(itemLocation, duration, quantity, unitPrice)
-    call("ConfirmPostCommodity", itemLocation, duration, quantity, unitPrice)
+   call("ConfirmPostCommodity", itemLocation, duration, quantity, unitPrice)
 end
 function AH:CancelSell() call("CancelSell") end
 
 -- WARN: iterates NUM_TOTAL_EQUIPPED_BAG_SLOTS, so the reagent bag is included.
 function AH:GetSellableItems(includeInvalid)
-    local items = {}
-    for bag = 0, NUM_TOTAL_EQUIPPED_BAG_SLOTS do
-        for slot = 1, C_Container.GetContainerNumSlots(bag) do
-            local info = C_Container.GetContainerItemInfo(bag, slot)
-            if info then
-                local location = ItemLocation:CreateFromBagAndSlot(bag, slot)
-                local valid = self:IsSellItemValid(location, false)
-                if valid or includeInvalid then
-                    items[#items + 1] = {
-                        bag = bag, slot = slot, location = location, itemID = info.itemID,
-                        link = info.hyperlink, icon = info.iconFileID, count = info.stackCount,
-                        quality = info.quality, name = info.itemName,
-                        status = self:GetItemCommodityStatus(location), valid = valid,
-                    }
-                end
+   local items = {}
+   for bag = 0, NUM_TOTAL_EQUIPPED_BAG_SLOTS do
+      for slot = 1, C_Container.GetContainerNumSlots(bag) do
+         local info = C_Container.GetContainerItemInfo(bag, slot)
+         if info then
+            local location = ItemLocation:CreateFromBagAndSlot(bag, slot)
+            local valid = self:IsSellItemValid(location, false)
+            if valid or includeInvalid then
+               items[#items + 1] = {
+                  bag = bag, slot = slot, location = location, itemID = info.itemID,
+                  link = info.hyperlink, icon = info.iconFileID, count = info.stackCount,
+                  quality = info.quality, name = info.itemName,
+                  status = self:GetItemCommodityStatus(location), valid = valid,
+               }
             end
-        end
-    end
-    return items
+         end
+      end
+   end
+   return items
 end
 
 ---------------------------------------------------------------------------
@@ -316,24 +316,24 @@ function AH:GetReplicateItemTimeLeft(index) return call("GetReplicateItemTimeLef
 -- first Auction House visit this returns nil; try again from the "Attached" callback.
 -- Node: { key, text, data = <Blizzard category>, children = { node, ... } }
 function AH:GetCategoryTree()
-    if not AuctionCategories then return nil end
-    local function convert(categories, keyPrefix)
-        local nodes = {}
-        for index, category in ipairs(categories) do
-            local node = { key = keyPrefix .. index, text = category.name, data = category }
-            if category.subCategories then node.children = convert(category.subCategories, node.key .. ".") end
-            nodes[#nodes + 1] = node
-        end
-        return nodes
-    end
-    return convert(AuctionCategories, "cat")
+   if not AuctionCategories then return nil end
+   local function convert(categories, keyPrefix)
+      local nodes = {}
+      for index, category in ipairs(categories) do
+         local node = { key = keyPrefix .. index, text = category.name, data = category }
+         if category.subCategories then node.children = convert(category.subCategories, node.key .. ".") end
+         nodes[#nodes + 1] = node
+      end
+      return nodes
+   end
+   return convert(AuctionCategories, "cat")
 end
 
 -- WARN: a category's implicitFilter is an AH.Filter value that Blizzard appends to the browse filters.
 function AH:CategoryToBrowseArgs(node, extraFilters)
-    local category = node and node.data
-    local filters = {}
-    for _, filter in ipairs(extraFilters or {}) do filters[#filters + 1] = filter end
-    if category and category.implicitFilter then filters[#filters + 1] = category.implicitFilter end
-    return category and category.filters, filters
+   local category = node and node.data
+   local filters = {}
+   for _, filter in ipairs(extraFilters or {}) do filters[#filters + 1] = filter end
+   if category and category.implicitFilter then filters[#filters + 1] = category.implicitFilter end
+   return category and category.filters, filters
 end

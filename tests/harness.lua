@@ -6,174 +6,174 @@ local function deepcopy(t) local r = {} for k, v in pairs(t) do r[k] = type(v) =
 
 -- addons: list of { name=, lod=, enabled=, loadOn= }
 function H.NewPeer(name, opts)
-  opts = opts or {}
-  local env = setmetatable({}, { __index = _G })
-  env._G = env
-  local frames, timers = {}, {}
-  env.timers = timers
-  local noop = function() end
-  local FrameMeta = { __index = function(_, k) if type(k) == "string" and k:match("^%u") then return noop end end }
-  local function NewFrame()
-    local f = setmetatable({ events = {}, scripts = {}, shown = true }, FrameMeta)
-    function f:RegisterEvent(e) assert(not e:match("^UNKNOWN_"), "unknown event " .. e) self.events[e] = true end
-    function f:UnregisterEvent(e) self.events[e] = nil end
-    function f:SetScript(k, fn) self.scripts[k] = fn end
-    function f:HookScript(k, fn)
-      local old = self.scripts[k]
-      self.scripts[k] = old and function(...) old(...) fn(...) end or fn
-    end
-    function f:Show() self.shown = true if self.scripts.OnShow then self.scripts.OnShow(self) end end
-    function f:Hide() self.shown = false end
-    function f:SetShown(v) if v then self:Show() else self:Hide() end end
-    function f:IsShown() return self.shown end
-    return f
-  end
-  env.CreateFrame = function(_, name, _, template)
-    local f = NewFrame() frames[#frames + 1] = f
-    if name then
-      assert(rawget(env, name) == nil, "duplicate frame name " .. name)
-      f.name = name; rawset(env, name, f)
-    end
-    if template == "AuctioniteConfigPanelTemplate" then
-      for _, key in ipairs({ "Title", "Version", "LogLevelLabel", "LoadPolicyLabel", "ShowLoginMessage",
-                             "LogLevelDropdown", "LoadPolicyDropdown", "ResetButton" }) do f[key] = NewFrame() end
-      f.ShowLoginMessage.Text = NewFrame()
-    end
-    if template == "AuctioniteWindowTemplate" then f.TitleText = NewFrame(); f.Content = NewFrame() end
-    if template == "AuctioniteAuctionFrameTemplate" then
-      for _, key in ipairs({ "BuyTab", "SellTab", "AuctionsTab" }) do f[key] = NewFrame(); f[key].DebugBackground = NewFrame() end
-    end
-    return f
-  end
-  env.FireEvent = function(e, ...) for _, f in ipairs(frames) do if f.events[e] and f.scripts.OnEvent then f.scripts.OnEvent(f, e, ...) end end end
-  -- opts.addons: { name=, module=, lod=, enabled=, loadOn=, commands=, messages=, deps={} } in load order
-  local addons = opts.addons or {}
-  local loaded = { Auctionite = true }
-  env.loadedAddOns = loaded
-  local files = opts.files or {}
-  local function find(n) for i, a in ipairs(addons) do if a.name == n or i == n then return a end end end
-  local function load(a)
-    if loaded[a.name] then return true end
-    for _, dep in ipairs(a.deps or {}) do
-      local d = find(dep); if d and not load(d) then return false end
-    end
-    env.LoadFiles(a.name); loaded[a.name] = true; env.FireEvent("ADDON_LOADED", a.name); return true
-  end
-  env.C_AddOns = {
-    GetAddOnMetadata = function(n, f)
-      local a = find(n)
-      if f == "Version" then return "0.3.0" end
-      if not a then return nil end
-      if f == "X-Auctionite-Module" then return a.module end
-      if f == "X-Auctionite-LoadOn" then return a.loadOn end
-      if f == "X-Auctionite-Commands" then return a.commands end
-      -- messages fall back to the real toc, so the tests use what the module declares
-      if f == "X-Auctionite-Messages" then return a.messages or H.TocField(a.name, f) end
-    end,
-    GetNumAddOns = function() return #addons end,
-    GetAddOnInfo = function(n) local a = find(n) if a then return a.name, a.name, "", true end end,
-    IsAddOnLoaded = function(n) local a = find(n) local key = a and a.name or n return loaded[key] or false, loaded[key] or false end,
-    IsAddOnLoadOnDemand = function(n) local a = find(n) return a and a.lod or false end,
-    GetAddOnEnableState = function(n) local a = find(n) return (a and a.enabled == false) and 0 or 2 end,
-    DoesAddOnExist = function(n) return find(n) ~= nil or n == "Auctionite" end,
-    LoadAddOn = function(n)
-      local a = find(n); if not a then return false, "MISSING" end
-      if a.enabled == false then return false, "DISABLED" end
-      return load(a)
-    end,
-  }
-  env.LoadFiles = function(addon)
-    local ns = {}
-    for _, file in ipairs(files[addon] or {}) do
-      local chunk = assert(loadfile(root .. file)); setfenv(chunk, env); chunk(addon, ns)
-    end
-  end
-  env.StartAddOns = function()
-    for _, a in ipairs(addons) do if not a.lod and a.enabled ~= false then load(a) end end
-  end
-  env.CopyTable = deepcopy
-  env.hooksecurefunc = function(t, k, hook)
-    local orig = t[k]
-    t[k] = function(...) local r = { orig(...) } hook(...) return unpack(r) end
-  end
-  env.wipe = function(t) for k in pairs(t) do t[k] = nil end return t end
-  env.strjoin = function(sep, ...) return table.concat({...}, sep) end
-  env.tostringall = function(...) local t = {...} for i = 1, select("#", ...) do t[i] = tostring(t[i]) end return unpack(t, 1, select("#", ...)) end
-  env.geterrorhandler = function() return function(e) error(e, 0) end end
-  env.Mixin = function(o, ...) for _, m in ipairs({...}) do for k, v in pairs(m) do o[k] = v end end return o end
-  env.CreateFromMixins = function(...) return env.Mixin({}, ...) end
-  env.SlashCmdList = {}
-  env.StaticPopupDialogs = {}
-  env.UISpecialFrames = {}
-  env.printed = {}
-  env.print = function(...) local s = table.concat({ env.tostringall(...) }, " ") table.insert(env.printed, s) if opts.verbose then print(name .. ":", s) end end
-  env.GetTime = function() return H.clock end
-  env.GetServerTime = function() return H.serverClock + math.floor(H.clock) end
-  env.GetNormalizedRealmName = function() return "Realm" end
-  env.GetRealmName = function() return "Realm" end
-  env.GetAutoCompleteRealms = function() return {} end
-  env.UnitName = function() return name end
-  env.InCombatLockdown = function() return false end
-  env.IsInInstance = function() return false end
-  env.IsInGuild = function() return true end
-  env.IsInRaid = function() return false end
-  env.IsInGroup = function() return false end
-  env.GetNumGroupMembers = function() return 0 end
-  env.Settings = nil
-  local function timer(d, fn, every) local t = { at = H.clock + d, fn = fn, every = every } function t:Cancel() self.cancelled = true end timers[#timers + 1] = t return t end
-  env.C_Timer = { After = function(d, fn) timer(d, fn) end, NewTimer = function(d, fn) return timer(d, fn) end, NewTicker = function(d, fn) return timer(d, fn, d) end }
-  env.C_ChatInfo = {
-    RegisterAddonMessagePrefix = function() return 0 end,
-    InChatMessagingLockdown = function() return false end,
-    SendAddonMessage = function(prefix, text, channel, target)
-      assert(#text <= 255, "message too long: " .. #text)
-      assert(not text:find("|", 1, true), "pipe in message")
-      H.sent = H.sent + 1
-      H.bus[#H.bus + 1] = { from = name, prefix = prefix, text = text, channel = channel, target = target }
-      return 0
-    end,
-  }
-  env.Enum = { SendAddonMessageResult = { Success = 0, AddonMessageThrottle = 3, ChannelThrottle = 8 } }
-  env.AuctioniteDB, env.AuctioniteCFG = opts.db, opts.cfg
-  env.Settings = opts.settings
+   opts = opts or {}
+   local env = setmetatable({}, { __index = _G })
+   env._G = env
+   local frames, timers = {}, {}
+   env.timers = timers
+   local noop = function() end
+   local FrameMeta = { __index = function(_, k) if type(k) == "string" and k:match("^%u") then return noop end end }
+   local function NewFrame()
+      local f = setmetatable({ events = {}, scripts = {}, shown = true }, FrameMeta)
+      function f:RegisterEvent(e) assert(not e:match("^UNKNOWN_"), "unknown event " .. e) self.events[e] = true end
+      function f:UnregisterEvent(e) self.events[e] = nil end
+      function f:SetScript(k, fn) self.scripts[k] = fn end
+      function f:HookScript(k, fn)
+         local old = self.scripts[k]
+         self.scripts[k] = old and function(...) old(...) fn(...) end or fn
+      end
+      function f:Show() self.shown = true if self.scripts.OnShow then self.scripts.OnShow(self) end end
+      function f:Hide() self.shown = false end
+      function f:SetShown(v) if v then self:Show() else self:Hide() end end
+      function f:IsShown() return self.shown end
+      return f
+   end
+   env.CreateFrame = function(_, name, _, template)
+      local f = NewFrame() frames[#frames + 1] = f
+      if name then
+         assert(rawget(env, name) == nil, "duplicate frame name " .. name)
+         f.name = name; rawset(env, name, f)
+      end
+      if template == "AuctioniteConfigPanelTemplate" then
+         for _, key in ipairs({ "Title", "Version", "LogLevelLabel", "LoadPolicyLabel", "ShowLoginMessage",
+                                "LogLevelDropdown", "LoadPolicyDropdown", "ResetButton" }) do f[key] = NewFrame() end
+         f.ShowLoginMessage.Text = NewFrame()
+      end
+      if template == "AuctioniteWindowTemplate" then f.TitleText = NewFrame(); f.Content = NewFrame() end
+      if template == "AuctioniteAuctionFrameTemplate" then
+         for _, key in ipairs({ "BuyTab", "SellTab", "AuctionsTab" }) do f[key] = NewFrame(); f[key].DebugBackground = NewFrame() end
+      end
+      return f
+   end
+   env.FireEvent = function(e, ...) for _, f in ipairs(frames) do if f.events[e] and f.scripts.OnEvent then f.scripts.OnEvent(f, e, ...) end end end
+   -- opts.addons: { name=, module=, lod=, enabled=, loadOn=, commands=, messages=, deps={} } in load order
+   local addons = opts.addons or {}
+   local loaded = { Auctionite = true }
+   env.loadedAddOns = loaded
+   local files = opts.files or {}
+   local function find(n) for i, a in ipairs(addons) do if a.name == n or i == n then return a end end end
+   local function load(a)
+      if loaded[a.name] then return true end
+      for _, dep in ipairs(a.deps or {}) do
+         local d = find(dep); if d and not load(d) then return false end
+      end
+      env.LoadFiles(a.name); loaded[a.name] = true; env.FireEvent("ADDON_LOADED", a.name); return true
+   end
+   env.C_AddOns = {
+      GetAddOnMetadata = function(n, f)
+         local a = find(n)
+         if f == "Version" then return "0.3.0" end
+         if not a then return nil end
+         if f == "X-Auctionite-Module" then return a.module end
+         if f == "X-Auctionite-LoadOn" then return a.loadOn end
+         if f == "X-Auctionite-Commands" then return a.commands end
+         -- messages fall back to the real toc, so the tests use what the module declares
+         if f == "X-Auctionite-Messages" then return a.messages or H.TocField(a.name, f) end
+      end,
+      GetNumAddOns = function() return #addons end,
+      GetAddOnInfo = function(n) local a = find(n) if a then return a.name, a.name, "", true end end,
+      IsAddOnLoaded = function(n) local a = find(n) local key = a and a.name or n return loaded[key] or false, loaded[key] or false end,
+      IsAddOnLoadOnDemand = function(n) local a = find(n) return a and a.lod or false end,
+      GetAddOnEnableState = function(n) local a = find(n) return (a and a.enabled == false) and 0 or 2 end,
+      DoesAddOnExist = function(n) return find(n) ~= nil or n == "Auctionite" end,
+      LoadAddOn = function(n)
+         local a = find(n); if not a then return false, "MISSING" end
+         if a.enabled == false then return false, "DISABLED" end
+         return load(a)
+      end,
+   }
+   env.LoadFiles = function(addon)
+      local ns = {}
+      for _, file in ipairs(files[addon] or {}) do
+         local chunk = assert(loadfile(root .. file)); setfenv(chunk, env); chunk(addon, ns)
+      end
+   end
+   env.StartAddOns = function()
+      for _, a in ipairs(addons) do if not a.lod and a.enabled ~= false then load(a) end end
+   end
+   env.CopyTable = deepcopy
+   env.hooksecurefunc = function(t, k, hook)
+      local orig = t[k]
+      t[k] = function(...) local r = { orig(...) } hook(...) return unpack(r) end
+   end
+   env.wipe = function(t) for k in pairs(t) do t[k] = nil end return t end
+   env.strjoin = function(sep, ...) return table.concat({...}, sep) end
+   env.tostringall = function(...) local t = {...} for i = 1, select("#", ...) do t[i] = tostring(t[i]) end return unpack(t, 1, select("#", ...)) end
+   env.geterrorhandler = function() return function(e) error(e, 0) end end
+   env.Mixin = function(o, ...) for _, m in ipairs({...}) do for k, v in pairs(m) do o[k] = v end end return o end
+   env.CreateFromMixins = function(...) return env.Mixin({}, ...) end
+   env.SlashCmdList = {}
+   env.StaticPopupDialogs = {}
+   env.UISpecialFrames = {}
+   env.printed = {}
+   env.print = function(...) local s = table.concat({ env.tostringall(...) }, " ") table.insert(env.printed, s) if opts.verbose then print(name .. ":", s) end end
+   env.GetTime = function() return H.clock end
+   env.GetServerTime = function() return H.serverClock + math.floor(H.clock) end
+   env.GetNormalizedRealmName = function() return "Realm" end
+   env.GetRealmName = function() return "Realm" end
+   env.GetAutoCompleteRealms = function() return {} end
+   env.UnitName = function() return name end
+   env.InCombatLockdown = function() return false end
+   env.IsInInstance = function() return false end
+   env.IsInGuild = function() return true end
+   env.IsInRaid = function() return false end
+   env.IsInGroup = function() return false end
+   env.GetNumGroupMembers = function() return 0 end
+   env.Settings = nil
+   local function timer(d, fn, every) local t = { at = H.clock + d, fn = fn, every = every } function t:Cancel() self.cancelled = true end timers[#timers + 1] = t return t end
+   env.C_Timer = { After = function(d, fn) timer(d, fn) end, NewTimer = function(d, fn) return timer(d, fn) end, NewTicker = function(d, fn) return timer(d, fn, d) end }
+   env.C_ChatInfo = {
+      RegisterAddonMessagePrefix = function() return 0 end,
+      InChatMessagingLockdown = function() return false end,
+      SendAddonMessage = function(prefix, text, channel, target)
+         assert(#text <= 255, "message too long: " .. #text)
+         assert(not text:find("|", 1, true), "pipe in message")
+         H.sent = H.sent + 1
+         H.bus[#H.bus + 1] = { from = name, prefix = prefix, text = text, channel = channel, target = target }
+         return 0
+      end,
+   }
+   env.Enum = { SendAddonMessageResult = { Success = 0, AddonMessageThrottle = 3, ChannelThrottle = 8 } }
+   env.AuctioniteDB, env.AuctioniteCFG = opts.db, opts.cfg
+   env.Settings = opts.settings
 
-  env.LoadFiles("Auctionite")
-  env.FireEvent("ADDON_LOADED", "Auctionite")
-  env.StartAddOns()
-  if not opts.noLogin then env.FireEvent("PLAYER_LOGIN") end
-  env.Name = name
-  H.peers[name] = env
-  return env
+   env.LoadFiles("Auctionite")
+   env.FireEvent("ADDON_LOADED", "Auctionite")
+   env.StartAddOns()
+   if not opts.noLogin then env.FireEvent("PLAYER_LOGIN") end
+   env.Name = name
+   H.peers[name] = env
+   return env
 end
 
 function H.TocField(addon, field)
-  local f = io.open(root .. addon .. "/" .. addon .. ".toc")
-  if not f then return nil end
-  local text = f:read("*a")
-  f:close()
-  return text:match("\n## " .. field:gsub("%-", "%%-") .. ":%s*([^\r\n]*)")
+   local f = io.open(root .. addon .. "/" .. addon .. ".toc")
+   if not f then return nil end
+   local text = f:read("*a")
+   f:close()
+   return text:match("\n## " .. field:gsub("%-", "%%-") .. ":%s*([^\r\n]*)")
 end
 
 function H.Deliver()
-  local queue = H.bus; H.bus = {}
-  for _, m in ipairs(queue) do
-    for pname, env in pairs(H.peers) do
-      local to = (m.channel == "GUILD") and pname ~= m.from or (m.channel == "WHISPER" and m.target == pname .. "-Realm")
-      if to then env.FireEvent("CHAT_MSG_ADDON", m.prefix, m.text, m.channel, m.from .. "-Realm") end
-    end
-  end
+   local queue = H.bus; H.bus = {}
+   for _, m in ipairs(queue) do
+      for pname, env in pairs(H.peers) do
+         local to = (m.channel == "GUILD") and pname ~= m.from or (m.channel == "WHISPER" and m.target == pname .. "-Realm")
+         if to then env.FireEvent("CHAT_MSG_ADDON", m.prefix, m.text, m.channel, m.from .. "-Realm") end
+      end
+   end
 end
 
 function H.Step(dt)
-  H.clock = H.clock + dt
-  for _, env in pairs(H.peers) do
-    local due = {}
-    for i = #env.timers, 1, -1 do local t = env.timers[i]
-      if t.cancelled then table.remove(env.timers, i)
-      elseif t.at <= H.clock then due[#due + 1] = t; if t.every then t.at = t.at + t.every else table.remove(env.timers, i) end end end
-    for _, t in ipairs(due) do t.fn() end
-  end
-  H.Deliver()
+   H.clock = H.clock + dt
+   for _, env in pairs(H.peers) do
+      local due = {}
+      for i = #env.timers, 1, -1 do local t = env.timers[i]
+         if t.cancelled then table.remove(env.timers, i)
+         elseif t.at <= H.clock then due[#due + 1] = t; if t.every then t.at = t.at + t.every else table.remove(env.timers, i) end end end
+      for _, t in ipairs(due) do t.fn() end
+   end
+   H.Deliver()
 end
 
 function H.Run(seconds) for _ = 1, seconds * 4 do H.Step(0.25) end end

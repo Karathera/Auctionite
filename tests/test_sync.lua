@@ -2,28 +2,28 @@
 ROOT = (arg[0]:match("^(.-)tests/[^/]*$") or "")
 dofile(ROOT .. "tests/harness.lua")
 local files = {
-  Auctionite = { "Auctionite/Core.lua", "Auctionite/Config.lua" },
-  AuctioniteFrame = { "AuctioniteFrame/Widgets.lua", "AuctioniteFrame/Gallery.lua", "AuctioniteFrame/Window.lua" },
-  AuctioniteAuctions = { "AuctioniteAuctions/AH.lua", "AuctioniteAuctions/AuctionFrame.lua", "AuctioniteAuctions/Tabs.lua", "AuctioniteAuctions/Debug.lua",
-                         "AuctioniteAuctions/ScanData.lua" },
-  AuctioniteSync = { "AuctioniteSync/Protocol.lua", "AuctioniteSync/Exchange.lua" },
+   Auctionite = { "Auctionite/Core.lua", "Auctionite/Config.lua" },
+   AuctioniteFrame = { "AuctioniteFrame/Widgets.lua", "AuctioniteFrame/Gallery.lua", "AuctioniteFrame/Window.lua" },
+   AuctioniteAuctions = { "AuctioniteAuctions/AH.lua", "AuctioniteAuctions/AuctionFrame.lua", "AuctioniteAuctions/Tabs.lua", "AuctioniteAuctions/Debug.lua",
+                          "AuctioniteAuctions/ScanData.lua" },
+   AuctioniteSync = { "AuctioniteSync/Protocol.lua", "AuctioniteSync/Exchange.lua" },
 }
 local addons = {
-  { name = "AuctioniteFrame", module = "1", lod = true, commands = "show, gallery" },
-  { name = "AuctioniteAuctions", module = "1", lod = true, deps = { "AuctioniteFrame" }, loadOn = "AUCTION_HOUSE_SHOW, Blizzard_AuctionHouseUI" },
-  { name = "AuctioniteSync", module = "1", lod = true, deps = { "AuctioniteAuctions" }, loadOn = "AuctioniteAuctions", commands = "sync" },
+   { name = "AuctioniteFrame", module = "1", lod = true, commands = "show, gallery" },
+   { name = "AuctioniteAuctions", module = "1", lod = true, deps = { "AuctioniteFrame" }, loadOn = "AUCTION_HOUSE_SHOW, Blizzard_AuctionHouseUI" },
+   { name = "AuctioniteSync", module = "1", lod = true, deps = { "AuctioniteAuctions" }, loadOn = "AuctioniteAuctions", commands = "sync" },
 }
 local function Peer(n)
-  local env = H.NewPeer(n, { files = files, addons = addons })
-  assert(env.Auctionite.Module.Auctions == nil, "Auctions is load-on-demand")
-  env.FireEvent("AUCTION_HOUSE_SHOW")
-  assert(env.Auctionite.Module.Sync == nil, "a load triggered by another addon waits one frame")
-  H.Step(0)
-  local m = env.Auctionite.Module
-  assert(m.Frame and m.Auctions and m.Sync, "AH visit loads Frame, Auctions and Sync")
-  assert(env.AuctioniteDB.version == 1, "AuctioniteDB owned by Auctions")
-  assert(m.Sync.Exchange.isEnabled, "Exchange enabled")
-  return env
+   local env = H.NewPeer(n, { files = files, addons = addons })
+   assert(env.Auctionite.Module.Auctions == nil, "Auctions is load-on-demand")
+   env.FireEvent("AUCTION_HOUSE_SHOW")
+   assert(env.Auctionite.Module.Sync == nil, "a load triggered by another addon waits one frame")
+   H.Step(0)
+   local m = env.Auctionite.Module
+   assert(m.Frame and m.Auctions and m.Sync, "AH visit loads Frame, Auctions and Sync")
+   assert(env.AuctioniteDB.version == 1, "AuctioniteDB owned by Auctions")
+   assert(m.Sync.Exchange.isEnabled, "Exchange enabled")
+   return env
 end
 local A, B, C = Peer("Alice"), Peer("Bob"), Peer("Cara")
 
@@ -37,15 +37,15 @@ local sc = H.serverClock
 
 local function SD(env) return env.Auctionite.Module.Auctions.ScanData end
 local function Fill(env, from, to, timeBase, priceBase)
-  local sd = SD(env)
-  for i = from, to do sd:Merge(nil, tostring(i), timeBase + i, priceBase + i * 7, i % 20 + 1) end
-  sd:NotifyUpdated(env.Auctionite.Util.GetRealmKey(), to - from + 1, "Scanner")
+   local sd = SD(env)
+   for i = from, to do sd:Merge(nil, tostring(i), timeBase + i, priceBase + i * 7, i % 20 + 1) end
+   sd:NotifyUpdated(env.Auctionite.Util.GetRealmKey(), to - from + 1, "Scanner")
 end
 local function Same(a, b)
-  local da, db = SD(a):Get(), SD(b):Get()
-  for k, v in pairs(da) do local w = db[k]; if not w or w.Time ~= v.Time or w.Price ~= v.Price or w.Quantity ~= v.Quantity then return false end end
-  for k in pairs(db) do if not da[k] then return false end end
-  return true
+   local da, db = SD(a):Get(), SD(b):Get()
+   for k, v in pairs(da) do local w = db[k]; if not w or w.Time ~= v.Time or w.Price ~= v.Price or w.Quantity ~= v.Quantity then return false end end
+   for k in pairs(db) do if not da[k] then return false end end
+   return true
 end
 local function Count(env) local n = 0 for _ in pairs(SD(env):Get()) do n = n + 1 end return n end
 
