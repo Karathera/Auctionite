@@ -1,4 +1,5 @@
-## Interface: 11509, 16001, 20506, 40402, 50500, 120107
+## Interface: 11509, 16001, 20506, 50500, 120107
+# INFO: 40402 (Cata Classic) was removed from the Interface line with Cata support; add it back to restore it.
 ## Title: Auctionite |cff0F0C11[Sync]|r
 ## Notes: Auctionite module: peer-to-peer sync of scan data with guild and group members.
 ## Author: Karathera

@@ -588,7 +588,7 @@ Enums are added with `Auctionite:AddEnums` when their file loads, so a module's 
 | `LogLevel` | `Debug` 1, `Info` 2, `Warning` 3, `Error` 4, `None` 5 | `Auctionite/Core.lua` |
 | `ModuleState` | `Missing` 0, `Disabled` 1, `Loaded` 2, `Unloaded` 3, `LoadOnDemand` 4, `Loading` 5, `Failed` 6 | `Auctionite/Core.lua` |
 | `ModuleLoadPolicy` | `Manual` 0, `OnLogin` 1, `OnAuctionHouseShow` 2 | `Auctionite/Core.lua` |
-| `GameClient` | `Mainline` 1, `Vanilla` 2, `TBC` 3, `Cata` 4, `Mists` 5, `Forever` 6 | `Auctionite/Core.lua` |
+| `GameClient` | `Mainline` 1, `Vanilla` 2, `TBC` 3, `Mists` 5, `Forever` 6 (4 unused, was Cata Classic) | `Auctionite/Core.lua` |
 | `AuctionDuration` | `Short` 1, `Medium` 2, `Long` 3 (also `AH.Duration`) | `AuctioniteAuctions/AH.lua` |
 | `AuctionHouseBackend` | `Modern` 1, `Legacy` 2 | `AuctioniteAuctions/AH.lua` |
 | `AuctionHouse` | `Shared` 1, `Alliance` 2, `Horde` 3, `Neutral` 4 | `AuctioniteAuctions/AH.lua` |
