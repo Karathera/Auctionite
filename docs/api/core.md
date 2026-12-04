@@ -19,6 +19,7 @@ These three words are used strictly throughout the documentation and the code:
 - **`nite`:** code that uses the `Auctionite` global often aliases it locally with `local nite = Auctionite`. Examples do the same.
 - **Examples** are complete and minimal. Components of load-on-demand modules exist only once their module has loaded; load one with `/nite load <Name>`.
 - **Saved variable keys** are PascalCase; each saved variable's `version` field is lowercase.
+- **Names:** methods, data keys and everything on the `Auctionite` global are PascalCase; an object's own fields are camelCase (`component.isEnabled`, `chart.series`). The full rules are in [DESIGN.md](../../DESIGN.md#12-conventions).
 
 ## 1. Globals
 
