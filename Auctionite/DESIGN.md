@@ -25,10 +25,10 @@ Who builds what is tracked in [TODO.md](TODO.md).
 
 ## 3. One codebase for every client
 
-Auctionite runs unchanged on **Retail, WoW Forever, Cata / MoP Classic and Classic Era / Anniversary**. There are no per-client copies of any file.
+Auctionite runs unchanged on **Retail, WoW Forever, Cata / MoP Classic and Classic Era and TBC Anniversary**. There are no per-client copies of any file.
 
 - **Wrappers:** Blizzard functions that differ between clients are resolved once, at file load, behind a wrapper. Wrappers that more than one module needs live in the core (`Auctionite.API`: addon functions, realm list, item quality colour); module-specific ones live in their component (chat in `Sync.Exchange`, the Auction House in `Auctions.AH`). There are no `pcall` chains around verified APIs.
-- **Backends:** where clients differ in whole systems, a component selects a backend. `Auctions.AH` uses `C_AuctionHouse` (`Modern`) on Retail, Forever and Cata / MoP Classic. Classic Era / Anniversary has the legacy Auction House API (`Legacy`); that backend and an overlay for its `AuctionFrame` are not written yet ([TODO.md](TODO.md)), so on those clients AuctioniteAuctions loads, warns, and leaves Blizzard's Auction House alone.
+- **Backends:** where clients differ in whole systems, a component selects a backend. `Auctions.AH` uses `C_AuctionHouse` (`Modern`) on Retail, Forever and Cata / MoP Classic. Classic Era and TBC Anniversary have the legacy Auction House API (`Legacy`); that backend and an overlay for its `AuctionFrame` are not written yet ([TODO.md](TODO.md)), so on those clients AuctioniteAuctions loads, warns, and leaves Blizzard's Auction House alone.
 - **Load-time safety:** code that runs when a file loads must not touch an API that some client lacks (a test caught `Enum.AuctionHouseTimeLeftBand` being indexed at load on clients without `C_AuctionHouse`).
 - **One toc per addon** with `## Interface: 11507, 16001, 40402, 50500, 120000`. The numbers must be kept current for each client, and whether every client accepts a comma-separated Interface line is **verify in game** (no Blizzard toc in the Forever dump uses one).
 - **Source of truth:** Blizzard-facing code is checked against `BlizzardInterfaceCode_forever_1_60_1_71037.zip` (WoW Forever 1.60.1, build 71037). Other clients have no dump in the project, so their behaviour is **verify in game**.
@@ -218,7 +218,7 @@ Your starting point for the Charts feature.
 ## 13. Known limitations
 
 - **Not run in game.** Checked with `luac -p`, XML parsing, the plain-Lua tests in `tests/` and the Forever dump.
-- **Classic Era / Anniversary:** no Auction House backend or overlay yet.
+- **Classic Era and TBC Anniversary:** no Auction House backend or overlay yet.
 - **Retail, Cata / MoP Classic, Classic Era:** no dump in the project; **verify in game**. The Interface numbers in the tocs must be kept current.
 - **Forever and `Blizzard_AuctionHouseUI`:** its toc lists `AllowLoadGameType: mainline, cata, mists` while shipping Camelot data files; whether Forever loads it is **verify in game**.
 - **Categories need one Auction House visit** after login.

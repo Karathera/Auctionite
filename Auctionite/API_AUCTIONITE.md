@@ -1541,7 +1541,7 @@ Load-on-demand. `## Dependencies: Auctionite, AuctioniteFrame`; `## SavedVariabl
 
 ## 6.1 Component AH (`Auctionite.Module.Auctions.AH`)
 
-Auction House wrappers. Defined in `AuctioniteAuctions/AH.lua`; no dependencies; not toggleable; exists once the AuctioniteAuctions module has loaded. `AH.Backend` (`Enums.AuctionHouseBackend`) is `Modern` when the client has `C_AuctionHouse` and `Legacy` otherwise (Classic Era / Anniversary); on `Legacy` every wrapper errors until the legacy backend exists (see [TODO.md](TODO.md)). `AH:IsSupported()` returns whether the backend is `Modern`. Every wrapper forwards to the `C_AuctionHouse` function named in its entry; argument and return types of those functions are in [API_BLIZZARD.md](API_BLIZZARD.md#3-c_auctionhouse). Wrappers that need the Auction House to be open fail on the Blizzard side when it is not.
+Auction House wrappers. Defined in `AuctioniteAuctions/AH.lua`; no dependencies; not toggleable; exists once the AuctioniteAuctions module has loaded. `AH.Backend` (`Enums.AuctionHouseBackend`) is `Modern` when the client has `C_AuctionHouse` and `Legacy` otherwise (Classic Era and TBC Anniversary); on `Legacy` every wrapper errors until the legacy backend exists (see [TODO.md](TODO.md)). `AH:IsSupported()` returns whether the backend is `Modern`. Every wrapper forwards to the `C_AuctionHouse` function named in its entry; argument and return types of those functions are in [API_BLIZZARD.md](API_BLIZZARD.md#3-c_auctionhouse). Wrappers that need the Auction House to be open fail on the Blizzard side when it is not.
 
 ### 6.1.1 Structure types used by AH
 
