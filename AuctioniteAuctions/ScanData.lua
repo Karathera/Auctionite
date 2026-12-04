@@ -5,6 +5,7 @@ local Auctions = nite.Module.Auctions
 local DB_VERSION = 1
 
 local ScanData = Auctions:NewComponent("ScanData", {
+   deps = { "AH" },
    description = "Scan data storage in AuctioniteDB (Scan and Stats will build on it)",
 })
 
@@ -15,11 +16,13 @@ function ScanData:OnInitialize()
    self.db = nite:InitSavedVariable("AuctioniteDB", DB_VERSION, { ScanData = {} }, self.Migrations)
 end
 
-function ScanData:Get(realmKey)
-   realmKey = realmKey or nite.Util.GetRealmKey()
+-- WARN: data is kept per house key (realm and house, see AH:GetHouseKey); old data under a bare realm key is
+-- left in place and no longer read.
+function ScanData:Get(houseKey)
+   houseKey = houseKey or Auctions.AH:GetHouseKey()
    local all = self.db.ScanData
-   all[realmKey] = all[realmKey] or {}
-   return all[realmKey], realmKey
+   all[houseKey] = all[houseKey] or {}
+   return all[houseKey], houseKey
 end
 
 function ScanData.IsNewer(current, time, price, quantity)
@@ -29,8 +32,8 @@ function ScanData.IsNewer(current, time, price, quantity)
    return quantity > current.Quantity
 end
 
-function ScanData:Merge(realmKey, itemKey, time, price, quantity)
-   local data = self:Get(realmKey)
+function ScanData:Merge(houseKey, itemKey, time, price, quantity)
+   local data = self:Get(houseKey)
    local current = data[itemKey]
    if not ScanData.IsNewer(current, time, price, quantity) then return false end
    local previous
@@ -43,6 +46,6 @@ function ScanData:Merge(realmKey, itemKey, time, price, quantity)
    return true, previous
 end
 
-function ScanData:NotifyUpdated(realmKey, count, source)
-   nite:SendMessage("ScanDataUpdated", realmKey, count, source or addonName)
+function ScanData:NotifyUpdated(houseKey, count, source)
+   nite:SendMessage("ScanDataUpdated", houseKey, count, source or addonName)
 end

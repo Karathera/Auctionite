@@ -5,6 +5,7 @@ local Enums = {
    -- WARN: durations are luaIndex values (1-3); the labels are the client's AUCTION_DURATION_* strings.
    AuctionDuration = { Short = 1, Medium = 2, Long = 3 },
    AuctionHouseBackend = { Modern = 1, Legacy = 2 },
+   AuctionHouse = { Shared = 1, Alliance = 2, Horde = 3, Neutral = 4 },
 }
 nite:AddEnums(Enums)
 
@@ -24,6 +25,20 @@ local modern = C_AuctionHouse ~= nil and (client == nil or MODERN_CLIENTS[client
 AH.Backend = modern and Enums.AuctionHouseBackend.Modern or Enums.AuctionHouseBackend.Legacy
 -- WARN: nil on the Legacy backend, so components that need the Modern API name it in requires.
 AH.ModernAPI = modern and C_AuctionHouse or nil
+
+-- WARN: which clients split the Auction House by faction is from memory, not the dumps: Classic Era and TBC
+-- Anniversary have Alliance, Horde and neutral houses; Cata and Mists Classic are assumed to as well. Verify in game.
+local SPLIT_CLIENTS = { [GameClient.Vanilla] = true, [GameClient.TBC] = true, [GameClient.Cata] = true,
+                        [GameClient.Mists] = true }
+AH.SplitHouses = SPLIT_CLIENTS[client] == true
+
+local HOUSE_BY_FACTION = { Alliance = Enums.AuctionHouse.Alliance, Horde = Enums.AuctionHouse.Horde }
+
+-- WARN: a goblin auctioneer is expected to have no Alliance or Horde faction, which makes its house Neutral.
+-- Verify in game what UnitFactionGroup("npc") returns there.
+local function FactionHouse(unit)
+   return HOUSE_BY_FACTION[(UnitFactionGroup(unit))] or Enums.AuctionHouse.Neutral
+end
 
 local function call(name, ...)
    if not AH.ModernAPI then
@@ -51,7 +66,11 @@ function AH:OnInitialize()
    local open = interaction and Enum.PlayerInteractionType
       and interaction.IsInteractingWithNpcOfType(Enum.PlayerInteractionType.Auctioneer) or false
    self:SetState("IsOpen", open and true or false)
-   nite:RegisterEvent("AUCTION_HOUSE_SHOW", function() self:SetState("IsOpen", true) end)
+   if open then self:SetState("House", self:DetectHouse()) end
+   nite:RegisterEvent("AUCTION_HOUSE_SHOW", function()
+      self:SetState("House", self:DetectHouse())
+      self:SetState("IsOpen", true)
+   end)
    nite:RegisterEvent("AUCTION_HOUSE_CLOSED", function() self:SetState("IsOpen", false) end)
    if not self:IsSupported() then
       nite:Warn("AuctioniteAuctions: this client has the legacy Auction House; AH wrappers are not available yet")
@@ -63,6 +82,35 @@ end
 ---------------------------------------------------------------------------
 
 function AH:IsOpen() return self.state.IsOpen == true end
+
+---------------------------------------------------------------------------
+-- House key: scan data and Sync are kept per realm and house
+---------------------------------------------------------------------------
+
+-- WARN: only meaningful while the Auction House is open; the "npc" unit is the auctioneer.
+function AH:DetectHouse()
+   if not self.SplitHouses then return Enums.AuctionHouse.Shared end
+   return FactionHouse("npc")
+end
+
+function AH:GetHomeHouse()
+   if not self.SplitHouses then return Enums.AuctionHouse.Shared end
+   return FactionHouse("player")
+end
+
+function AH:MakeHouseKey(house)
+   return nite.Util.GetRealmKey() .. "-" .. nite:GetEnumKey(Enums.AuctionHouse, house)
+end
+
+-- WARN: the house last opened this session, else the player's home house; State is not saved, so a /reload
+-- falls back to the home house until the Auction House opens again.
+function AH:GetHouseKey()
+   return self:MakeHouseKey(self.state.House or self:GetHomeHouse())
+end
+
+function AH:GetHomeHouseKey()
+   return self:MakeHouseKey(self:GetHomeHouse())
+end
 function AH:Close() call("CloseAuctionHouse") end
 -- WARN: false means a query now would be queued or dropped by the server throttle.
 function AH:IsReady() return call("IsThrottledMessageSystemReady") end

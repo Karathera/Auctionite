@@ -112,6 +112,11 @@ function H.NewPeer(name, opts)
    env.GetNormalizedRealmName = function() return "Realm" end
    env.GetRealmName = function() return "Realm" end
    env.GetAutoCompleteRealms = function() return {} end
+   -- opts.faction: the player's faction (default Alliance); opts.npcFaction: the auctioneer's, nil for a goblin
+   env.UnitFactionGroup = function(unit)
+      if unit == "player" then return opts.faction or "Alliance", opts.faction or "Alliance" end
+      if unit == "npc" then return opts.npcFaction, opts.npcFaction end
+   end
    env.UnitName = function() return name end
    env.InCombatLockdown = function() return false end
    env.IsInInstance = function() return false end
@@ -138,6 +143,11 @@ function H.NewPeer(name, opts)
       end,
    }
    env.Enum = { SendAddonMessageResult = { Success = 0, AddonMessageThrottle = 3, ChannelThrottle = 8 } }
+   -- opts.interacting: the Auction House is already open when AuctioniteAuctions loads
+   if opts.interacting then
+      env.Enum.PlayerInteractionType = { Auctioneer = 21 }
+      env.C_PlayerInteractionManager = { IsInteractingWithNpcOfType = function() return true end }
+   end
    env.AuctioniteDB, env.AuctioniteCFG = opts.db, opts.cfg
    env.Settings = opts.settings
 

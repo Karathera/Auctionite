@@ -145,6 +145,7 @@ nite:ResetConfig("Auctions", "AuctionFrame")
 |---|---|---|
 | `Auctionite.LoggedIn` | `boolean` | core, at `PLAYER_LOGIN` |
 | `Auctions.AH.IsOpen` | `boolean` | `Auctions.AH` (Auction House interaction, `AUCTION_HOUSE_SHOW` / `AUCTION_HOUSE_CLOSED`) |
+| `Auctions.AH.House` | `Enums.AuctionHouse?` | `Auctions.AH`, when the Auction House opens; `nil` until then |
 | `Auctions.AuctionFrame.Attached` | `boolean?` | `Auctions.AuctionFrame:TryAttach` |
 | `Auctions.AuctionFrame.ActiveTab` | `string?` | `Auctions.AuctionFrame:ActivateTab`; `nil` while the component is disabled |
 
@@ -361,7 +362,7 @@ search("a"); search("ab")  -- prints once: search ab
 
 `Auctionite.Util.NextFrameName(prefix)` returns a unique frame name `"Auctionite" .. prefix .. n` (one counter for every module); every frame Auctionite creates is named with it or with a fixed name, except the Auction House overlay.
 
-`Auctionite.Util.GetRealmKey()` returns the key of the player's connected-realm group: the alphabetically first realm of `GetNormalizedRealmName()` and `API.GetAutoCompleteRealms()`, without spaces or hyphens. AuctioniteAuctions and AuctioniteSync use it to key scan data.
+`Auctionite.Util.GetRealmKey()` returns the key of the player's connected-realm group: the alphabetically first realm of `GetNormalizedRealmName()` and `API.GetAutoCompleteRealms()`, without spaces or hyphens. `Auctions.AH:MakeHouseKey` adds the house to it to key scan data and Sync.
 
 ```lua
 print(Auctionite.Util.GetRealmKey())
@@ -380,7 +381,7 @@ The core declares the first seven; AuctioniteAuctions declares the rest in its t
 | `ConfigChanged` | `path, value, old` | `SetConfig`, used by the settings page and `/nite config` (`path` like `"Auctions.AuctionFrame.Layout.Top"`) |
 | `ConfigReset` | `moduleName, componentName?` | `ResetConfig` |
 | `StateChanged` | `path, value, old` | `SetState` |
-| `ScanDataUpdated` | `realmKey, changedCount, source` | `Auctions.ScanData:NotifyUpdated` |
+| `ScanDataUpdated` | `houseKey, changedCount, source` | `Auctions.ScanData:NotifyUpdated` |
 | `Attached` | `frame, blizzardFrame` | `Auctions.AuctionFrame:TryAttach` |
 | `TabShown` | `key, container, previousKey?` | `Auctions.AuctionFrame:ActivateTab` |
 | `TabHidden` | `key, container` | `Auctions.AuctionFrame:ActivateTab` |
@@ -590,6 +591,7 @@ Enums are added with `Auctionite:AddEnums` when their file loads, so a module's 
 | `GameClient` | `Mainline` 1, `Vanilla` 2, `TBC` 3, `Cata` 4, `Mists` 5 | `Auctionite/Core.lua` |
 | `AuctionDuration` | `Short` 1, `Medium` 2, `Long` 3 (also `AH.Duration`) | `AuctioniteAuctions/AH.lua` |
 | `AuctionHouseBackend` | `Modern` 1, `Legacy` 2 | `AuctioniteAuctions/AH.lua` |
+| `AuctionHouse` | `Shared` 1, `Alliance` 2, `Horde` 3, `Neutral` 4 | `AuctioniteAuctions/AH.lua` |
 | `ChartStyle` | `Line` 0, `Scatter` 1, `Bar` 2 | `AuctioniteCharts/Chart.lua` |
 | `SyncMessage` | `Hello` 1, `Leaves` 2, `Request` 3, `Data` 4 | `AuctioniteSync/Protocol.lua` |
 | `SyncSendResult` | `Sent` 0, `Throttled` 1, `Failed` 2 | `AuctioniteSync/Exchange.lua` |
@@ -618,7 +620,7 @@ Each saved variable has a positive integer `version` (currently `1`) and migrati
 
 A module's group exists once the module has loaded at least once.
 
-**`AuctioniteDB`** (declared by AuctioniteAuctions, so it exists once that module has loaded): `{ version = 1, ScanData = { [realmKey] = { [itemKey] = { Time, Price, Quantity } } } }`.
+**`AuctioniteDB`** (declared by AuctioniteAuctions, so it exists once that module has loaded): `{ version = 1, ScanData = { [houseKey] = { [itemKey] = { Time, Price, Quantity } } } }`; the house key is described in [DESIGN.md](../../DESIGN.md#83-scandata-scan-and-stats).
 
 ```lua
 print(AuctioniteCFG.version, AuctioniteCFG.Auctions and AuctioniteCFG.Auctions.AuctionFrame.Layout.Top)

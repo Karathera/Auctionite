@@ -98,7 +98,7 @@ function P.IsValidKey(itemKey)
 end
 
 ----------------------------------------------------------------------
--- Index: leaf checksums and members for one realm's scan data
+-- Index: leaf checksums and members for one house's scan data
 ----------------------------------------------------------------------
 
 local Index = {}
@@ -167,8 +167,8 @@ end
 -- Encoding
 ----------------------------------------------------------------------
 
-local function Header(messageType, realmKey)
-   return Codes[messageType] .. P.Version .. "~" .. realmKey .. "~"
+local function Header(messageType, houseKey)
+   return Codes[messageType] .. P.Version .. "~" .. houseKey .. "~"
 end
 
 local function HexList(sums, count)
@@ -179,17 +179,17 @@ local function HexList(sums, count)
    return concat(out)
 end
 
-function P.EncodeHello(realmKey, bucketSums)
-   return Header(Enums.SyncMessage.Hello, realmKey) .. HexList(bucketSums, P.Buckets)
+function P.EncodeHello(houseKey, bucketSums)
+   return Header(Enums.SyncMessage.Hello, houseKey) .. HexList(bucketSums, P.Buckets)
 end
 
-function P.EncodeLeaves(realmKey, bucket, leafSums)
-   return Header(Enums.SyncMessage.Leaves, realmKey) .. format("%x", bucket) .. "~"
+function P.EncodeLeaves(houseKey, bucket, leafSums)
+   return Header(Enums.SyncMessage.Leaves, houseKey) .. format("%x", bucket) .. "~"
       .. HexList(leafSums, P.LeavesPerBucket)
 end
 
-function P.EncodeRequest(realmKey, leaves)
-   local header = Header(Enums.SyncMessage.Request, realmKey)
+function P.EncodeRequest(houseKey, leaves)
+   local header = Header(Enums.SyncMessage.Request, houseKey)
    local perMessage = floor((P.MaxLength - #header) / 2)
    local messages, ids = {}, {}
    for _, leaf in ipairs(leaves) do
@@ -205,7 +205,7 @@ function P.EncodeRequest(realmKey, leaves)
    return messages
 end
 
-function P.EncodeData(realmKey, leaf, data, members)
+function P.EncodeData(houseKey, leaf, data, members)
    local keys = {}
    for itemKey in pairs(members) do
       if data[itemKey] then
@@ -218,7 +218,7 @@ function P.EncodeData(realmKey, leaf, data, members)
       return a < b
    end)
 
-   local header = Header(Enums.SyncMessage.Data, realmKey) .. format("%02x", leaf) .. "~"
+   local header = Header(Enums.SyncMessage.Data, houseKey) .. format("%02x", leaf) .. "~"
    local budget = P.MaxLength - #header
    local messages, parts, length = {}, {}, 0
    for _, itemKey in ipairs(keys) do
@@ -257,11 +257,11 @@ end
 
 function P.Decode(text)
    if type(text) ~= "string" then return nil end
-   local code, version, realm, payload = text:match("^(%a)(%d+)~([^~]+)~(.*)$")
+   local code, version, house, payload = text:match("^(%a)(%d+)~([^~]+)~(.*)$")
    local messageType = code and TypeOfCode[code]
    if not messageType then return nil end
    version = tonumber(version)
-   local message = { Type = messageType, Version = version, Realm = realm }
+   local message = { Type = messageType, Version = version, House = house }
    if version ~= P.Version then
       return message
    end

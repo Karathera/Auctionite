@@ -16,7 +16,7 @@ Toggleable (on); depends on `Auctions.ScanData`. Settings (`AuctioniteCFG.Sync.E
 | `Exchange:ScheduleAnnounce(delay)` | Announces after `delay` seconds; repeated calls merge. Does nothing while Exchange is disabled. |
 | `Exchange:PrintStatus()` | `/nite sync`. |
 | `Exchange:ScanData()` | `Auctionite.Module.Auctions.ScanData`. |
-| `Exchange:GetIndex()` | Checksum index of this realm's scan data. |
+| `Exchange:GetIndex()` | Checksum index of the home house's scan data (`Exchange.houseKey`, from `AH:GetHomeHouseKey()` at enable). |
 | `Exchange:CanSend()` | `false` in combat, in an instance, or during chat messaging lockdown. |
 | `Exchange.stats` | `{ Sent, Received, Merged }`. |
 | `Exchange.sessions`, `.control`, `.data`, `.pending`; `OnHello`, `OnLeaves`, `OnRequest`, `OnData`, `Pump`, `Enqueue`, `EnqueueData`, `OpenSession`, `HasSession`, `ActiveSessions`, `NextMessage` | Internal. |
