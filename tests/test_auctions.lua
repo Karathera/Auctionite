@@ -57,6 +57,42 @@ assert(Tabs.isEnabled and buyPanel:IsShown(), "Tabs came back with its panel")
 ah.ItemSellFrame:Show()
 assert(not ah.ItemSellFrame:IsShown(), "OnShow hook active again, installed once")
 
+-- classic gaps: bag count, sample link and item button fall back on clients that lack the newer API
+local AH = Auctions.AH
+local bags = {}
+env.C_Container = { GetContainerNumSlots = function(bag) bags[#bags + 1] = bag return 0 end }
+env.NUM_BAG_SLOTS, env.NUM_TOTAL_EQUIPPED_BAG_SLOTS = 4, nil
+AH:GetSellableItems()
+assert(#bags == 5 and bags[5] == 4, "NUM_BAG_SLOTS without a reagent bag: " .. #bags)
+bags = {}
+env.NUM_TOTAL_EQUIPPED_BAG_SLOTS = 5
+AH:GetSellableItems()
+assert(#bags == 6 and bags[6] == 5, "reagent bag included where the client has one")
+
+nite.API.GetItemInfo = function(id) return "Item " .. id, "base:" .. id end
+assert(AH:GetItemKeySampleLink({ itemID = 9 }) == "base:9", "base link where GetItemKeySampleLink is missing")
+env.C_AuctionHouse.GetItemKeySampleLink = function(key) return "sample:" .. key.itemID end
+assert(AH:GetItemKeySampleLink({ itemID = 9 }) == "sample:9", "the real API where it exists")
+
+local ui = H.NewPeer("Cara", {
+   files = {
+      Auctionite = files.Auctionite,
+      AuctioniteFrame = { "AuctioniteFrame/Widgets.lua" },
+      AuctioniteAuctions = { "AuctioniteAuctions/AH.lua" },
+   },
+   addons = { { name = "AuctioniteFrame", module = "1" }, { name = "AuctioniteAuctions", module = "1" } },
+   cfg = { version = 1 },
+})
+local set = {}
+ui.SetItemButtonTexture = function(_, texture) set.texture = texture end
+ui.SetItemButtonQuality = function(_, quality) set.quality = quality end
+ui.SetItemButtonCount = function(_, count) set.count = count end
+ui.C_AuctionHouse.GetItemKeyInfo = function() return { iconFileID = 7, quality = 3 } end
+local button = ui.Auctionite.Module.Frame.Widgets:Create("ItemButton", nil, {})
+button.Reset = function() end
+button:SetItemKey({ itemID = 5 }, 2)
+assert(set.texture == 7 and set.quality == 3 and set.count == 2, "item button uses the globals every client has")
+
 -- a client without C_AuctionHouse: the overlay and what builds on it are unsupported, AH still runs
 local old = H.NewPeer("Bob", {
    files = files,

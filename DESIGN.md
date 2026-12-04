@@ -1,6 +1,6 @@
 # DESIGN
 
-Design decisions for Auctionite: *why* it is built the way it is. API reference: [docs/api/](docs/api/core.md) (Auctionite, one file per module) and [docs/blizzard-api.md](docs/blizzard-api.md) (Blizzard). Planned work: [docs/todo.md](docs/todo.md). There is no README; this file is the entry point.
+Design decisions for Auctionite: *why* it is built the way it is. API reference: [docs/api/](docs/api/core.md) (Auctionite, one file per module) and [docs/blizzard-api.md](docs/blizzard-api.md) (Blizzard). There is no README; this file is the entry point.
 
 Priorities when decisions conflict, in order: **accuracy, readability, clarity, modularity**.
 
@@ -14,21 +14,19 @@ Priorities when decisions conflict, in order: **accuracy, readability, clarity, 
 
 ## 2. Purpose
 
-Auctionite is a toolkit for building your own Auction House UI:
+Auctionite is a toolkit for building a custom Auction House UI:
 
-1. **AuctioniteAuctions** hooks Blizzard's Auction House window and replaces the content of its three tabs (buy, sell, auctions) with containers that are **empty on purpose**: you design the UI. It also wraps the Auction House API and stores scan data; Scan and Stats will live there.
-2. **AuctioniteFrame** ships the widget toolkit you build that UI with, a widget gallery, and the Auctionite window.
+1. **AuctioniteAuctions** hooks Blizzard's Auction House window and replaces the content of its three tabs (buy, sell, auctions) with containers that are **empty on purpose**: the UI is built into them. It also wraps the Auction House API and stores scan data; Scan and Stats will live there.
+2. **AuctioniteFrame** ships the widget toolkit for that UI, a widget gallery, and the Auctionite window.
 3. **AuctioniteCharts** and **AuctioniteSync** add braille charts and peer-to-peer price sharing.
 4. The **core** loads all of them and provides the settings.
-
-Who builds what is tracked in [todo.md](docs/todo.md).
 
 ## 3. One codebase for every client
 
 Auctionite runs unchanged on **Retail, WoW Forever, Cata / MoP Classic and Classic Era and TBC Anniversary**. There are no per-client copies of any file.
 
 - **Wrappers:** Blizzard functions that differ between clients are resolved once, at file load, behind a wrapper. Wrappers that more than one module needs live in the core (`Auctionite.API`: addon functions, realm list, item quality colour); module-specific ones live in their component (chat in `Sync.Exchange`, the Auction House in `Auctions.AH`). There are no `pcall` chains around verified APIs.
-- **Backends:** where clients differ in whole systems, a component selects a backend. `Auctions.AH` uses `C_AuctionHouse` (`Modern`) on Retail, Forever and Cata / MoP Classic. Classic Era and TBC Anniversary have the legacy Auction House API (`Legacy`); that backend and an overlay for its `AuctionFrame` are not written yet ([todo.md](docs/todo.md)), so on those clients AuctioniteAuctions loads, warns, and leaves Blizzard's Auction House alone.
+- **Backends:** where clients differ in whole systems, a component selects a backend. `Auctions.AH` uses `C_AuctionHouse` (`Modern`) on Retail, Forever and Cata / MoP Classic. Classic Era and TBC Anniversary have the legacy Auction House API (`Legacy`); that backend and an overlay for its `AuctionFrame` are not written yet, so on those clients AuctioniteAuctions loads, warns, and leaves Blizzard's Auction House alone.
 - **Missing APIs switch a component off, not the addon.** A component lists the client globals it needs in `requires` (`requires = { "C_AuctionHouse" }`, dotted paths allowed). The core checks them once, when the component is created. If one is missing, the component is unsupported: it is not initialized or enabled, cannot be toggled on that client, its dependants are unsupported too, and `/nite modules` shows `x unsupported (needs C_AuctionHouse)`. It is not reported as an error, because it is expected on that client. Small differences still go behind a wrapper with a fallback; `requires` is for a feature that cannot work without the API. AuctionFrame requires `C_AuctionHouse`, so on Classic Era and TBC Anniversary the overlay, Tabs and Debug are unsupported while AH and ScanData run. Why: a component that hits a missing API at runtime errors on every use, and each component checked for itself in its own way (AH warned, its wrappers threw); one declared list lets the core skip it cleanly and tell the player why.
 - **Templates are checked before release, not at runtime.** Every Blizzard template Auctionite inherits must exist in every client's dump; `tools/check-dumps.sh` checks it. Why: the templates a client has are fixed by its build, so a check against each dump before release finds a missing one before a player does, at no cost at runtime. `C_XMLUtil.GetTemplateInfo` exists in every dump, so `requires` could check templates at runtime if a template ever differs between builds of one client.
 - **A failing `OnEnable` switches its component off.** The core releases what it registered, keeps it off and shows `! error (OnEnable error)` in `/nite modules`; `/nite enable` or `/reload` tries again, a cascade does not. Why: the error was caught, but the component counted as on while half set up.
@@ -45,6 +43,10 @@ Auctionite runs unchanged on **Retail, WoW Forever, Cata / MoP Classic and Class
 | `LoadAddOn` return values differ | Only the first value is tested. |
 | `C_AutoComplete.GetAutoCompleteRealms` vs the deprecated global | `C_AutoComplete` first. |
 | `C_Item.GetItemQualityColor` vs the global | `C_Item` first. |
+| `C_Item.GetItemInfo` vs the global | `C_Item` first (`API.GetItemInfo`). |
+| `NUM_TOTAL_EQUIPPED_BAG_SLOTS` (bags and reagent bag) only on clients with a reagent bag | `AH:GetSellableItems` falls back to `NUM_BAG_SLOTS`, which every client has. |
+| `ItemButtonMixin:SetItemButtonTexture` and `:SetItemButtonQuality` only on Retail and Forever | The globals `SetItemButtonTexture`, `SetItemButtonQuality` and `SetItemButtonCount`, which every client has; on Retail they forward to the mixin. |
+| `C_AuctionHouse.GetItemKeySampleLink` missing on Cata and Mists Classic | `AH:GetItemKeySampleLink` returns the item's base link there (no suffix or bonus IDs; `nil` until the item is cached). |
 | `C_ChatInfo` vs globals; `SendAddonMessage` returns nothing, a boolean or `Enum.SendAddonMessageResult` | Normalized to `Enums.SyncSendResult` in `Sync.Exchange`. |
 | `C_AuctionHouse` vs the legacy Auction House API | `Auctions.AH` backend switch. |
 
@@ -53,8 +55,7 @@ Addon state is decided in a fixed order: exists, loaded, disabled, load-on-deman
 ## 4. Layout
 
 ```
-Auctionite/            core: Core.lua, Config.lua, Frames/ConfigPanel.xml; saved variable AuctioniteCFG;
-                       DESIGN, API_*, TODO
+Auctionite/            core: Core.lua, Config.lua, Frames/ConfigPanel.xml; saved variable AuctioniteCFG
 AuctioniteFrame/       module, load on demand: Frames/Templates.xml, Widgets.lua, Gallery.lua,
                        Window.lua
 AuctioniteAuctions/    module, load on demand: Frames/AuctionFrame.xml, AH.lua, AuctionFrame.lua,
@@ -62,27 +63,69 @@ AuctioniteAuctions/    module, load on demand: Frames/AuctionFrame.xml, AH.lua, 
 AuctioniteCharts/      module, load on demand: Braille.lua, Chart.lua,
                        Frames/Chart.xml, Fonts/
 AuctioniteSync/        module, load on demand: Protocol.lua, Exchange.lua
+docs/                  API reference: api/ (one file per module), blizzard-api.md (not shipped)
 tests/                 plain Lua 5.1 tests with a WoW API mock (not shipped)
+tools/                 build, dump-check and link scripts (not shipped)
 ```
 
+Modules and components. A frame is a module (addon); an arrow from A to B means B needs A.
+
+```mermaid
+flowchart TD
+    Core{{"Auctionite (core)"}}:::core
+    subgraph Frame["AuctioniteFrame"]
+        Widgets["Widgets"]:::fixed
+        Window["Window"]:::fixed
+        Gallery(["Gallery"]):::toggle
+    end
+    subgraph Auctions["AuctioniteAuctions"]
+        AH["AH"]:::fixed
+        ScanData["ScanData"]:::fixed
+        AuctionFrame(["AuctionFrame<br/>requires C_AuctionHouse"]):::toggle
+        Tabs(["Tabs"]):::toggle
+        Debug(["Debug<br/>off by default"]):::toggle
+    end
+    subgraph Charts["AuctioniteCharts"]
+        Chart["Chart"]:::fixed
+    end
+    subgraph Sync["AuctioniteSync"]
+        Exchange(["Exchange"]):::toggle
+    end
+    Upgrades[/"AuctioniteUpgrades<br/>planned, needs Pawn"/]:::planned
+    Core --> Frame & Charts & Upgrades
+    Frame --> Auctions --> Sync
+    Widgets --> Window & Gallery
+    AuctionFrame --> Tabs & Debug
+    ScanData --> Exchange
+    subgraph Legend
+        L1{{"core addon"}}:::core
+        L2["always-on component"]:::fixed
+        L3(["toggleable component"]):::toggle
+        L4[/"planned module"/]:::planned
+    end
+    classDef core fill:#0072B2,stroke:#0072B2,color:#fff
+    classDef fixed fill:#56B4E9,stroke:#000,color:#000
+    classDef toggle fill:#E69F00,stroke:#000,color:#000
+    classDef planned fill:#DDDDDD,stroke:#000,color:#000,stroke-dasharray:5 5
+    classDef event fill:#009E73,stroke:#000,color:#000
+    classDef decision fill:#F0E442,stroke:#000,color:#000
+    classDef error fill:#D55E00,stroke:#000,color:#000
+    classDef runtime fill:#CC79A7,stroke:#000,color:#000
+    classDef note fill:none,stroke-dasharray:3 3
+    style Frame fill:none
+    style Auctions fill:none
+    style Charts fill:none
+    style Sync fill:none
+    style Legend fill:none
 ```
-Auctionite (core: module loader, /auctionite, settings)
- ^ every module: ## Dependencies: Auctionite
- |-- AuctioniteFrame      Widgets, Gallery, Window                load on demand
- |    ^
- |    '-- AuctioniteAuctions  AH, AuctionFrame, Tabs, Debug,       load on demand
- |         ^                  ScanData (Scan, Stats to come)      (AUCTION_HOUSE_SHOW)
- |         '-- AuctioniteSync     Exchange                        load on demand
- |                                                                 (after AuctioniteAuctions)
- |-- AuctioniteCharts     Chart                                   load on demand
- '-- AuctioniteUpgrades   planned; needs Pawn
-```
+
+Every module also needs the core (`## Dependencies: Auctionite`); the client loads a module's dependencies first. All four modules are load-on-demand.
 
 - **The core is small:** the `Auctionite` global, the module and component system, the loader, the slash command, the shared API wrappers and `Util`, `AuctioniteCFG`, and the settings (`Config.lua`, `Frames/ConfigPanel.xml`). Settings live in the core so they exist without any module; every other frame lives in a module.
 - **Optional features are leaves.** Nothing in Auctionite may require an optional feature. Code that uses one checks that it is loaded or enabled and works without it. A leaf is its own module when it is large, needs another addon (Upgrades needs Pawn) or uses the network (Sync), so it can be turned off in the addon list. Otherwise it is a toggleable component (`/nite disable`), like Scan and Stats. Shared code is always on: the core, AuctioniteFrame, and AuctioniteAuctions with AH and ScanData.
 - **One file per component, flat.** Each component is one `.lua` file named after it, directly in its module folder (`AuctioniteAuctions/Tabs.lua` is the Tabs component). The first file in the module's toc registers the module. Helper libraries that are not components stay separate (`Braille.lua` for Chart, `Protocol.lua` for Exchange) so they can be tested in plain Lua.
 - **Only XML and data are nested:** XML in `Frames/`, the font in `Fonts/`.
-- **Documentation stays outside the addon folders,** so it is never shipped. `DESIGN.md` (decisions) is at the repo root, next to `LICENSE`. `docs/api/` has the Auctionite API, one file per module (`core.md`, `frame.md`, `auctions.md`, `charts.md`, `sync.md`); `docs/blizzard-api.md` the Blizzard APIs; `docs/todo.md` the plans. Why: other programmers open only the file for the module they work on, and GitHub shows `docs/` next to the code.
+- **Documentation stays outside the addon folders,** so it is never shipped. `DESIGN.md` (decisions) is at the repo root, next to `LICENSE`. `docs/api/` has the Auctionite API, one file per module (`core.md`, `frame.md`, `auctions.md`, `charts.md`, `sync.md`); `docs/blizzard-api.md` the Blizzard APIs. Why: other programmers open only the file for the module they work on, and GitHub shows `docs/` next to the code.
 - **Tests stay outside the addon folders** and are never shipped.
 
 ## 5. The core
@@ -105,13 +148,44 @@ A module's first file calls `Auctionite:RegisterModule(addonName)`, which create
 
 ### 5.3 Loading modules
 
-- **Discovery:** a module is an addon whose name starts with `Auctionite` and whose toc has `## X-Auctionite-Module: 1`. The core scans the addon list for both.
-- **Always loaded by default;** load-on-demand where it makes sense: AuctioniteFrame and AuctioniteCharts load when something needs them, AuctioniteAuctions when the Auction House opens, AuctioniteSync right after AuctioniteAuctions (it needs its scan data).
-- **What a module offers is declared in its toc** (see Toc fields below), so the core knows it before the module loads.
-- **One initialization path:** `ModuleLoaded` is idempotent and is reached both from `LoadModule` and from the client's `ADDON_LOADED`, so the design does not depend on whether `ADDON_LOADED` is dispatched inside `LoadAddOn`.
-- **No nested loads:** a load triggered by another addon's `ADDON_LOADED` (AuctioniteSync after AuctioniteAuctions) waits one frame, because that event can arrive while the client is still inside `LoadAddOn`.
-- **Bad dependencies stay local:** a component with an unknown or circular dependency, or an always-on component that depends on a toggleable one, is reported and skipped instead of asserting, which would abort `ADDON_LOADED` handling for every module.
-- **Option mistakes fail at the call.** `NewComponent` asserts on an unknown option key, on `enabledByDefault = false` without `toggleable`, and on `Enabled` in `defaults`. These are visible in the call itself, so the Lua error points at the line that made them.
+```mermaid
+flowchart TD
+    Start(["ADDON_LOADED Auctionite"]):::event --> Init["Initialize: config,<br/>ScanModules reads every module's toc"]:::core
+    Init --> Reg["RegisterLoadTriggers, send Initialized"]:::core
+    Reg --> Trig{"a trigger fires"}:::decision
+    Trig -->|"event in X-Auctionite-LoadOn<br/>or the load policy event"| Load
+    Trig -->|"ADDON_LOADED of a trigger addon,<br/>one frame later"| Load
+    Trig -->|"a command in X-Auctionite-Commands<br/>or /nite load"| Load
+    Load["LoadModule: LoadAddOn"]:::core --> Files[["module files: RegisterModule, NewComponent"]]:::toggle
+    Files --> Loaded["ModuleLoaded, also reached from the<br/>module's ADDON_LOADED, runs once"]:::core
+    Loaded --> InitC["InitializeComponents: sort by dependencies,<br/>skip broken and unsupported, OnInitialize"]:::core
+    InitC --> Msg["send ModuleLoaded"]:::core
+    InitC -.->|"after login"| Enable["EnablePendingComponents: OnEnable"]:::core
+    Login(["PLAYER_LOGIN"]):::event --> Enable
+    subgraph Legend
+        L1(["client event"]):::event
+        L2["core step"]:::core
+        L3[["module code"]]:::toggle
+        L4{"choice"}:::decision
+    end
+    classDef core fill:#0072B2,stroke:#0072B2,color:#fff
+    classDef fixed fill:#56B4E9,stroke:#000,color:#000
+    classDef toggle fill:#E69F00,stroke:#000,color:#000
+    classDef planned fill:#DDDDDD,stroke:#000,color:#000,stroke-dasharray:5 5
+    classDef event fill:#009E73,stroke:#000,color:#000
+    classDef decision fill:#F0E442,stroke:#000,color:#000
+    classDef error fill:#D55E00,stroke:#000,color:#000
+    classDef runtime fill:#CC79A7,stroke:#000,color:#000
+    classDef note fill:none,stroke-dasharray:3 3
+    style Legend fill:none
+```
+
+- **Discovery:** a module is an addon whose name starts with `Auctionite` and whose toc has `## X-Auctionite-Module: 1`.
+- **What a module offers is declared in its toc** (Toc fields below), so the core knows it before the module loads.
+- **One initialization path:** `ModuleLoaded` runs once however it is reached, so the design does not depend on whether `ADDON_LOADED` is dispatched inside `LoadAddOn`.
+- **No nested loads:** a load triggered by another addon's `ADDON_LOADED` waits one frame, because that event can arrive while the client is still inside `LoadAddOn`.
+- **Bad dependencies stay local:** a broken component is reported and skipped instead of asserting, which would abort `ADDON_LOADED` handling for every module. An always-on component may not depend on a toggleable one, because the dependency's cascade would switch it off anyway.
+- **Option mistakes fail at the call.** `NewComponent` asserts on an unknown option key, on `enabledByDefault = false` without `toggleable`, and on `Enabled` in `defaults`, so the Lua error points at the line that made them.
 
 #### Toc fields
 
@@ -126,16 +200,32 @@ The core reads these from every installed module at login, loaded or not.
 
 ### 5.4 Components
 
-Components keep the full lifecycle from v0.2.0:
+```mermaid
+stateDiagram-v2
+    direction TB
+    [*] --> Created: NewComponent
+    Created --> Unsupported: requires missing,<br/>or a dependency is unsupported
+    Created --> Broken: unknown or circular dependency,<br/>or always on with a toggleable one
+    Broken --> Created: the dependency's module loads
+    Created --> Initialized: module loaded, OnInitialize
+    Initialized --> On: after PLAYER_LOGIN, OnEnable
+    Initialized --> Off: saved Enabled = false
+    Initialized --> Waiting: a dependency is off
+    Waiting --> On: the dependency is enabled
+    On --> Waiting: a dependency is disabled (not saved)
+    On --> Off: /nite disable (saved), OnDisable
+    Off --> On: /nite enable, OnEnable
+    Initialized --> Failed: OnEnable throws
+    Off --> Failed: OnEnable throws
+    Failed --> On: /nite enable or /reload
+```
 
-- `OnInitialize` once when their module loads; `OnEnable` / `OnDisable` on toggles. `OnEnable` never runs before `PLAYER_LOGIN`, because realm and player data are only reliable then.
-- **Dependencies** inside a module (`"AH"`) or across modules (`"Auctions.ScanData"`); disabling cascades to dependants. A component may only depend on components of modules loaded before it (declared in `## Dependencies`), otherwise initialization asserts.
-- **Toggles** (`/nite enable|disable|toggle <Component | Module.Component>`) store `Enabled` in the component's settings. Each component's saved state is applied once, so a component the user disabled is never re-enabled by a later module load.
-- **Only user choices are saved.** Disabling a component switches its dependants off without saving that; they wait for the dependency and come back with it. A command whose component is off says so instead of printing help.
-- **Settings take effect at once:** a component that caches settings defines `ApplyConfig`, called after a reset or a `/nite config` change. Changes that need a `/reload` (the module load policy) say so.
-- **Commands** registered with a component as owner exist only while it is enabled.
-- **The core cleans up handlers and timers.** A component registers them in `OnEnable` with `self:RegisterEvent`, `self:RegisterMessage`, `self:After` and `self:NewTicker`. They run only while it is enabled, and the core removes them on disable, including a disable cascaded from a dependency. `OnDisable` only undoes other work (hiding frames, clearing caches). A forgotten unregister cannot leave a disabled component running.
-- **Off hides built UI.** WoW cannot delete a frame or remove a hook before `/reload`, so a component that is off is hidden and inactive. It hands its frames to the core with `self:OwnFrame(frame)`; the core hides them on disable and shows the ones it hid again on enable, before `OnEnable`. Hooks on Blizzard frames go through `self:Hook(object, method, fn)` and `self:HookScript(frame, script, fn)`: one real hook per component and target, installed on the first call, and the handler runs only while the component is enabled. Tab builders draw into a panel the registering component owns, so turning Tabs off hides its tab content and leaves the containers. A hidden frame still gets events registered with `frame:RegisterEvent`, so components use `self:RegisterEvent` instead.
+- **`OnEnable` never runs before `PLAYER_LOGIN`,** because realm and player data are only reliable then.
+- **Only user choices are saved.** A cascade from a dependency is not saved; the dependant waits and comes back with it. Each component's saved state is applied once, so a later module load never re-enables what the user disabled.
+- **Settings take effect at once:** a component that caches settings defines `ApplyConfig`, called after `SetConfig` or a reset. Changes that need a `/reload` (the module load policy) say so.
+- **Commands** owned by a component work only while it is on; otherwise the command says how to turn it on.
+- **The core cleans up handlers and timers.** Registered in `OnEnable` with `self:RegisterEvent`, `self:RegisterMessage`, `self:After` and `self:NewTicker`, they are removed on any disable, so a forgotten unregister cannot leave a component running. `OnDisable` only undoes other work.
+- **Off means hidden and inactive.** WoW cannot delete a frame or remove a hook before `/reload`. Frames handed over with `self:OwnFrame` are hidden on disable and shown again on enable; hooks through `self:Hook` and `self:HookScript` are installed once per target and run only while the component is on. Tab builders draw into a panel their component owns. A hidden frame still gets its own `frame:RegisterEvent` events, so components use `self:RegisterEvent`.
 
 | Component | Toggleable | Default | Why |
 |---|---|---|---|
@@ -152,14 +242,40 @@ Components keep the full lifecycle from v0.2.0:
 
 ### 5.5 Events and messages
 
-Two channels:
+```mermaid
+flowchart TD
+    subgraph Events["Events: WoW's"]
+        Client(["WoW client"]):::event --> EF["AuctioniteEventFrame<br/>RegisterEvent through pcall,<br/>false when the client lacks the event"]:::core
+    end
+    subgraph Messages["Messages: Auctionite's"]
+        Sender(["SendMessage(name, ...)"]):::event --> Declared{"declared by the core or in<br/>the toc field X-Auctionite-Messages?"}:::decision
+        Declared -->|no| Fail{{"! assert"}}:::error
+    end
+    EF --> Dispatch["Dispatch over a snapshot of the handlers"]:::core
+    Declared -->|yes| Dispatch
+    Dispatch --> Handler["each handler through SafeCall:<br/>fn(owner, ...) or fn(...)"]:::fixed
+    subgraph Legend
+        L1(["source"]):::event
+        L2["core step"]:::core
+        L3{"check"}:::decision
+        L4{{"error"}}:::error
+        L5["handler"]:::fixed
+    end
+    classDef core fill:#0072B2,stroke:#0072B2,color:#fff
+    classDef fixed fill:#56B4E9,stroke:#000,color:#000
+    classDef toggle fill:#E69F00,stroke:#000,color:#000
+    classDef planned fill:#DDDDDD,stroke:#000,color:#000,stroke-dasharray:5 5
+    classDef event fill:#009E73,stroke:#000,color:#000
+    classDef decision fill:#F0E442,stroke:#000,color:#000
+    classDef error fill:#D55E00,stroke:#000,color:#000
+    classDef runtime fill:#CC79A7,stroke:#000,color:#000
+    classDef note fill:none,stroke-dasharray:3 3
+    style Events fill:none
+    style Messages fill:none
+    style Legend fill:none
+```
 
-- **Events** are WoW's: `RegisterEvent(event, fn, owner?)`. One event frame in the core registers them through `pcall`, and `RegisterEvent` returns `false` when a client does not have the event, so code can branch per client.
-- **Messages** are Auctionite's: `RegisterMessage(name, fn, owner?)` and `SendMessage(name, ...)`. Names are declared by the core or in the sending module's toc.
-
-Why two channels: one `RegisterCallback` for both told them apart by casing, so a typo in a message name never fired and gave no error, and `Fire` could fake a WoW event. Now each call says which kind it is, and an undeclared message name asserts.
-
-Handlers are called as `fn(owner, ...)` with an owner, else `fn(...)`; they get the arguments only. They run through `SafeCall` over a snapshot, so one failing handler cannot break the others.
+Handlers get the arguments only, not the event or message name, and one failing handler cannot break the others. Why two channels: one `RegisterCallback` for both told them apart by casing, so a typo in a message name never fired and gave no error, and `Fire` could fake a WoW event. Now each call says which kind it is, and an undeclared message name asserts.
 
 ### 5.6 The slash command
 
@@ -175,7 +291,39 @@ Handlers are called as `fn(owner, ...)` with an owner, else `fn(...)`; they get 
 - **References stay valid:** `Auctionite.Config` is `AuctioniteCFG`, and `component.config` is the component's table; resets wipe in place.
 - **Keys are PascalCase**; `version` is lowercase.
 - **Runtime state is not configuration.** `Auctionite.State` holds state that more than one module reads (Auction House open, active tab, logged in; later scan progress). It is never saved, so nothing stale survives `/reload`, and it stays out of `/nite config` and the Settings page. It mirrors `AuctioniteCFG`'s shape (`State.Auctionite`, `State[Module][Component]`), and every write goes through `SetState`, which fires `StateChanged` only on a real change, so modules react to each other without reaching into each other's internals. Private bookkeeping (Sync's queues and sessions, the widget registry) stays on the component.
-- **One path scheme for State and config:** `Module.Component.Key` (`Auctionite.Key` for the core), exact case in code. Typed paths in `/nite config` ignore case and are resolved to the exact path. Each side has a getter and a setter: `GetState` / `SetState` and `GetConfig` / `SetConfig`, and a component has shortcuts with keys relative to itself (`self:SetState("ActiveTab", key)`, `self:SetConfig("Layout.Top", 30)`). A component writes only its own state and config; anyone may read. `SetConfig` is the one way to change a setting: it accepts only existing paths and the key's type, sends `ConfigChanged`, and runs `ApplyConfig`. Why: config had no setter, so code wrote `self.config` directly and skipped `ConfigChanged` and `ApplyConfig`, which only ran for `/nite config` and the Settings page; and components built their own State paths from `fullName`. The core cannot tell which component calls `Auctionite:SetState`, so the ownership rule is kept by the shortcuts, not enforced.
+- **One path scheme for State and config:** `Module.Component.Key` (`Auctionite.Key` for the core), exact case in code; typed paths in `/nite config` ignore case. A component writes only its own state and config, through shortcuts with keys relative to itself (`self:SetState("ActiveTab", key)`); anyone may read. `SetConfig` is the one way to change a setting. Why: config had no setter, so code wrote `self.config` directly and skipped `ConfigChanged` and `ApplyConfig`; and components built their own State paths from `fullName`. The core cannot tell which component calls `Auctionite:SetState`, so the ownership rule is kept by the shortcuts, not enforced.
+
+```mermaid
+flowchart TD
+    subgraph Saved["saved"]
+        CFG[("AuctioniteCFG = Auctionite.Config")]:::core --> CCore["Auctionite<br/>core settings"]:::fixed
+        CFG --> CMod["Auctions<br/>= module.config"]:::fixed --> CComp["AuctionFrame<br/>= component.config"]:::fixed --> CLayout["Layout"]:::fixed --> CKey(["Top = 29"]):::decision
+    end
+    subgraph Runtime["runtime, never saved"]
+        ST[["Auctionite.State"]]:::runtime --> SCore["Auctionite"]:::fixed --> SLogin(["LoggedIn"]):::decision
+        ST --> SMod["Auctions<br/>= module.state"]:::fixed --> SComp["AH<br/>= component.state"]:::fixed --> SKey(["IsOpen"]):::decision
+    end
+    CKey -.- CPath["Auctions.AuctionFrame.Layout.Top<br/>SetConfig: existing path, same type,<br/>sends ConfigChanged, runs ApplyConfig"]:::note
+    SKey -.- SPath["Auctions.AH.IsOpen<br/>SetState: sends StateChanged<br/>only on a real change"]:::note
+    subgraph Legend
+        L1[("saved variable")]:::core
+        L2[["runtime table"]]:::runtime
+        L3["group table"]:::fixed
+        L4(["value"]):::decision
+    end
+    classDef core fill:#0072B2,stroke:#0072B2,color:#fff
+    classDef fixed fill:#56B4E9,stroke:#000,color:#000
+    classDef toggle fill:#E69F00,stroke:#000,color:#000
+    classDef planned fill:#DDDDDD,stroke:#000,color:#000,stroke-dasharray:5 5
+    classDef event fill:#009E73,stroke:#000,color:#000
+    classDef decision fill:#F0E442,stroke:#000,color:#000
+    classDef error fill:#D55E00,stroke:#000,color:#000
+    classDef runtime fill:#CC79A7,stroke:#000,color:#000
+    classDef note fill:none,stroke-dasharray:3 3
+    style Saved fill:none
+    style Runtime fill:none
+    style Legend fill:none
+```
 - **Enums** follow Blizzard's `Enum` style (`Key = integer`) wherever a boolean cannot express the state. Each enum is defined at the top of the file that uses it and appended to `Auctionite.Enums` when that file loads, so a module's enums exist only while it is loaded.
 
 ## 7. AuctioniteFrame
@@ -190,13 +338,46 @@ Handlers are called as `fn(owner, ...)` with an owner, else `fn(...)`; they get 
 
 ### 8.1 AuctionFrame: overlay, not replacement
 
-- Blizzard's `AuctionHouseFrame` keeps the window chrome, tab buttons, money display and UI panel logic; the AuctionFrame component's unnamed overlay frame fills the content area, hides Blizzard's content frames and shows one container per tab.
-- **Hook, never replace:** only `hooksecurefunc` (`SetDisplayMode`) and `HookScript` (`OnShow`). Replacing methods of a UI panel taints the panel manager. Hooks are installed once and are inert while the component is disabled.
-- **Lazy attachment:** `Blizzard_AuctionHouseUI` is load-on-demand, so `TryAttach` is idempotent and runs from `OnEnable`, the Blizzard addon's `ADDON_LOADED` and `AUCTION_HOUSE_SHOW`. If the frame never appears, nothing attaches and nothing errors.
-- **Tab from the selected index,** not the display mode (item and commodity buy are not mapped to a tab, but the Buy tab stays selected).
+```mermaid
+flowchart TD
+    subgraph AHF["AuctionHouseFrame: Blizzard, load on demand"]
+        Kept["kept: window chrome, tab buttons,<br/>money display, UI panel logic"]:::fixed
+        Content["content frames of each display mode<br/>BrowseResultsFrame, ItemSellFrame, ...<br/>hidden while AuctionFrame is on"]:::fixed
+        subgraph Overlay["AuctionFrame overlay: unnamed, inset by Layout"]
+            Buy(["BuyTab"]):::toggle
+            Sell(["SellTab"]):::toggle
+            Own(["AuctionsTab"]):::toggle
+        end
+    end
+    Hooks{{"post-hooks, installed once:<br/>SetDisplayMode, OnShow"}}:::event --> Refresh["Refresh: hide Blizzard content,<br/>show the selected tab's container"]:::core
+    Refresh -->|"TabShown, TabHidden"| Overlay
+    Tabs[["Tabs: each builder draws one owned panel<br/>into each container, once"]]:::runtime --> Overlay
+    subgraph Legend
+        L1["Blizzard frame"]:::fixed
+        L2(["Auctionite container"]):::toggle
+        L3{{"hook"}}:::event
+        L4["AuctionFrame code"]:::core
+        L5[["Tabs code"]]:::runtime
+    end
+    classDef core fill:#0072B2,stroke:#0072B2,color:#fff
+    classDef fixed fill:#56B4E9,stroke:#000,color:#000
+    classDef toggle fill:#E69F00,stroke:#000,color:#000
+    classDef planned fill:#DDDDDD,stroke:#000,color:#000,stroke-dasharray:5 5
+    classDef event fill:#009E73,stroke:#000,color:#000
+    classDef decision fill:#F0E442,stroke:#000,color:#000
+    classDef error fill:#D55E00,stroke:#000,color:#000
+    classDef runtime fill:#CC79A7,stroke:#000,color:#000
+    classDef note fill:none,stroke-dasharray:3 3
+    style AHF fill:none
+    style Overlay fill:none
+    style Legend fill:none
+```
+
+- **Hook, never replace:** `hooksecurefunc` and `HookScript` only. Replacing methods of a UI panel taints the panel manager.
+- **Lazy attachment:** `TryAttach` runs from `OnEnable`, the Blizzard addon's `ADDON_LOADED` and `AUCTION_HOUSE_SHOW`, and does nothing until `AuctionHouseFrame` exists.
+- **Tab from the selected index,** not the display mode: item and commodity buy have no tab of their own, but the Buy tab stays selected.
 - **Restoring** shows the current display mode's frames directly, because `SetDisplayMode(sameMode)` returns early.
-- **Layout insets** are derived from Blizzard's anchors and saved, with `/nite layout` to tune them.
-- **Tabs** holds three empty builders, run once per container, so re-enabling never duplicates UI.
+- **Layout insets** are derived from Blizzard's anchors and saved; `/nite layout` tunes them.
 
 ### 8.2 AH
 
@@ -204,7 +385,7 @@ Thin and faithful: each wrapper forwards to the `C_AuctionHouse` function of the
 
 ### 8.3 ScanData, Scan and Stats
 
-ScanData owns `AuctioniteDB` and today stores one last-writer-wins entry per item. Scan and Stats will be `Scan.lua` and `Stats.lua` next to it; the planned schema (provenance, per-category timestamps) is in [todo.md](docs/todo.md).
+ScanData owns `AuctioniteDB` and today stores one last-writer-wins entry per item. Scan and Stats will be `Scan.lua` and `Stats.lua` next to it.
 
 ## 9. Settings (core)
 
@@ -212,10 +393,24 @@ AuctioniteConfig was merged into the core, so settings exist from login without 
 
 ## 10. AuctioniteSync
 
-Peer-to-peer sync of AuctioniteAuctions' scan data over addon messages, with no server. Load-on-demand right after AuctioniteAuctions, because the data lives there. It is your starting point for the Sync feature; [todo.md](docs/todo.md) has the planned changes.
+Peer-to-peer sync of AuctioniteAuctions' scan data over addon messages, with no server. Load-on-demand right after AuctioniteAuctions, because the data lives there. It is the starting point for the Sync feature.
 
 - **Merge rule:** entries are last-writer-wins registers, so they can arrive in any order, any number of times, and every peer converges. Entries more than 5 minutes in the future are dropped.
-- **Finding differences cheaply:** item keys hash into 256 leaves in 16 buckets; a leaf checksum is the sum of its entry hashes mod 2^32 (order-independent, updatable incrementally). Peers exchange bucket sums, then leaf sums of differing buckets, then the entries of differing leaves in both directions, newest first.
+- **Finding differences cheaply:** item keys hash into 256 leaves in 16 buckets; a leaf checksum is the sum of its entry hashes mod 2^32, so it does not depend on order and updates incrementally.
+
+```mermaid
+sequenceDiagram
+    participant A as Peer A
+    participant B as Peer B
+    A->>B: H (GUILD, PARTY or RAID): 16 bucket sums
+    Note over B: compares bucket sums, opens a session with A
+    B->>A: L (whisper): leaf sums of each differing bucket
+    Note over A: trusts L within 120 s of its Hello, compares leaf sums
+    A->>B: R (whisper): the differing leaves
+    A->>B: D (whisper): A's entries of those leaves
+    B->>A: D (whisper): B's entries of the requested leaves
+    Note over A,B: each entry merges last-writer-wins, so both converge
+```
 - **Protocol:** prefix `AuctioniteSync`; text messages `<code><version>~<realm>~<payload>` with `H` (Hello, broadcast on GUILD and PARTY/RAID), `L`, `R`, `D` (whispered). `~` because `|` is the chat escape character; numbers in base 36.
 - **Throttling:** token bucket (burst 8, 1 message per second), control before data, transfers encoded when they reach the front and capped (`MaxQueue`). Sending pauses in combat, in instances and during chat messaging lockdown.
 - **Trust:** whispers are accepted only from peers with an open session; at most `MaxSessions`. A guild or group member can still send false prices with plausible timestamps.
@@ -223,7 +418,7 @@ Peer-to-peer sync of AuctioniteAuctions' scan data over addon messages, with no 
 
 ## 11. AuctioniteCharts
 
-Your starting point for the Charts feature.
+The starting point for the Charts feature.
 
 - **Braille** characters (U+2800 to U+28FF) are 2x4 dot cells; the 256 glyphs are precomputed as UTF-8 because the client's Lua has no UTF-8 helper. Empty cells use U+2800 so columns align.
 - **Font:** a subset of DejaVu Sans with only the braille block is bundled (the game's fonts are not known to contain braille glyphs; DejaVu Sans Mono has none). Applied per FontString, because a named `<Font>` object would add a global.
@@ -236,7 +431,6 @@ Your starting point for the Charts feature.
 - **Comments only for nuances and traps, prefixed `WARN:`.** Descriptions belong in [docs/api/](docs/api/core.md). Section dividers in long files stay.
 - **No Ace3 and no third-party code;** an MIT-licensable library only if truly needed. The bundled font is data under its own license; Pawn (Upgrades) would be called at runtime, never bundled.
 - **Hook, never replace** Blizzard functions and scripts.
-- **Ask before core changes;** features you implement yourself get guidance in [todo.md](docs/todo.md), not code.
 - **Documentation is checked against the code and the dump,** and uses the terms core, module and component strictly.
 - **Names:** one rule per kind of name.
   - Functions and methods are PascalCase: `SetConfig`, `chart:SetSeries`.

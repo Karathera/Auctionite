@@ -556,6 +556,9 @@ The dump does not state the maximum message length; Sync assumes 255 bytes (**ve
 | `IsLoggedIn()` | `-> bool` | `VoiceChatDocumentation.lua` (listed there; Auctionite tracks `PLAYER_LOGIN` itself) |
 | `IsInGroup(category?)`, `IsInRaid(category?)`, `GetNumGroupMembers(category?)`, `LE_PARTY_CATEGORY_HOME` | | **Not in the generated docs.** Used by Blizzard code (`Blizzard_RestrictedAddOnEnvironment/SecureGroupHeaders.lua`, `Blizzard_ChatFrame/Shared/VoiceChatTranscriptionFrame.lua`); the category argument is **verify in game**. |
 | `C_Item.GetItemQualityColor(quality)` | `-> r, g, b, qualityString` | `ItemDocumentation.lua`; wrapped as `Auctionite.API.GetItemQualityColor` (falls back to the legacy global) |
+| `C_Item.GetItemInfo(itemInfo)` | `-> itemName, itemLink, ...` | `ItemDocumentation.lua` (Retail, Forever and the classic tree); wrapped as `Auctionite.API.GetItemInfo` (falls back to the legacy global) |
+| `SetItemButtonTexture(button, texture)`, `SetItemButtonQuality(button, quality, itemIDOrLink, ...)`, `SetItemButtonCount(button, count, abbreviate)` | | Globals in `Blizzard_ItemButton/*/ItemButtonTemplate.lua` on every client; on Retail and Forever they call the `ItemButtonMixin` method when the button has it |
+| `NUM_BAG_SLOTS`, `NUM_TOTAL_EQUIPPED_BAG_SLOTS` | | `NUM_BAG_SLOTS` on every client; `NUM_TOTAL_EQUIPPED_BAG_SLOTS` (`NUM_BAG_SLOTS + NUM_REAGENTBAG_SLOTS`) only on Retail and Forever |
 | `C_Timer.After`, `C_Timer.NewTimer`, `C_Timer.NewTicker` | | `UITimerDocumentation.lua`; tickers and timers have `:Cancel()` |
 
 ### 7.4 Settings window

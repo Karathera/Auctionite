@@ -1,6 +1,9 @@
 *.zip
 tools/dumps/
 
+# Private plans, not published
+/TODO.md
+
 # JetBrains IDE settings (per machine)
 .idea/
 

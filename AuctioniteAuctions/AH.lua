@@ -99,7 +99,14 @@ function AH:GetItemKeyInfo(itemKey, restrictQualityToFilter)
 end
 function AH:GetItemKeyFromItem(itemLocation) return call("GetItemKeyFromItem", itemLocation) end
 function AH:GetItemKeyRequiredLevel(itemKey) return call("GetItemKeyRequiredLevel", itemKey) end
-function AH:GetItemKeySampleLink(itemKey) return call("GetItemKeySampleLink", itemKey) end
+-- WARN: Cata and Mists Classic have C_AuctionHouse without GetItemKeySampleLink. There the item's base link is
+-- returned: it has no suffix or bonus IDs, and it is nil until the client has the item data.
+function AH:GetItemKeySampleLink(itemKey)
+   if self.Backend == Enums.AuctionHouseBackend.Modern and not C_AuctionHouse.GetItemKeySampleLink then
+      return (select(2, nite.API.GetItemInfo(itemKey.itemID)))
+   end
+   return call("GetItemKeySampleLink", itemKey)
+end
 
 -- WARN: GetItemKeyInfo returns nil until the client has the item data (ITEM_KEY_ITEM_INFO_RECEIVED).
 function AH:IsCommodity(itemKey)
@@ -138,7 +145,7 @@ function AH:SearchFavorites(sorts) call("SearchForFavorites", sorts or defaultSo
 function AH:SearchItemKeys(itemKeys, sorts) call("SearchForItemKeys", itemKeys, sorts or defaultSorts()) end
 
 ---------------------------------------------------------------------------
--- Results for one item key (commodity or not is detected for you)
+-- Results for one item key (commodity or not is detected)
 ---------------------------------------------------------------------------
 
 -- WARN: the server allows 100 search queries per minute (see the API docs on SendSearchQuery).
@@ -244,10 +251,11 @@ function AH:ConfirmPostCommodity(itemLocation, duration, quantity, unitPrice)
 end
 function AH:CancelSell() call("CancelSell") end
 
--- WARN: iterates NUM_TOTAL_EQUIPPED_BAG_SLOTS, so the reagent bag is included.
+-- WARN: NUM_TOTAL_EQUIPPED_BAG_SLOTS includes the reagent bag and exists only on clients that have one;
+-- NUM_BAG_SLOTS exists on every client.
 function AH:GetSellableItems(includeInvalid)
    local items = {}
-   for bag = 0, NUM_TOTAL_EQUIPPED_BAG_SLOTS do
+   for bag = 0, NUM_TOTAL_EQUIPPED_BAG_SLOTS or NUM_BAG_SLOTS do
       for slot = 1, C_Container.GetContainerNumSlots(bag) do
          local info = C_Container.GetContainerItemInfo(bag, slot)
          if info then
@@ -268,7 +276,7 @@ function AH:GetSellableItems(includeInvalid)
 end
 
 ---------------------------------------------------------------------------
--- Your auctions and bids
+-- Owned auctions and bids
 ---------------------------------------------------------------------------
 
 function AH:QueryOwnedAuctions(sorts) call("QueryOwnedAuctions", sorts or defaultSorts()) end
@@ -281,7 +289,7 @@ function AH:CancelAuction(ownedAuctionID) call("CancelAuction", ownedAuctionID) 
 function AH:GetCancelCost(ownedAuctionID) return call("GetCancelCost", ownedAuctionID) end
 function AH:RequestOwnedAuctionBidderInfo(auctionID) return call("RequestOwnedAuctionBidderInfo", auctionID) end
 
--- WARN: QueryBids requires the list of auction IDs you already hold bids on ({} to ask for none).
+-- WARN: QueryBids requires the list of auction IDs the player already holds bids on ({} to ask for none).
 function AH:QueryBids(sorts, auctionIDs) call("QueryBids", sorts or defaultSorts(), auctionIDs or {}) end
 function AH:GetBids() return call("GetBids") end
 function AH:GetNumBids() return call("GetNumBids") end

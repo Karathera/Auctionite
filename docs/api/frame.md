@@ -14,7 +14,7 @@ Load-on-demand. `## Dependencies: Auctionite`; `## X-Auctionite-Commands: show, 
 
 ## 1.1 Component Widgets (`Auctionite.Module.Frame.Widgets`)
 
-Widget toolkit. Defined in `AuctioniteFrame/Widgets.lua`; no dependencies; not toggleable. Structure (frames, textures, font strings) is declared in `AuctioniteFrame/Frames/Templates.xml`; the Lua only adds behaviour. None of these widgets are used by the three tab containers; they are for you to assemble.
+Widget toolkit. Defined in `AuctioniteFrame/Widgets.lua`; no dependencies; not toggleable. Structure (frames, textures, font strings) is declared in `AuctioniteFrame/Frames/Templates.xml`; the Lua only adds behaviour. None of these widgets are used by the three tab containers; they are building blocks for the tab UI.
 
 ### 1.1.1 Component functions and fields
 
@@ -49,7 +49,7 @@ print(W.Mixin.On ~= nil)
 
 Returns a unique frame name `"Auctionite" .. prefix .. n` from `Auctionite.Util.NextFrameName` (one counter shared by all modules). Every widget frame, and every frame a widget creates internally (scroll box, scroll bar, table header, cells), is named with it.
 
-> **WARN:** Blizzard templates with `$parent`-named children (and their variants on older clients) need a named parent; naming every frame also makes `/fstack` and `/dump` useful. Rows of `ScrollTable` and `TreeGroup` are created by Blizzard's ScrollBox pool and are not named by Auctionite.
+> **WARN:** Rows of `ScrollTable` and `TreeGroup` are created by Blizzard's ScrollBox pool and are not named by Auctionite ([naming rule](../../DESIGN.md#51-the-global)).
 
 | Parameter | Type | Description |
 |---|---|---|
@@ -267,7 +267,7 @@ Every widget accepts these (some widgets size themselves and ignore `width` / `h
 
 ### 1.1.4 Widgets
 
-All examples create the widget on `UIParent`; use your tab container as the parent in practice. The example for each widget calls every method and binds every event the widget has.
+All examples create the widget on `UIParent`; in practice the parent is a tab container. The example for each widget calls every method and binds every event the widget has.
 
 #### `Panel`
 
@@ -283,7 +283,7 @@ Container with an optional title. `style = "inset"` wraps Blizzard's `InsetFrame
 | Method | Description |
 |---|---|
 | `panel.Title` | `FontString`, hidden until `title` is set |
-| `panel.Content` | `Frame` inset 6px inside the panel; parent your widgets to it |
+| `panel.Content` | `Frame` inset 6px inside the panel; the parent for child widgets |
 
 ```lua
 local W = Auctionite.Module.Frame.Widgets
@@ -429,7 +429,7 @@ print(check:GetChecked())
 
 Blizzard `ItemButton` (native frame type) with an item tooltip on hover.
 
-> **WARN:** `SetItem`, `Reset`, `SetItemButtonCount` and the other `ItemButtonMixin` methods are Blizzard's and keep their names; only `SetItemKey` is Auctionite's. `SetItemKey` does nothing visible until the item data is cached.
+> **WARN:** `SetItem`, `Reset`, `SetItemButtonCount` and the other `ItemButtonMixin` methods are Blizzard's and keep their names; only `SetItemKey` is Auctionite's. Classic clients have no `SetItemButtonTexture` or `SetItemButtonQuality` method, so `SetItemKey` calls the globals of the same names (`SetItemButtonTexture(button, texture)`), which every client has. `SetItemKey` does nothing visible until the item data is cached.
 
 | Option | Type | Default | Description |
 |---|---|---|---|
@@ -619,7 +619,7 @@ Draggable top-level window, hidden until shown. Always named and added to `UISpe
 | Method | Description |
 |---|---|
 | `SetTitle(text)` | Sets the title. |
-| `window.Content` | `Frame` inside the inset; parent your widgets to it |
+| `window.Content` | `Frame` inside the inset; the parent for child widgets |
 | `window.TitleText / window.CloseButton` | Blizzard parent keys from `BasicFrameTemplate` |
 
 ```lua
@@ -694,7 +694,7 @@ W:Create("Label", scroll.content, { text = "long content", point = { "TOPLEFT" }
 
 Vertical or horizontal layout container.
 
-> **WARN:** Call `Layout()` yourself after changing a child's size.
+> **WARN:** `Layout()` must be called after a child's size changes.
 
 | Option | Type | Default | Description |
 |---|---|---|---|
@@ -734,7 +734,7 @@ Virtualized, sortable, column-based table.
 | `showHeader` | `boolean` | `true` |  |
 | `selectable` | `boolean` | `true` | Left click selects a row. |
 | `sortable` | `boolean` | `true` | Header clicks sort. |
-| `manualSort` | `boolean` | `false` | Only emit `SortChanged`; you sort the data. |
+| `manualSort` | `boolean` | `false` | Only emits `SortChanged`; the caller sorts the data. |
 | `emptyText` | `string?` | - | Shown when there are no rows. |
 | `width` | `number` | 400 |  |
 | `height` | `number` | 300 |  |
@@ -917,7 +917,7 @@ end)
 
 Defined in `AuctioniteFrame/Gallery.lua`.
 
-Depends on `Widgets` only; enabled by default. A standalone window showing every widget with sample data, useful to check that each widget works on your client and as copy-paste reference. Command (while enabled): `/nite gallery`.
+Depends on `Widgets` only; enabled by default. A standalone window showing every widget with sample data, useful to check that each widget works on the current client, and as copy-paste reference. Command (while enabled): `/nite gallery`.
 
 > **WARN:** The category tree and the time-left column use `AH` only when `AuctioniteAuctions` is loaded; otherwise the tree shows a placeholder node and the column shows the raw number.
 

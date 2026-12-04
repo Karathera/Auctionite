@@ -199,7 +199,8 @@ W:Register("CheckButton", function(parent, opts)
 end)
 
 -- WARN: ItemButton is a native frame type; SetItem(itemIDOrLink), SetItemLocation, Reset,
--- WARN: SetItemButtonCount and SetItemButtonQuality come from Blizzard's ItemButtonMixin; do not redefine them.
+-- WARN: the globals SetItemButtonTexture, SetItemButtonQuality and SetItemButtonCount exist on every client
+-- (on Retail they forward to ItemButtonMixin); classic clients have no mixin methods. Do not redefine them.
 W:Register("ItemButton", function(parent, opts)
    local frame = CreateFrame("ItemButton", W:NextName("ItemButton"), parent, "AuctioniteItemButtonTemplate")
    if opts.size then frame:SetSize(opts.size, opts.size) end
@@ -212,9 +213,9 @@ W:Register("ItemButton", function(parent, opts)
       self.itemKey = itemKey
       local info = AH:GetItemKeyInfo(itemKey)
       if info then
-         self:SetItemButtonTexture(info.iconFileID)
-         self:SetItemButtonQuality(info.quality, info.isPet and info.battlePetLink or itemKey.itemID)
-         self:SetItemButtonCount(count)
+         SetItemButtonTexture(self, info.iconFileID)
+         SetItemButtonQuality(self, info.quality, info.isPet and info.battlePetLink or itemKey.itemID)
+         SetItemButtonCount(self, count)
       end
    end
 
