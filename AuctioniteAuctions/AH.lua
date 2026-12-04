@@ -45,8 +45,8 @@ function AH:OnInitialize()
         and interaction.IsInteractingWithNpcOfType(Enum.PlayerInteractionType.Auctioneer) or false
     local path = self.fullName .. ".IsOpen"
     nite:SetState(path, open and true or false)
-    nite:RegisterCallback("AUCTION_HOUSE_SHOW", function() nite:SetState(path, true) end)
-    nite:RegisterCallback("AUCTION_HOUSE_CLOSED", function() nite:SetState(path, false) end)
+    nite:RegisterEvent("AUCTION_HOUSE_SHOW", function() nite:SetState(path, true) end)
+    nite:RegisterEvent("AUCTION_HOUSE_CLOSED", function() nite:SetState(path, false) end)
     if not self:IsSupported() then
         nite:Warn("AuctioniteAuctions: this client has the legacy Auction House; AH wrappers are not available yet")
     end

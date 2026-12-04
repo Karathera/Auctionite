@@ -56,6 +56,8 @@ Defined in `Auctionite/Core.lua`. The core is not a module: it has no entry in `
 | `ModuleField` | `string` | `"X-Auctionite-Module"`: toc field; a module declares it with value `1`. |
 | `LoadOnField` | `string` | `"X-Auctionite-LoadOn"`: toc field with a module's load triggers. |
 | `CommandField` | `string` | `"X-Auctionite-Commands"`: toc field with the commands a load-on-demand module provides. |
+| `MessageField` | `string` | `"X-Auctionite-Messages"`: toc field with the messages a module sends. |
+| `Messages` | `table<string, string>` | Every declared message name and the module that declares it (`"Auctionite"` for the core's own). |
 | `Enums` | `table<string, table>` | Every loaded enum ([Enums](#9-enums)). |
 | `API` | `table` | Blizzard API wrappers ([2.2](#22-functions)). |
 | `Util` | `table` | Shared helpers ([2.3](#23-util)). |
@@ -126,7 +128,7 @@ Auctionite:Warn("price looks wrong:", 12345)
 | `Auctionite:InitSavedVariable(globalName, version, defaults?, migrations?)` | Creates the saved variable if needed, checks its `version` (a positive integer), runs `migrations[from]` steps up to `version`, merges `defaults`, and returns it. A newer version on disk is left untouched with a warning. Used by the core for `AuctioniteCFG` and by AuctioniteAuctions for `AuctioniteDB`. |
 | `Auctionite:InitializeConfig()` | Initializes `AuctioniteCFG` and the core group `AuctioniteCFG.Auctionite`. Idempotent. |
 | `Auctionite:GetConfig()` | `AuctioniteCFG.Auctionite` (the core's settings). |
-| `Auctionite:ResetConfig(moduleName?, componentName?)` | Resets the core settings (no arguments), every component of a module, or one component. Tables are wiped in place; components keep `Enabled`. Calls each reset component's `ApplyConfig`, then fires `ConfigReset`. Returns `false` for an unknown name. |
+| `Auctionite:ResetConfig(moduleName?, componentName?)` | Resets the core settings (no arguments), every component of a module, or one component. Tables are wiped in place; components keep `Enabled`. Calls each reset component's `ApplyConfig`, then sends `ConfigReset`. Returns `false` for an unknown name. |
 
 ```lua
 local nite = Auctionite
@@ -143,7 +145,7 @@ nite:ResetConfig("Auctions", "AuctionFrame")
 | Function | Description |
 |---|---|
 | `Auctionite:GetState(path)` | Value at a dotted path such as `"Auctions.AH.IsOpen"`, or `nil`. |
-| `Auctionite:SetState(path, value)` | Sets the value (creating intermediate tables) and fires `StateChanged (path, value, old)`. Returns `false` without firing when the value is unchanged. |
+| `Auctionite:SetState(path, value)` | Sets the value (creating intermediate tables) and sends `StateChanged (path, value, old)`. Returns `false` without sending when the value is unchanged. |
 
 | Path | Type | Set by |
 |---|---|---|
@@ -154,7 +156,7 @@ nite:ResetConfig("Auctions", "AuctionFrame")
 
 ```lua
 local nite = Auctionite
-nite:RegisterCallback("StateChanged", function(path, value)
+nite:RegisterMessage("StateChanged", function(path, value)
     if path == "Auctions.AH.IsOpen" then nite:Print("auction house", value and "open" or "closed") end
 end)
 print(nite:GetState("Auctions.AuctionFrame.ActiveTab"))
@@ -162,23 +164,29 @@ print(nite:GetState("Auctions.AuctionFrame.ActiveTab"))
 
 > **WARN:** Write state only through `SetState`; a direct write skips `StateChanged`. Tables are compared by reference, so replace a table to signal a change.
 
-#### Callbacks and events
+#### Events and messages
+
+Two channels: events are WoW's, sent by the client; messages are Auctionite's, sent with `SendMessage` and listed in [2.4](#24-messages).
 
 | Function | Description |
 |---|---|
-| `Auctionite:RegisterEvent(event)` | Registers a WoW event on the core's event frame through `pcall`; returns whether the client knows it. |
-| `Auctionite:RegisterCallback(event, fn, owner?)` | ALL_CAPS names are WoW events (registered automatically); anything else is an Auctionite event. With `owner`, calls `fn(owner, ...)`, else `fn(...)`. |
-| `Auctionite:UnregisterCallback(event, fnOrOwner)` | Removes the matching callbacks. |
-| `Auctionite:Fire(event, ...)` | Calls the callbacks through `SafeCall`, over a snapshot of the list. |
+| `Auctionite:RegisterEvent(event, fn, owner?)` | Calls `fn` on the WoW event. Registered on the core's event frame through `pcall`; returns `false` when this client does not have the event (the handler is kept either way). |
+| `Auctionite:UnregisterEvent(event, fnOrOwner)` | Removes the matching handlers. |
+| `Auctionite:RegisterMessage(name, fn, owner?)` | Calls `fn` on the message. Asserts if no one declared `name`. |
+| `Auctionite:UnregisterMessage(name, fnOrOwner)` | Removes the matching handlers. |
+| `Auctionite:SendMessage(name, ...)` | Calls the handlers through `SafeCall`, over a snapshot of the list. Asserts if no one declared `name`. |
+
+With `owner` a handler is called as `fn(owner, ...)`, else as `fn(...)`. Handlers get the arguments only, not the event or message name.
 
 ```lua
 local nite = Auctionite
 local Watcher = {}
 function Watcher:OnShow() nite:Print("auction house open") end
-nite:RegisterCallback("AUCTION_HOUSE_SHOW", Watcher.OnShow, Watcher)
+nite:RegisterEvent("AUCTION_HOUSE_SHOW", Watcher.OnShow, Watcher)
+nite:RegisterMessage("ModuleLoaded", function(name) nite:Print("module loaded:", name) end)
 ```
 
-> **WARN:** Callbacks receive the event arguments only, not the event name.
+> **WARN:** A message name is declared by the core or in the sending module's `## X-Auctionite-Messages`. A listener for a message of a module that may not be installed checks `Auctionite.Available[Name]` first, as Gallery does for `Attached`.
 
 #### Modules and components
 
@@ -189,8 +197,8 @@ nite:RegisterCallback("AUCTION_HOUSE_SHOW", Watcher.OnShow, Watcher)
 | `Auctionite:IsModuleName(name)`, `Auctionite:ModuleNameOf(addon)` | Name prefix test only, and `"AuctioniteSync"` -> `"Sync"`. |
 | `Auctionite:GetComponent(fullName)` | Component by `"Module.Component"`. |
 | `Auctionite:FindComponent(text)` | `"Module.Component"` or a component name unique across loaded modules; returns `nil, reason` when ambiguous. |
-| `Auctionite:EnableComponent(componentOrName)` | Enables after checking dependencies; saves `Enabled = true` for toggleable components; fires `ComponentEnabled`; then re-enables dependants that were waiting for it (see `DisableComponent`). Returns `ok, reason?`. |
-| `Auctionite:DisableComponent(componentOrName)` | Toggleable components only. Saves `Enabled = false`, switches its dependants off first (without saving: they get `waitingForDeps` and come back when it is enabled again), calls `OnDisable`, fires `ComponentDisabled`. Returns `ok, reason?`. |
+| `Auctionite:EnableComponent(componentOrName)` | Enables after checking dependencies; saves `Enabled = true` for toggleable components; sends `ComponentEnabled`; then re-enables dependants that were waiting for it (see `DisableComponent`). Returns `ok, reason?`. |
+| `Auctionite:DisableComponent(componentOrName)` | Toggleable components only. Saves `Enabled = false`, switches its dependants off first (without saving: they get `waitingForDeps` and come back when it is enabled again), calls `OnDisable`, sends `ComponentDisabled`. Returns `ok, reason?`. |
 | `Auctionite:ApplyComponentConfig(component)` | Calls `component:ApplyConfig()` if the component is enabled and defines it. Used after `ResetConfig` and `/nite config` changes. |
 | `Auctionite:InitializeComponents()` | Gives new components their config and calls `OnInitialize`; enables them when logged in. Idempotent; runs whenever a module loads. |
 | `Auctionite:EnablePendingComponents()` | Applies each component's saved state once. Runs at `PLAYER_LOGIN` and after later initializations. A component whose dependency is off waits (`waitingForDeps`) and is enabled when the dependency is. |
@@ -208,7 +216,7 @@ print(ok, reason)
 | `Auctionite:ScanModules()` | Fills `Auctionite.Available` from the installed addons and their toc fields. |
 | `Auctionite:GetAddOnState(addon)` | `Enums.ModuleState` for any addon, independent of client version. |
 | `Auctionite:LoadModule(nameOrAddon)` | Loads a load-on-demand module. Returns `loaded, state`. |
-| `Auctionite:ModuleLoaded(addon)` | Marks a module loaded, initializes its components, fires `ModuleLoaded`. Idempotent. |
+| `Auctionite:ModuleLoaded(addon)` | Marks a module loaded, initializes its components, sends `ModuleLoaded`. Idempotent. |
 | `Auctionite:RegisterLoadTriggers()` | Registers the event triggers found by `ScanModules`. |
 | `Auctionite:LoadTriggeredModules()` | Loads modules whose trigger addon was already loaded before the core initialized. |
 
@@ -362,9 +370,11 @@ search("a"); search("ab")  -- prints once: search ab
 print(Auctionite.Util.GetRealmKey())
 ```
 
-### 2.4 Events
+### 2.4 Messages
 
-| Event | Arguments | Fired by |
+The core declares the first seven; AuctioniteAuctions declares the rest in its toc.
+
+| Message | Arguments | Sent by |
 |---|---|---|
 | `Initialized` | - | core, after its `ADDON_LOADED` |
 | `ModuleLoaded` | `name` | core, after a module's components initialized |
@@ -379,7 +389,7 @@ print(Auctionite.Util.GetRealmKey())
 | `TabHidden` | `key, container` | `Auctions.AuctionFrame:ActivateTab` |
 
 ```lua
-Auctionite:RegisterCallback("ModuleLoaded", function(name) print("module loaded:", name) end)
+Auctionite:RegisterMessage("ModuleLoaded", function(name) print("module loaded:", name) end)
 ```
 
 ### 2.5 Loading modules
@@ -393,6 +403,7 @@ Every installed addon named `Auctionite<Name>` (other than the core) with `## X-
 | `State` | `Enums.ModuleState` | Current state. |
 | `LoadOn` | `{ Events: string[], AddOns: string[] }` | Load triggers. |
 | `Commands` | `string[]` | From `## X-Auctionite-Commands`. |
+| `Messages` | `string[]` | From `## X-Auctionite-Messages`. |
 | `Loaded` | `boolean?` | Set once its components are initialized. |
 
 Toc fields a module may declare:
@@ -403,16 +414,20 @@ Toc fields a module may declare:
 ## X-Auctionite-Module: 1
 ## X-Auctionite-LoadOn: AUCTION_HOUSE_SHOW, Blizzard_AuctionHouseUI
 ## X-Auctionite-Commands: layout, state
+## X-Auctionite-Messages: Attached, TabShown, TabHidden, ScanDataUpdated
 ```
 
-- **`X-Auctionite-Module`:** required, value `1`. Without it the addon is not a module, even with the name prefix.
-- **`X-Auctionite-LoadOn`:** ALL_CAPS tokens are WoW events; other tokens are addon names whose `ADDON_LOADED` triggers the load one frame later (so `LoadAddOn` calls are never nested). A load-on-demand module without the field follows `Config.Auctionite.ModuleLoadPolicy` (`OnLogin` = `PLAYER_LOGIN`, `OnAuctionHouseShow` = `AUCTION_HOUSE_SHOW`, `Manual` = none).
-- **`X-Auctionite-Commands`:** typing one of these commands loads the module, which then registers and runs it.
+The core reads these fields from every installed module at login, loaded or not, so it knows what a module offers before the module's code runs.
+
+- **`X-Auctionite-Module`:** required, value `1`. Without it the addon is not a module, even with the name prefix. Why: the prefix alone would let a foreign `Auctionite...` addon be loaded by the load triggers.
+- **`X-Auctionite-LoadOn`:** ALL_CAPS tokens are WoW events; other tokens are addon names whose `ADDON_LOADED` triggers the load one frame later (so `LoadAddOn` calls are never nested). A load-on-demand module without the field follows `Config.Auctionite.ModuleLoadPolicy` (`OnLogin` = `PLAYER_LOGIN`, `OnAuctionHouseShow` = `AUCTION_HOUSE_SHOW`, `Manual` = none). Why: the triggers stay with the module, so adding a module never touches the core.
+- **`X-Auctionite-Commands`:** typing one of these commands loads the module, which then registers and runs it. Why: a command of a module that is not loaded yet still works and is listed by `help`.
+- **`X-Auctionite-Messages`:** the messages the module sends. Registering or sending a name no one declared asserts; a name declared by two modules is reported and the first is kept. Why: a listener can load before the sender, or without it (Gallery listens for AuctionFrame's `Attached`), so names declared in Lua would come too late to tell a typo from a message of a module that has not loaded.
 - **Modules are always loaded by default.** Load-on-demand is used where it makes sense: AuctioniteFrame, AuctioniteAuctions, AuctioniteCharts and AuctioniteSync are load-on-demand.
 
 > **WARN:** Triggers and the policy are read when the core initializes; changes take effect after `/reload`.
 
-> **WARN:** A module loaded from inside its triggering event misses that dispatch for callbacks its components register (`AH:OnInitialize` reads the Auction House state for this reason).
+> **WARN:** A module loaded from inside its triggering event misses that dispatch for event handlers its components register (`AH:OnInitialize` reads the Auction House state for this reason).
 
 > **WARN:** A failed load is reported once and not retried automatically; `/nite load <Name>` retries it. A disabled module is not reported.
 
@@ -436,7 +451,7 @@ Defined in `Auctionite/Config.lua` and `Auctionite/Frames/ConfigPanel.xml` (core
 | `/nite config` | Open the Settings page. |
 | `/nite config list` | Print every saved option. |
 | `/nite config <path>` | Print an option, or every option under a group. |
-| `/nite config <path> <value>` | Set an existing option. Booleans accept `true/false/on/off/1/0`; enum options accept key names. `<Module>.<Component>.Enabled` enables or disables the component; other options of a component call its `ApplyConfig`. The root `version` key is not reachable. Fires `ConfigChanged`; changing `Auctionite.ModuleLoadPolicy` prints that it takes effect after `/reload`. |
+| `/nite config <path> <value>` | Set an existing option. Booleans accept `true/false/on/off/1/0`; enum options accept key names. `<Module>.<Component>.Enabled` enables or disables the component; other options of a component call its `ApplyConfig`. The root `version` key is not reachable. Sends `ConfigChanged`; changing `Auctionite.ModuleLoadPolicy` prints that it takes effect after `/reload`. |
 | `/nite config reset [Module[.Component]]` | Reset the core settings, a module's components or one component. |
 
 | Member | Description |
@@ -502,18 +517,20 @@ Option rules:
 | `broken` | `string?` | Why the component is skipped (unknown or circular dependency, or always on with a toggleable dependency); `nil` when fine. |
 | `config` | `table` | `AuctioniteCFG[Module][Component]`; toggleable components also store `Enabled` here. |
 | `state` | `table` | `Auctionite.State[Module][Component]`; write with `Auctionite:SetState`. |
-| `callbackEvents`, `timers` | `table` | Callbacks and timers registered with the methods below; cleared on disable. |
+| `events`, `messages`, `timers` | `table` | Event handlers, message handlers and timers registered with the methods below; cleared on disable. |
 | `frames` | `table` | Frames given to `OwnFrame`; the value is `true` while the core keeps the frame hidden. |
 | `hooks` | `table` | Current handlers of `Hook` and `HookScript`, per target. |
 
 | Method | Description |
 |---|---|
-| `component:RegisterCallback(event, fn)` | Like `Auctionite:RegisterCallback` with the component as owner: `fn(component, ...)`. |
-| `component:UnregisterCallback(event)` | Removes the component's handlers for `event`. |
+| `component:RegisterEvent(event, fn)` | Like `Auctionite:RegisterEvent` with the component as owner: `fn(component, ...)`. Returns whether this client has the event. |
+| `component:UnregisterEvent(event)` | Removes the component's handlers for `event`. |
+| `component:RegisterMessage(name, fn)` | Like `Auctionite:RegisterMessage` with the component as owner: `fn(component, ...)`. |
+| `component:UnregisterMessage(name)` | Removes the component's handlers for `name`. |
 | `component:After(seconds, fn)` | Calls `fn(component)` once after `seconds`. Returns a handle with `:Cancel()`. |
 | `component:NewTicker(seconds, fn, iterations?)` | Calls `fn(component)` every `seconds`, `iterations` times or until cancelled. Returns a handle with `:Cancel()`. |
 
-These four work only while the component is enabled, so call them from `OnEnable` or later; called earlier they assert. On disable the core removes every callback and cancels every timer registered with them, after `OnDisable`. `OnEnable` registers them again on the next enable.
+These work only while the component is enabled, so call them from `OnEnable` or later; called earlier they assert. On disable the core removes every handler and cancels every timer registered with them, after `OnDisable`. `OnEnable` registers them again on the next enable.
 
 | Method | Description |
 |---|---|
@@ -540,7 +557,7 @@ local Greeter = Example:NewComponent("Greeter", {
 })
 
 function Greeter:OnEnable()
-    self:RegisterCallback("AUCTION_HOUSE_SHOW", self.OnShow)
+    self:RegisterEvent("AUCTION_HOUSE_SHOW", self.OnShow)
     self:NewTicker(60, function() nite:Debug("still enabled") end)
     self.frame = self.frame or self:OwnFrame(CreateFrame("Frame", "AuctioniteGreeter", UIParent))
     self:HookScript(GameTooltip, "OnHide", function() nite:Debug("tooltip hidden") end)
@@ -553,9 +570,9 @@ end
 nite:RegisterCommand("greet", function() Greeter:OnShow() end, "print the greeting", Greeter)
 ```
 
-> **WARN:** `Enabled` is reserved in a toggleable component's config. `RegisterCallback`, `UnregisterCallback`, `After`, `NewTicker`, `OwnFrame`, `Hook` and `HookScript` are component methods; a component must not define its own functions with these names.
+> **WARN:** `Enabled` is reserved in a toggleable component's config. `RegisterEvent`, `UnregisterEvent`, `RegisterMessage`, `UnregisterMessage`, `After`, `NewTicker`, `OwnFrame`, `Hook` and `HookScript` are component methods; a component must not define its own functions with these names.
 
-> **WARN:** `component:UnregisterCallback(event)` and the cleanup on disable also remove handlers registered with `Auctionite:RegisterCallback(event, fn, component)`, because they match by owner.
+> **WARN:** `component:UnregisterEvent(event)`, `component:UnregisterMessage(name)` and the cleanup on disable also remove handlers registered with `Auctionite:RegisterEvent(event, fn, component)` or `Auctionite:RegisterMessage(name, fn, component)`, because they match by owner.
 
 > **WARN:** A component may depend on a component of another module only if that module is loaded first (list it in `## Dependencies`). A component with an unknown or circular dependency, or an always-on component with a toggleable dependency, is reported once and skipped (`broken`); the rest of its module still initializes, and it recovers if the dependency appears later.
 
@@ -1521,7 +1538,7 @@ Gallery:Toggle()
 
 #### `Gallery:OnEnable()`
 
-Lifecycle hook: registers the `Attached` callback that fills the tree with real categories (when the AuctioniteAuctions module is loaded). The core removes it on disable.
+Lifecycle hook: when AuctioniteAuctions is installed (`Auctionite.Available.Auctions`), registers the `Attached` message that fills the tree with real categories. The core removes it on disable.
 
 **Returns:** `nil`
 
@@ -1543,7 +1560,7 @@ Window:Toggle()
 
 ## 6. Module AuctioniteAuctions (`Auctionite.Module.Auctions`)
 
-Load-on-demand. `## Dependencies: Auctionite, AuctioniteFrame`; `## SavedVariables: AuctioniteDB`; `## X-Auctionite-LoadOn: AUCTION_HOUSE_SHOW, Blizzard_AuctionHouseUI`; `## X-Auctionite-Commands: layout, state`. Files (one per component): `Frames/AuctionFrame.xml`, `AH.lua`, `AuctionFrame.lua`, `Tabs.lua`, `Debug.lua`, `ScanData.lua`; Scan and Stats will add `Scan.lua` and `Stats.lua`.
+Load-on-demand. `## Dependencies: Auctionite, AuctioniteFrame`; `## SavedVariables: AuctioniteDB`; `## X-Auctionite-LoadOn: AUCTION_HOUSE_SHOW, Blizzard_AuctionHouseUI`; `## X-Auctionite-Commands: layout, state`; `## X-Auctionite-Messages: Attached, TabShown, TabHidden, ScanDataUpdated`. Files (one per component): `Frames/AuctionFrame.xml`, `AH.lua`, `AuctionFrame.lua`, `Tabs.lua`, `Debug.lua`, `ScanData.lua`; Scan and Stats will add `Scan.lua` and `Stats.lua`.
 
 | Component | Toggleable | Depends on | Command |
 |---|---|---|---|
@@ -1636,11 +1653,11 @@ print(AH.state.IsOpen, Auctionite:GetState("Auctions.AH.IsOpen"))
 
 #### `AH:OnInitialize()`
 
-Component lifecycle hook: sets the `Auctions.AH.IsOpen` state from the client's current interaction state, then registers the `AUCTION_HOUSE_SHOW` / `AUCTION_HOUSE_CLOSED` callbacks that maintain it.
+Component lifecycle hook: sets the `Auctions.AH.IsOpen` state from the client's current interaction state, then registers the `AUCTION_HOUSE_SHOW` / `AUCTION_HOUSE_CLOSED` event handlers that maintain it.
 
-> **WARN:** The initial state is queried because this addon is normally loaded by the `AUCTION_HOUSE_SHOW` event itself, which the callback below never sees.
+> **WARN:** The initial state is queried because this addon is normally loaded by the `AUCTION_HOUSE_SHOW` event itself, which the handler below never sees.
 
-> **WARN:** Calling it again registers the callbacks twice.
+> **WARN:** Calling it again registers the handlers twice.
 
 **Returns:** `nil`
 
@@ -2859,7 +2876,7 @@ print(AH:GetReplicateItemTimeLeft(1))
 
 Converts Blizzard's `AuctionCategories` into nodes a `TreeGroup` accepts.
 
-> **WARN:** `AuctionCategories` is created by the load-on-demand Blizzard addon; retry from the `Attached` callback.
+> **WARN:** `AuctionCategories` is created by the load-on-demand Blizzard addon; retry from the `Attached` message.
 
 **Returns:** `CategoryNode[]?`: `nil` before the Auction House UI has loaded.
 
@@ -2937,7 +2954,7 @@ print(AuctionFrame.blizzard ~= nil)
 
 #### State `Auctions.AuctionFrame.ActiveTab` : `string?` and `.Attached` : `boolean?`
 
-Key of the tab shown now (`nil` while the component is disabled), and whether the overlay is attached to `AuctionHouseFrame`. Both are set with `Auctionite:SetState`, so `StateChanged` fires for them.
+Key of the tab shown now (`nil` while the component is disabled), and whether the overlay is attached to `AuctionHouseFrame`. Both are set with `Auctionite:SetState`, so `StateChanged` is sent for them.
 
 ```lua
 local AuctionFrame = Auctionite.Module.Auctions.AuctionFrame
@@ -2960,7 +2977,7 @@ AuctionFrame:OnInitialize()
 
 #### `AuctionFrame:OnEnable()`
 
-Lifecycle hook: registers the callbacks that call `TryAttach` (`ADDON_LOADED` for `Blizzard_AuctionHouseUI`, `AUCTION_HOUSE_SHOW`), then tries to attach (the Auction House UI may already be loaded) and refreshes, which matters on a re-enable: the frame is already attached, so Refresh hides Blizzard's content again. The core removes the callbacks on disable.
+Lifecycle hook: registers the event handlers that call `TryAttach` (`ADDON_LOADED` for `Blizzard_AuctionHouseUI`, `AUCTION_HOUSE_SHOW`), then tries to attach (the Auction House UI may already be loaded) and refreshes, which matters on a re-enable: the frame is already attached, so Refresh hides Blizzard's content again. The core removes the handlers on disable.
 
 **Returns:** `nil`
 
@@ -3036,7 +3053,7 @@ Attaches to `AuctionHouseFrame` when the component is enabled, `AuctionHouseFram
 
 **Returns:** `nil`
 
-**Fires:** `Attached(frame, blizzardFrame)`
+**Sends:** `Attached(frame, blizzardFrame)`
 
 ```lua
 local AuctionFrame = Auctionite.Module.Auctions.AuctionFrame
@@ -3145,7 +3162,7 @@ Shows one container, hides the others and sets the `ActiveTab` state.
 
 **Returns:** `nil`
 
-**Fires:** `TabHidden(key, container)`, `TabShown(key, container, previousKey)`
+**Sends:** `TabHidden(key, container)`, `TabShown(key, container, previousKey)`
 
 ```lua
 local AuctionFrame = Auctionite.Module.Auctions.AuctionFrame
@@ -3182,7 +3199,7 @@ AuctionFrame:Refresh()
 
 Creates a panel that fills the tab container, hands it to `owner` with `OwnFrame`, and runs `builder(panel, AuctionFrame)`, at most once per container and builder. Turning `owner` off hides its panel and leaves the container and other components' panels alone.
 
-> **WARN:** Containers exist from XML load, so builders run immediately, even before the Auction House UI loads. Use the `Attached` callback for anything that needs Blizzard data (for example categories).
+> **WARN:** Containers exist from XML load, so builders run immediately, even before the Auction House UI loads. Use the `Attached` message for anything that needs Blizzard data (for example categories).
 
 | Parameter | Type | Description |
 |---|---|---|
@@ -3328,7 +3345,7 @@ Data layout: `AuctioniteDB.ScanData[realmKey][itemKey] = { Time, Price, Quantity
 | `ScanData:Get(realmKey?)` | The realm's table (created if needed) and the realm key; defaults to `Util.GetRealmKey()`. |
 | `ScanData.IsNewer(current, time, price, quantity)` | Last-writer-wins rule: newer `time`, then higher `price`, then higher `quantity`. |
 | `ScanData:Merge(realmKey, itemKey, time, price, quantity)` | Stores the observation if newer. Returns `changed` and a copy of the replaced entry. `realmKey` may be `nil`. |
-| `ScanData:NotifyUpdated(realmKey, count, source?)` | Fires `ScanDataUpdated` once per batch. |
+| `ScanData:NotifyUpdated(realmKey, count, source?)` | Sends `ScanDataUpdated` once per batch. |
 
 ```lua
 local ScanData = Auctionite.Module.Auctions.ScanData

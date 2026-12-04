@@ -30,10 +30,10 @@ function AuctionFrame:OnInitialize()
 end
 
 function AuctionFrame:OnEnable()
-    self:RegisterCallback("ADDON_LOADED", function(_, name)
+    self:RegisterEvent("ADDON_LOADED", function(_, name)
         if name == "Blizzard_AuctionHouseUI" then self:TryAttach() end
     end)
-    self:RegisterCallback("AUCTION_HOUSE_SHOW", self.TryAttach)
+    self:RegisterEvent("AUCTION_HOUSE_SHOW", self.TryAttach)
     self:TryAttach()
     -- WARN: after a re-enable the frame is already attached, so TryAttach does nothing; Refresh hides
     -- Blizzard's content again and picks the active tab.
@@ -78,7 +78,7 @@ function AuctionFrame:TryAttach()
     self:InstallHooks()
     self:Refresh()
     nite:SetState(self.fullName .. ".Attached", true)
-    nite:Fire("Attached", self.frame, ah)
+    nite:SendMessage("Attached", self.frame, ah)
 end
 
 function AuctionFrame:Layout()
@@ -150,14 +150,14 @@ function AuctionFrame:ActivateTab(key)
     for otherKey, container in pairs(self.tabs) do
         if otherKey ~= key and container:IsShown() then
             container:Hide()
-            nite:Fire("TabHidden", otherKey, container)
+            nite:SendMessage("TabHidden", otherKey, container)
         end
     end
     nite:SetState(self.fullName .. ".ActiveTab", key)
     local container = self.tabs[key]
     if not container:IsShown() then
         container:Show()
-        nite:Fire("TabShown", key, container, previous)
+        nite:SendMessage("TabShown", key, container, previous)
     end
 end
 
