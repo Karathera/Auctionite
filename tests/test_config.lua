@@ -11,7 +11,7 @@ local files = {
   AuctioniteFrame = { "AuctioniteFrame/Widgets.lua", "AuctioniteFrame/Gallery.lua", "AuctioniteFrame/Window.lua" },
 }
 local env = H.NewPeer("Alice", { files = files, settings = Settings, addons = {
-  { name = "AuctioniteFrame", lod = true, commands = "show, gallery" },
+  { name = "AuctioniteFrame", module = "1", lod = true, commands = "show, gallery" },
 } })
 local nite = env.Auctionite
 assert(nite.Module.Config == nil and nite.SettingsPage, "settings are part of the core")

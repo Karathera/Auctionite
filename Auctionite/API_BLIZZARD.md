@@ -521,7 +521,7 @@ Sections 2 to 6 cover what AuctioniteAuctions and AuctioniteFrame use; this sect
 |---|---|---|
 | `C_AddOns.GetNumAddOns()` | `-> number` | core `ScanModules` |
 | `C_AddOns.GetAddOnInfo(name)` | `name: uiAddon -> name, title, notes, loadable, reason, security` | core `ScanModules` (name, title, notes only) |
-| `C_AddOns.GetAddOnMetadata(name, variable)` | `-> value: cstring` | `Version`, `X-Auctionite-LoadOn` |
+| `C_AddOns.GetAddOnMetadata(name, variable)` | `-> value: cstring` | `Version`, `X-Auctionite-Module`, `X-Auctionite-LoadOn`, `X-Auctionite-Commands`. Read from addons that are not loaded yet; **verify in game** on every client. |
 | `C_AddOns.DoesAddOnExist(name)` | `-> exists: bool` | `Auctionite.API.DoesAddOnExist` |
 | `C_AddOns.IsAddOnLoaded(name)` | `-> loadedOrLoading: bool, loaded: bool` | `Auctionite.API.IsAddOnLoaded` (first value only) |
 | `C_AddOns.GetAddOnEnableState(name, character = "0")` | `-> state: AddOnEnableState` (`None` 0, `Some` 1, `All` 2) | `Auctionite.API.IsAddOnDisabled` |

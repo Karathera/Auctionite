@@ -102,7 +102,7 @@ A module's first file calls `Auctionite:RegisterModule(addonName)`, which create
 
 ### 5.3 Loading modules
 
-- **Discovery:** the core scans the addon list for names starting with `Auctionite`.
+- **Discovery:** a module is an addon whose name starts with `Auctionite` and whose toc has `## X-Auctionite-Module: 1`. The core scans the addon list for both. The name prefix alone would let a foreign `Auctionite...` addon be loaded by the load triggers.
 - **Always loaded by default;** load-on-demand where it makes sense: AuctioniteFrame and AuctioniteCharts load when something needs them, AuctioniteAuctions when the Auction House opens, AuctioniteSync right after AuctioniteAuctions (it needs its scan data).
 - **Triggers live in the module's toc** (`## X-Auctionite-LoadOn:`): ALL_CAPS tokens are events, other tokens are addons whose `ADDON_LOADED` triggers the load. Adding a module never touches the core. A load-on-demand module without triggers follows the core setting `ModuleLoadPolicy`.
 - **Commands are declared in the toc too** (`## X-Auctionite-Commands:`), so typing `/nite show` loads AuctioniteFrame and then runs the command it registers.
@@ -239,5 +239,6 @@ Your starting point for the Charts feature.
 | A load-on-demand AuctioniteConfig module filled a Settings category the core registered. | AuctioniteConfig merged into the core (`Config.lua`). |
 | AuctioniteSync always loaded. | Loads right after AuctioniteAuctions. |
 | Overlay component `Frame`. | `AuctionFrame` (AuctioniteFrame is now a module). |
+| Every addon named `Auctionite<Name>` was a module. | The name prefix and `## X-Auctionite-Module: 1` in the toc (redesign step 3). |
 | Retail-only (v0.1.0) or Forever-only (v0.2.0) code. | One codebase for Retail, Forever, Cata / MoP Classic, Classic Era, with wrappers and an AH backend switch. |
 | v0.2.0: categories from item classes, tab from display mode, fallback template chains, many small files. | Checked against the Forever dump (see the v0.2.0 history in git). |
