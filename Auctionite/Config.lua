@@ -16,8 +16,7 @@ local LoadPolicyLabels = {
 }
 
 local function SetCoreOption(key, value)
-    nite:GetConfig()[key] = value
-    nite:SendMessage("ConfigChanged", nite.Name .. "." .. key, value)
+    nite:SetConfig(nite.Name .. "." .. key, value)
 end
 
 ---------------------------------------------------------------------------
@@ -97,9 +96,9 @@ function nite:RegisterEnumOption(path, enumName)
     self.EnumOptions[path] = enumName
 end
 
--- WARN: paths only reach existing keys; new keys are never created from the command line. The root
--- "version" key belongs to the migrations and is never reachable.
-local function Resolve(path)
+-- WARN: paths only reach existing keys; new keys are never created. The root "version" key belongs to the
+-- migrations and is never reachable. Code passes exact paths; only typed paths (/nite config) ignore case.
+local function Resolve(path, ignoreCase)
     local parent, key, canonical = nite.Config, nil, {}
     for part in path:gmatch("[^%.]+") do
         if key == "version" and parent == nite.Config then return nil end
@@ -108,14 +107,28 @@ local function Resolve(path)
             parent = parent[key]
         end
         key = nil
-        for existing in pairs(parent) do
-            if type(existing) == "string" and existing:lower() == part:lower() then key = existing end
+        if not ignoreCase then
+            if parent[part] ~= nil then key = part end
+        else
+            for existing in pairs(parent) do
+                if type(existing) == "string" and existing:lower() == part:lower() then key = existing end
+            end
         end
         if not key then return nil end
         canonical[#canonical + 1] = key
     end
     if parent == nite.Config and key == "version" then return nil end
     return parent, key, table.concat(canonical, ".")
+end
+
+-- WARN: <Module>.<Component>.Enabled is handled before Resolve: the key is missing until the component was
+-- toggled once (a component off by default has none), and it must go through the toggle so OnEnable and
+-- OnDisable run.
+local function EnabledComponent(path, ignoreCase)
+    local name = path:match("^([^%.]+%.[^%.]+)%.[Ee][Nn][Aa][Bb][Ll][Ee][Dd]$")
+    if not name or (not ignoreCase and path:sub(-8) ~= ".Enabled") then return nil end
+    local component = ignoreCase and nite:FindComponent(name) or nite:GetComponent(name)
+    return component and component.toggleable and component or nil
 end
 
 local function EnumFor(path)
@@ -167,17 +180,36 @@ local function ParseValue(path, current, text)
     end
 end
 
--- WARN: a component's Enabled flag must go through Enable/DisableComponent so OnEnable/OnDisable run.
-local function SetValue(parent, key, path, value)
-    local moduleName, componentName = path:match("^([^%.]+)%.([^%.]+)%.Enabled$")
-    local component = moduleName and nite:GetComponent(moduleName .. "." .. componentName)
-    if component and component.toggleable then
-        if value then return nite:EnableComponent(component) end
-        return nite:DisableComponent(component)
+-- WARN: the one way to change a setting, so ConfigChanged and ApplyConfig always run. A path must exist
+-- (defaults create every key) and a value must keep the key's type, so a typo or a wrong type asserts.
+-- Returns ok, reason (a toggle can fail on a missing dependency).
+function nite:SetConfig(path, value)
+    local component = EnabledComponent(path, false)
+    if component then
+        assert(type(value) == "boolean", "Auctionite: SetConfig: " .. path .. " expects a boolean")
+        local old = component.config.Enabled
+        local ok, reason
+        if value then
+            ok, reason = self:EnableComponent(component)
+        else
+            ok, reason = self:DisableComponent(component)
+        end
+        if ok and old ~= value then self:SendMessage("ConfigChanged", path, value, old) end
+        return ok, reason
     end
+    local parent, key, canonical = Resolve(path, false)
+    assert(parent, "Auctionite: SetConfig: unknown config path '" .. tostring(path) .. "'")
+    local old = parent[key]
+    assert(type(old) ~= "table", "Auctionite: SetConfig: " .. canonical .. " is a table; set one of its keys")
+    assert(type(value) == type(old), "Auctionite: SetConfig: " .. canonical .. " expects a " .. type(old))
+    local enum = EnumFor(canonical)
+    assert(not enum or self:IsEnumValue(enum, value),
+        "Auctionite: SetConfig: " .. canonical .. " expects an enum value")
+    if old == value then return true end
     parent[key] = value
-    component = moduleName == nil and nite:GetComponent((path:match("^([^%.]+%.[^%.]+)%.") or ""))
-    if component then nite:ApplyComponentConfig(component) end
+    local owner = self:GetComponent(canonical:match("^([^%.]+%.[^%.]+)%.") or "")
+    if owner then self:ApplyComponentConfig(owner) end
+    self:SendMessage("ConfigChanged", canonical, value, old)
     return true
 end
 
@@ -199,19 +231,26 @@ function nite:RunConfigCommand(arg)
         return self:Print((rest ~= "" and rest or self.Name) .. " reset")
     end
 
-    local parent, key, path = Resolve(first)
-    if not parent then return self:Print("unknown option '" .. first .. "' (try /nite config list)") end
-    if type(parent[key]) == "table" then
-        self:Print(path .. ":")
-        return PrintTree(parent[key], path)
+    local path, current
+    local component = EnabledComponent(first, true)
+    if component then
+        path, current = component.fullName .. ".Enabled", component.isEnabled
+    else
+        local parent, key
+        parent, key, path = Resolve(first, true)
+        if not parent then return self:Print("unknown option '" .. first .. "' (try /nite config list)") end
+        current = parent[key]
     end
-    if rest == "" then return self:Print(path .. " = " .. FormatValue(path, parent[key])) end
+    if type(current) == "table" then
+        self:Print(path .. ":")
+        return PrintTree(current, path)
+    end
+    if rest == "" then return self:Print(path .. " = " .. FormatValue(path, current)) end
 
-    local value = ParseValue(path, parent[key], rest)
+    local value = ParseValue(path, current, rest)
     if value == nil then return self:Print("invalid value '" .. rest .. "' for " .. path) end
-    local ok, reason = SetValue(parent, key, path, value)
+    local ok, reason = self:SetConfig(path, value)
     if not ok then return self:Print(path .. ": " .. tostring(reason)) end
-    self:SendMessage("ConfigChanged", path, value)
     self:RefreshSettingsPage()
     self:Print(path .. " = " .. FormatValue(path, value))
 end

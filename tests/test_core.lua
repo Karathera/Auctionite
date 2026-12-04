@@ -38,6 +38,7 @@ User.pings = 0
 function User:OnEnable() self:RegisterMessage("TestPing2", function(c) c.pings = c.pings + 1 end) end
 local Broken = Test:NewComponent("Broken", { deps = { "Nope.Missing" } })
 local Stuck = Test:NewComponent("Stuck", { deps = { "Extra" } })
+local Quiet = Test:NewComponent("Quiet", { toggleable = true, enabledByDefault = false })
 Base.applied = 0
 function Base:ApplyConfig() self.applied = self.applied + 1 end
 ]])
@@ -196,6 +197,39 @@ env.SlashCmdList.AUCTIONITE("config Test.Base.Mode 2")
 assert(Test.Base.applied == applied + 1 and env.AuctioniteCFG.Test.Base.Mode == 2)
 nite:ResetConfig("Test", "Base")
 assert(Test.Base.applied == applied + 2 and env.AuctioniteCFG.Test.Base.Mode == 1)
+
+-- one path scheme for State and config: SetConfig is the one way to change a setting
+local sent = {}
+nite:RegisterMessage("ConfigChanged", function(path, value, old)
+  sent[#sent + 1] = path .. "=" .. tostring(value) .. "<" .. tostring(old)
+end)
+applied = Test.Base.applied
+assert(nite:SetConfig("Test.Base.Nested.X", 5) and env.AuctioniteCFG.Test.Base.Nested.X == 5, "nested key set")
+assert(Test.Base.applied == applied + 1, "ApplyConfig ran")
+assert(sent[#sent] == "Test.Base.Nested.X=5<1", "ConfigChanged with old value: " .. tostring(sent[#sent]))
+local count = #sent
+assert(nite:SetConfig("Test.Base.Nested.X", 5) and #sent == count, "unchanged value sends nothing")
+assert(not pcall(nite.SetConfig, nite, "Test.Base.Nested.Y", 1), "unknown path asserts")
+assert(not pcall(nite.SetConfig, nite, "test.base.mode", 1), "code paths are exact case")
+assert(not pcall(nite.SetConfig, nite, "Test.Base.Mode", "B"), "wrong type asserts")
+assert(not pcall(nite.SetConfig, nite, "Test.Base.Nested", {}), "a table is not set whole")
+assert(not pcall(nite.SetConfig, nite, "Auctionite.LogLevel", 99), "enum value checked")
+assert(not pcall(nite.SetConfig, nite, "version", 2), "version unreachable")
+assert(nite:GetConfig("Test.Base.Nested.X") == 5 and nite:GetConfig().LogLevel == 3, "GetConfig with and without path")
+
+-- component shortcuts use keys relative to the component
+assert(Test.Base:GetConfig("Nested.X") == 5 and Test.Base:SetConfig("Nested.X", 1), "component config shortcut")
+assert(sent[#sent] == "Test.Base.Nested.X=1<5")
+assert(Test.Base:SetState("Busy", true) and nite.State.Test.Base.Busy == true and Test.Base:GetState("Busy"),
+  "component state shortcut")
+
+-- Enabled of a component never toggled (off by default) has no saved key yet, but is reachable
+assert(not Test.Quiet.isEnabled and Test.Quiet.config.Enabled == nil, "Quiet starts off with no Enabled key")
+env.SlashCmdList.AUCTIONITE("config test.quiet.enabled on")
+assert(Test.Quiet.isEnabled and Test.Quiet.config.Enabled == true, "typed path reaches Enabled")
+assert(sent[#sent] == "Test.Quiet.Enabled=true<nil", tostring(sent[#sent]))
+assert(nite:SetConfig("Test.Quiet.Enabled", false) and not Test.Quiet.isEnabled, "SetConfig toggles")
+assert(not pcall(nite.SetConfig, nite, "Test.Quiet.Enabled", "on"), "Enabled expects a boolean")
 
 -- fix 11: load policy changes mention /reload
 env.printed = {}
