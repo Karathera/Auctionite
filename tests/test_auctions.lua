@@ -57,4 +57,19 @@ assert(Tabs.isEnabled and buyPanel:IsShown(), "Tabs came back with its panel")
 ah.ItemSellFrame:Show()
 assert(not ah.ItemSellFrame:IsShown(), "OnShow hook active again, installed once")
 
+-- a client without C_AuctionHouse: the overlay and what builds on it are unsupported, AH still runs
+local old = H.NewPeer("Bob", {
+   files = files,
+   addons = { { name = "AuctioniteAuctions", module = "1" } },
+   cfg = { version = 1 },
+   legacyAH = true,
+})
+local legacy = old.Auctionite.Module.Auctions
+assert(legacy.AuctionFrame.unsupported == "needs C_AuctionHouse" and not legacy.AuctionFrame.isEnabled)
+assert(legacy.Tabs.unsupported == "needs unsupported component Auctions.AuctionFrame" and not legacy.Tabs.isEnabled)
+assert(legacy.Debug.unsupported and legacy.AH.isEnabled, "AH runs without C_AuctionHouse")
+for _, line in ipairs(old.printed) do
+   assert(not line:find("skipped", 1, true), "no error for unsupported: " .. line)
+end
+
 print("auctions tests passed")

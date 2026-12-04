@@ -200,8 +200,8 @@ nite:RegisterMessage("ModuleLoaded", function(name) nite:Print("module loaded:",
 | `Auctionite:IsModuleName(name)`, `Auctionite:ModuleNameOf(addon)` | Name prefix test only, and `"AuctioniteSync"` -> `"Sync"`. |
 | `Auctionite:GetComponent(fullName)` | Component by `"Module.Component"`. |
 | `Auctionite:FindComponent(text)` | `"Module.Component"` or a component name unique across loaded modules; returns `nil, reason` when ambiguous. |
-| `Auctionite:EnableComponent(componentOrName)` | Enables after checking dependencies; saves `Enabled = true` for toggleable components; sends `ComponentEnabled`; then re-enables dependants that were waiting for it (see `DisableComponent`). Returns `ok, reason?`. |
-| `Auctionite:DisableComponent(componentOrName)` | Toggleable components only. Saves `Enabled = false`, switches its dependants off first (without saving: they get `waitingForDeps` and come back when it is enabled again), calls `OnDisable`, sends `ComponentDisabled`. Returns `ok, reason?`. |
+| `Auctionite:EnableComponent(componentOrName)` | Refuses a broken or unsupported component. Enables after checking dependencies; saves `Enabled = true` for toggleable components; sends `ComponentEnabled`; then re-enables dependants that were waiting for it (see `DisableComponent`). If `OnEnable` throws, the component is released, stays off with `failed` set, and the call returns `false, "failed: OnEnable error"`; a cascade does not retry it, an explicit call does. Returns `ok, reason?`. |
+| `Auctionite:DisableComponent(componentOrName)` | Toggleable components only; refuses a broken or unsupported one. Saves `Enabled = false`, switches its dependants off first (without saving: they get `waitingForDeps` and come back when it is enabled again), calls `OnDisable`, sends `ComponentDisabled`. Returns `ok, reason?`. |
 | `Auctionite:ApplyComponentConfig(component)` | Calls `component:ApplyConfig()` if the component is enabled and defines it. Used after `ResetConfig` and `/nite config` changes. |
 | `Auctionite:InitializeComponents()` | Gives new components their config and calls `OnInitialize`; enables them when logged in. Idempotent; runs whenever a module loads. |
 | `Auctionite:EnablePendingComponents()` | Applies each component's saved state once. Runs at `PLAYER_LOGIN` and after later initializations. A component whose dependency is off waits (`waitingForDeps`) and is enabled when the dependency is. |
@@ -239,7 +239,7 @@ print(loaded, nite:GetEnumKey(nite.Enums.ModuleState, state))
 The core's own commands: `help`, `modules`, `config` ([2.6](#26-settings-and-nite-config)), `load <Module>`, `enable`/`disable`/`toggle <Component | Module.Component>`. Each module appends its own when it loads (see the module sections).
 
 - `help` lists commands grouped by module, Core first. A command whose component is off ends with `(off: /nite enable <Component>)`; a module that is not loaded yet lists its toc commands under `<Module> (not loaded)`.
-- `modules` lists every module with its state and each component as `+ on` or `- off` (sky blue and orange), with `(always on)` for components that are not toggleable.
+- `modules` lists every module with its state and each component as `+ on`, `- off`, `x unsupported (reason)` or `! error (reason)` (sky blue, orange, grey, vermillion), with `(always on)` for components that are not toggleable. A command whose component is unsupported shows `(unsupported on this client)` in `help`.
 
 ```lua
 Auctionite:RegisterCommand("hello", function(arg) Auctionite:Print("hello", arg) end, "hello <name>")
@@ -505,6 +505,7 @@ Returned by `module:NewComponent(name, opts)`; reachable as `Auctionite.Module[N
 | `enabledByDefault` | `boolean?` | Initial state when toggleable. Default `true`. |
 | `defaults` | `table?` | Merged into `AuctioniteCFG[Module][Component]`. |
 | `description` | `string?` | Shown by `/nite modules`. |
+| `requires` | `string[]?` | Client globals the component needs, such as `"C_AuctionHouse"` or `"C_AuctionHouse.GetItemKeySampleLink"`. Checked once, when the component is created; a missing one makes it unsupported. Name client APIs only, never frames of Blizzard addons that load on demand. |
 
 Option rules:
 
@@ -521,6 +522,9 @@ Option rules:
 | `initialized`, `enableAttempted` | `boolean?` | Lifecycle bookkeeping. |
 | `waitingForDeps` | `boolean?` | Off because a dependency is off; comes back with it. |
 | `broken` | `string?` | Why the component is skipped (unknown or circular dependency, or always on with a toggleable dependency); `nil` when fine. |
+| `missing` | `string?` | The first `requires` entry the client lacks. |
+| `unsupported` | `string?` | Why the component cannot run on this client (`"needs C_AuctionHouse"`, `"needs unsupported component Auctions.AuctionFrame"`); skipped like `broken`, but not reported as an error. |
+| `failed` | `string?` | Set when `OnEnable` threw; the component is off. Cleared by the next enable. |
 | `config` | `table` | `AuctioniteCFG[Module][Component]`; toggleable components also store `Enabled` here. |
 | `state` | `table` | `Auctionite.State[Module][Component]`; write with `component:SetState`. |
 | `events`, `messages`, `timers` | `table` | Event handlers, message handlers and timers registered with the methods below; cleared on disable. |
@@ -582,7 +586,7 @@ nite:RegisterCommand("greet", function() Greeter:OnShow() end, "print the greeti
 
 > **WARN:** `component:UnregisterEvent(event)`, `component:UnregisterMessage(name)` and the cleanup on disable also remove handlers registered with `Auctionite:RegisterEvent(event, fn, component)` or `Auctionite:RegisterMessage(name, fn, component)`, because they match by owner.
 
-> **WARN:** A component may depend on a component of another module only if that module is loaded first (list it in `## Dependencies`). A component with an unknown or circular dependency, or an always-on component with a toggleable dependency, is reported once and skipped (`broken`); the rest of its module still initializes, and it recovers if the dependency appears later.
+> **WARN:** A component may depend on a component of another module only if that module is loaded first (list it in `## Dependencies`). A component with an unknown or circular dependency, or an always-on component with a toggleable dependency, is reported once and skipped (`broken`); the rest of its module still initializes, and it recovers if the dependency appears later. A component that depends on an unsupported one is unsupported too.
 
 ## 5. Enums
 

@@ -478,8 +478,20 @@ function nite:RegisterModule(addon, opts)
 end
 
 local COMPONENT_OPTIONS = {
-   deps = true, toggleable = true, enabledByDefault = true, defaults = true, description = true,
+   deps = true, toggleable = true, enabledByDefault = true, defaults = true, description = true, requires = true,
 }
+
+-- WARN: requires names client globals that exist when the client starts (C_AuctionHouse,
+-- C_AuctionHouse.GetItemKeySampleLink), never frames of Blizzard addons that load on demand: it is checked
+-- once, when the component is created.
+local function FindGlobal(path)
+   local value = _G
+   for part in path:gmatch("[^%.]+") do
+      if type(value) ~= "table" then return nil end
+      value = value[part]
+   end
+   return value
+end
 
 -- WARN: a component is reachable as module[name], so it must not collide with module fields or methods.
 -- Option mistakes visible in the call assert here, at the line that made them; the dependency rule needs
@@ -494,6 +506,12 @@ function ModuleMethods:NewComponent(name, opts)
    end
    assert(opts.enabledByDefault ~= false or opts.toggleable, where .. ": enabledByDefault = false needs toggleable")
    assert(opts.defaults == nil or opts.defaults.Enabled == nil, where .. ": Enabled is reserved in defaults")
+   local missing
+   assert(opts.requires == nil or type(opts.requires) == "table", where .. ": requires must be a list of global names")
+   for _, path in ipairs(opts.requires or {}) do
+      assert(type(path) == "string", where .. ": requires must be a list of global names")
+      if not missing and FindGlobal(path) == nil then missing = path end
+   end
    local deps = {}
    for i, dep in ipairs(opts.deps or {}) do
       deps[i] = dep:find(".", 1, true) and dep or (self.name .. "." .. dep)
@@ -507,6 +525,7 @@ function ModuleMethods:NewComponent(name, opts)
       enabledByDefault = opts.enabledByDefault ~= false,
       defaults         = opts.defaults,
       description      = opts.description or "",
+      missing          = missing,
       isEnabled        = false,
       events           = {},
       messages         = {},
@@ -676,23 +695,30 @@ end
 
 -- WARN: a component with an unknown or circular dependency is marked broken and skipped, never asserted on:
 -- an error here would abort the ADDON_LOADED handling of every module. A dependency that appears later
--- (its module loads afterwards) clears the mark on the next sort.
+-- (its module loads afterwards) clears the mark on the next sort. A component missing a required client API,
+-- or depending on one that is, is unsupported: skipped like a broken one, but expected on that client, so it
+-- is not reported as an error.
 local function SortComponents()
    local sorted, broken, visiting, done = {}, {}, {}, {}
    local function visit(component)
-      if done[component] then return not component.broken end
+      if done[component] then return not (component.broken or component.unsupported) end
       if visiting[component] then
          component.broken = "circular dependency"
          return false
       end
       visiting[component] = true
       component.broken = nil
+      component.unsupported = component.missing and ("needs " .. component.missing) or nil
       for _, depName in ipairs(component.deps) do
          local dep = nite:GetComponent(depName)
          if not dep then
             component.broken = "needs unknown component " .. depName
          elseif not visit(dep) then
-            component.broken = component.broken or ("needs broken component " .. depName)
+            if dep.broken then
+               component.broken = component.broken or ("needs broken component " .. depName)
+            else
+               component.unsupported = component.unsupported or ("needs unsupported component " .. depName)
+            end
          elseif dep.toggleable and not component.toggleable then
             -- WARN: a cascade from dep would switch this always-on component off anyway.
             component.broken = component.broken or ("is always on but needs toggleable component " .. depName)
@@ -705,6 +731,9 @@ local function SortComponents()
             component.reportedBroken = component.broken
             nite:Error(component.fullName .. " skipped: " .. component.broken)
          end
+         return false
+      elseif component.unsupported then
+         broken[#broken + 1] = component
          return false
       end
       sorted[#sorted + 1] = component
@@ -722,9 +751,19 @@ local function WantsEnabled(component)
    return wanted
 end
 
+local function SkipReason(component)
+   if component.broken then return "broken: " .. component.broken end
+   if component.unsupported then return "unsupported on this client: " .. component.unsupported end
+end
+
+-- WARN: an OnEnable that throws leaves the component half set up, so the core releases what it registered and
+-- keeps it off (failed) instead of reporting it on. Its saved Enabled stays, so /reload or an explicit
+-- enable tries again; a cascade does not.
 function nite:EnableComponent(component)
    if type(component) == "string" then component = self:FindComponent(component) end
    if not component then return false, "unknown component" end
+   local skipped = SkipReason(component)
+   if skipped then return false, skipped end
    if component.isEnabled then return true end
    for _, depName in ipairs(component.deps) do
       local dep = self:GetComponent(depName)
@@ -732,9 +771,15 @@ function nite:EnableComponent(component)
    end
    component.isEnabled = true
    component.waitingForDeps = nil
+   component.failed = nil
    if component.toggleable then component.config.Enabled = true end
    RestoreFrames(component)
-   if component.OnEnable then safecall(component.OnEnable, component) end
+   if component.OnEnable and not safecall(component.OnEnable, component) then
+      component.isEnabled = false
+      component.failed = "OnEnable error"
+      ReleaseComponent(component)
+      return false, "failed: OnEnable error"
+   end
    self:SendMessage("ComponentEnabled", component.fullName)
    for _, other in ipairs(self.ComponentOrder) do
       if other.waitingForDeps and not other.isEnabled and WantsEnabled(other) then
@@ -767,6 +812,8 @@ end
 function nite:DisableComponent(component)
    if type(component) == "string" then component = self:FindComponent(component) end
    if not component then return false, "unknown component" end
+   local skipped = SkipReason(component)
+   if skipped then return false, skipped end
    if not component.toggleable then return false, "component is not toggleable" end
    component.config.Enabled = false
    component.waitingForDeps = nil
@@ -784,7 +831,7 @@ end
 function nite:InitializeComponents()
    SortComponents()
    for _, component in ipairs(self.ComponentOrder) do
-      if not component.initialized and not component.broken then
+      if not component.initialized and not SkipReason(component) then
          component.initialized = true
          local moduleConfig = component.module.config
          local config = type(moduleConfig[component.name]) == "table" and moduleConfig[component.name] or {}
@@ -803,7 +850,7 @@ function nite:EnablePendingComponents()
          component.enableAttempted = true
          if WantsEnabled(component) then
             local ok, reason = self:EnableComponent(component)
-            if not ok then
+            if not ok and not component.failed then
                component.waitingForDeps = true
                self:Debug(component.fullName .. " waits: " .. reason)
             end
@@ -1030,8 +1077,12 @@ local function PrintHelp()
       local help = command.help
       local line = help:sub(1, #name + 1) == name .. " " and help or (name .. " - " .. help)
       if not IsAvailable(command) then
-         local owner = command.owner.fullName or command.owner.name
-         line = line .. " (off: /nite enable " .. owner .. ")"
+         local owner = command.owner
+         if owner.unsupported then
+            line = line .. " (unsupported on this client)"
+         else
+            line = line .. " (off: /nite enable " .. (owner.fullName or owner.name) .. ")"
+         end
       end
       add(CommandGroup(command), line)
    end
@@ -1059,6 +1110,19 @@ local function PrintHelp()
    end
 end
 
+-- WARN: sign and word carry the state; the colors (Okabe-Ito sky blue, orange, vermillion, and grey) only
+-- support them, and sky blue and orange stay apart for colorblind readers, unlike green and red.
+local function ComponentStateText(component)
+   if component.isEnabled then
+      return "|cff56b4e9+ on|r" .. (component.toggleable and "" or " (always on)")
+   elseif component.unsupported then
+      return "|cffa0a0a0x unsupported|r (" .. component.unsupported .. ")"
+   elseif component.broken or component.failed then
+      return "|cffd55e00! error|r (" .. (component.broken or component.failed) .. ")"
+   end
+   return "|cffe69f00- off|r" .. (component.toggleable and "" or " (always on)")
+end
+
 local function ListModules()
    nite:ScanModules()
    local names = {}
@@ -1071,11 +1135,8 @@ local function ListModules()
       if module then
          for _, component in ipairs(nite.ComponentOrder) do
             if component.module == module then
-               -- WARN: sign and word carry the state; sky blue and orange (Okabe-Ito) stay apart for
-               -- colorblind readers, unlike green and red.
-               local state = component.isEnabled and "|cff56b4e9+ on|r" or "|cffe69f00- off|r"
-               local kind = component.toggleable and "" or " (always on)"
-               nite:Print(("  %s: %s%s %s"):format(component.fullName, state, kind, component.description))
+               nite:Print(("  %s: %s %s"):format(component.fullName, ComponentStateText(component),
+                  component.description))
             end
          end
       end

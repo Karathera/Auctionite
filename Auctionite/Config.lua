@@ -187,7 +187,8 @@ function nite:SetConfig(path, value)
    local component = EnabledComponent(path, false)
    if component then
       assert(type(value) == "boolean", "Auctionite: SetConfig: " .. path .. " expects a boolean")
-      local old = component.config.Enabled
+      -- WARN: a skipped component has no config table; EnableComponent returns why.
+      local old = component.config and component.config.Enabled
       local ok, reason
       if value then
          ok, reason = self:EnableComponent(component)

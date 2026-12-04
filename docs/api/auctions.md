@@ -1352,7 +1352,7 @@ AH:Browse({ categories = categories, filters = filters })
 
 ## 1.2 Component AuctionFrame (`Auctionite.Module.Auctions.AuctionFrame`)
 
-Defined in `AuctioniteAuctions/AuctionFrame.lua`. Toggleable (`/nite disable AuctionFrame`), enabled by default, no dependencies. It attaches the overlay frame (an unnamed instance of `AuctioniteAuctionFrameTemplate`, `AuctionFrame.frame`) to Blizzard's `AuctionHouseFrame`, hides Blizzard's tab content and shows one container per tab.
+Defined in `AuctioniteAuctions/AuctionFrame.lua`. Toggleable (`/nite disable AuctionFrame`), enabled by default, no dependencies. `requires = { "C_AuctionHouse" }`: on Classic Era and TBC Anniversary it is unsupported, and so are Tabs and Debug, which depend on it. It attaches the overlay frame (an unnamed instance of `AuctioniteAuctionFrameTemplate`, `AuctionFrame.frame`) to Blizzard's `AuctionHouseFrame`, hides Blizzard's tab content and shows one container per tab.
 
 Saved settings (`AuctionFrame.config` = `AuctioniteCFG.Auctions.AuctionFrame`, defaults): `HideBlizzardContent = true`, `Layout = { Left = 4, Right = 4, Top = 29, Bottom = 27 }`.
 
