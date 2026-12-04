@@ -463,7 +463,7 @@ Returned by `Auctionite:RegisterModule(addon, opts)` and stored at `Auctionite.M
 | `Components` | `table<string, Component>` | Its components. Each is also a field of the module: `module[ComponentName]`. |
 | `config` | `table` | `AuctioniteCFG[Name]`; holds one table per component. |
 | `state` | `table` | `Auctionite.State[Name]`; holds one table per component. |
-| `module:NewComponent(name, opts?)` | | Registers a [component](#4-the-component-object). Asserts if `name` collides with a module field or method. |
+| `module:NewComponent(name, opts?)` | | Registers a [component](#4-the-component-object). Asserts if `name` collides with a module field or method, or if `opts` breaks a rule below. |
 | `module:GetComponent(name)` | | `module.Components[name]`. |
 
 ```lua
@@ -485,6 +485,11 @@ Returned by `module:NewComponent(name, opts)`; reachable as `Auctionite.Module[N
 | `defaults` | `table?` | Merged into `AuctioniteCFG[Module][Component]`. |
 | `description` | `string?` | Shown by `/nite modules`. |
 
+Option rules:
+
+- `NewComponent` asserts on an unknown `opts` key (a typo such as `togglable`), on `enabledByDefault = false` without `toggleable`, and on an `Enabled` key in `defaults` (reserved for the toggle).
+- A component that is not toggleable may not depend on a toggleable one: a cascade would switch it off anyway. This needs the dependency resolved, so it is reported once and the component is skipped (`broken`), like an unknown dependency.
+
 | Field | Type | Meaning |
 |---|---|---|
 | `name`, `fullName` | `string` | `"Scan"`, `"Auctions.Scan"`. |
@@ -494,7 +499,7 @@ Returned by `module:NewComponent(name, opts)`; reachable as `Auctionite.Module[N
 | `isEnabled` | `boolean` | Current state. |
 | `initialized`, `enableAttempted` | `boolean?` | Lifecycle bookkeeping. |
 | `waitingForDeps` | `boolean?` | Off because a dependency is off; comes back with it. |
-| `broken` | `string?` | Why the component is skipped (unknown or circular dependency); `nil` when fine. |
+| `broken` | `string?` | Why the component is skipped (unknown or circular dependency, or always on with a toggleable dependency); `nil` when fine. |
 | `config` | `table` | `AuctioniteCFG[Module][Component]`; toggleable components also store `Enabled` here. |
 | `state` | `table` | `Auctionite.State[Module][Component]`; write with `Auctionite:SetState`. |
 | `callbackEvents`, `timers` | `table` | Callbacks and timers registered with the methods below; cleared on disable. |
@@ -552,7 +557,7 @@ nite:RegisterCommand("greet", function() Greeter:OnShow() end, "print the greeti
 
 > **WARN:** `component:UnregisterCallback(event)` and the cleanup on disable also remove handlers registered with `Auctionite:RegisterCallback(event, fn, component)`, because they match by owner.
 
-> **WARN:** A component may depend on a component of another module only if that module is loaded first (list it in `## Dependencies`). A component with an unknown or circular dependency is reported once and skipped (`broken`); the rest of its module still initializes, and it recovers if the dependency appears later.
+> **WARN:** A component may depend on a component of another module only if that module is loaded first (list it in `## Dependencies`). A component with an unknown or circular dependency, or an always-on component with a toggleable dependency, is reported once and skipped (`broken`); the rest of its module still initializes, and it recovers if the dependency appears later.
 
 ## 5. Module AuctioniteFrame (`Auctionite.Module.Frame`)
 
