@@ -330,16 +330,22 @@ function nite:UnregisterCallback(event, fnOrOwner)
     local list = callbacks[event]
     if not list then return end
     for i = #list, 1, -1 do
-        if list[i].fn == fnOrOwner or list[i].owner == fnOrOwner then table.remove(list, i) end
+        if list[i].fn == fnOrOwner or list[i].owner == fnOrOwner then
+            list[i].removed = true
+            table.remove(list, i)
+        end
     end
 end
 
--- WARN: iterates a snapshot because handlers may (un)register while being called.
+-- WARN: iterates a snapshot because handlers may (un)register while being called; an entry removed during
+-- the loop (for example by a handler that disables a component) is skipped.
 function nite:Fire(event, ...)
     local list = callbacks[event]
     if not list then return end
     for _, cb in ipairs(Util.ShallowCopy(list)) do
-        if cb.owner ~= nil then safecall(cb.fn, cb.owner, ...) else safecall(cb.fn, ...) end
+        if not cb.removed then
+            if cb.owner ~= nil then safecall(cb.fn, cb.owner, ...) else safecall(cb.fn, ...) end
+        end
     end
 end
 
@@ -390,6 +396,7 @@ nite.ComponentOrder = {}
 nite.Available      = {}
 
 local ModuleMethods = {}
+local ComponentMethods = {}
 
 function nite:IsModuleName(name)
     return type(name) == "string" and name ~= addonName
@@ -447,13 +454,72 @@ function ModuleMethods:NewComponent(name, opts)
         defaults         = opts.defaults,
         description      = opts.description or "",
         isEnabled        = false,
+        callbackEvents   = {},
+        timers           = {},
     }
+    for key, fn in pairs(ComponentMethods) do component[key] = fn end
     nite.State[self.name][name] = nite.State[self.name][name] or {}
     component.state = nite.State[self.name][name]
     self[name] = component
     self.Components[name] = component
     table.insert(nite.ComponentOrder, component)
     return component
+end
+
+-- WARN: callbacks and timers registered through these methods belong to the component. They only work
+-- while it is enabled, so call them from OnEnable or later; the core removes all of them when the component
+-- is disabled, and OnEnable registers them again on the next enable.
+local function AssertEnabled(component, method)
+    assert(component.isEnabled, "Auctionite: " .. component.fullName .. ":" .. method
+        .. " needs the component enabled (call it from OnEnable)")
+end
+
+function ComponentMethods:RegisterCallback(event, fn)
+    AssertEnabled(self, "RegisterCallback")
+    nite:RegisterCallback(event, fn, self)
+    self.callbackEvents[event] = true
+end
+
+function ComponentMethods:UnregisterCallback(event)
+    nite:UnregisterCallback(event, self)
+    self.callbackEvents[event] = nil
+end
+
+local function StartTimer(component, seconds, fn, iterations)
+    local timers, handle = component.timers, {}
+    function handle:Cancel()
+        self.timer:Cancel()
+        timers[self] = nil
+    end
+    local left = iterations
+    local function run()
+        if timers[handle] == nil then return end
+        if left then
+            left = left - 1
+            if left <= 0 then handle:Cancel() end
+        end
+        safecall(fn, component)
+    end
+    timers[handle] = true
+    handle.timer = C_Timer.NewTicker(seconds, run, iterations)
+    return handle
+end
+
+function ComponentMethods:After(seconds, fn)
+    AssertEnabled(self, "After")
+    return StartTimer(self, seconds, fn, 1)
+end
+
+function ComponentMethods:NewTicker(seconds, fn, iterations)
+    AssertEnabled(self, "NewTicker")
+    return StartTimer(self, seconds, fn, iterations)
+end
+
+local function ReleaseComponent(component)
+    for event in pairs(component.callbackEvents) do nite:UnregisterCallback(event, component) end
+    wipe(component.callbackEvents)
+    for handle in pairs(component.timers) do handle.timer:Cancel() end
+    wipe(component.timers)
 end
 
 function ModuleMethods:GetComponent(name)
@@ -556,6 +622,7 @@ local function DisableDependants(self, component)
                     other.isEnabled = false
                     other.waitingForDeps = true
                     if other.OnDisable then safecall(other.OnDisable, other) end
+                    ReleaseComponent(other)
                     self:Fire("ComponentDisabled", other.fullName)
                     break
                 end
@@ -574,6 +641,7 @@ function nite:DisableComponent(component)
     DisableDependants(self, component)
     component.isEnabled = false
     if component.OnDisable then safecall(component.OnDisable, component) end
+    ReleaseComponent(component)
     self:Fire("ComponentDisabled", component.fullName)
     return true
 end

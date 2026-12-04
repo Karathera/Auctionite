@@ -497,6 +497,16 @@ Returned by `module:NewComponent(name, opts)`; reachable as `Auctionite.Module[N
 | `broken` | `string?` | Why the component is skipped (unknown or circular dependency); `nil` when fine. |
 | `config` | `table` | `AuctioniteCFG[Module][Component]`; toggleable components also store `Enabled` here. |
 | `state` | `table` | `Auctionite.State[Module][Component]`; write with `Auctionite:SetState`. |
+| `callbackEvents`, `timers` | `table` | Callbacks and timers registered with the methods below; cleared on disable. |
+
+| Method | Description |
+|---|---|
+| `component:RegisterCallback(event, fn)` | Like `Auctionite:RegisterCallback` with the component as owner: `fn(component, ...)`. |
+| `component:UnregisterCallback(event)` | Removes the component's handlers for `event`. |
+| `component:After(seconds, fn)` | Calls `fn(component)` once after `seconds`. Returns a handle with `:Cancel()`. |
+| `component:NewTicker(seconds, fn, iterations?)` | Calls `fn(component)` every `seconds`, `iterations` times or until cancelled. Returns a handle with `:Cancel()`. |
+
+These four work only while the component is enabled, so call them from `OnEnable` or later; called earlier they assert. On disable the core removes every callback and cancels every timer registered with them, after `OnDisable`. `OnEnable` registers them again on the next enable.
 
 | Optional method | Called |
 |---|---|
@@ -515,11 +525,8 @@ local Greeter = Example:NewComponent("Greeter", {
 })
 
 function Greeter:OnEnable()
-    nite:RegisterCallback("AUCTION_HOUSE_SHOW", self.OnShow, self)
-end
-
-function Greeter:OnDisable()
-    nite:UnregisterCallback("AUCTION_HOUSE_SHOW", self)
+    self:RegisterCallback("AUCTION_HOUSE_SHOW", self.OnShow)
+    self:NewTicker(60, function() nite:Debug("still enabled") end)
 end
 
 function Greeter:OnShow()
@@ -529,7 +536,9 @@ end
 nite:RegisterCommand("greet", function() Greeter:OnShow() end, "print the greeting", Greeter)
 ```
 
-> **WARN:** `Enabled` is reserved in a toggleable component's config.
+> **WARN:** `Enabled` is reserved in a toggleable component's config. `RegisterCallback`, `UnregisterCallback`, `After` and `NewTicker` are component methods; a component must not define its own functions with these names.
+
+> **WARN:** `component:UnregisterCallback(event)` and the cleanup on disable also remove handlers registered with `Auctionite:RegisterCallback(event, fn, component)`, because they match by owner.
 
 > **WARN:** A component may depend on a component of another module only if that module is loaded first (list it in `## Dependencies`). A component with an unknown or circular dependency is reported once and skipped (`broken`); the rest of its module still initializes, and it recovers if the dependency appears later.
 
@@ -1493,16 +1502,11 @@ local Gallery = Auctionite.Module.Frame.Gallery
 Gallery:Toggle()
 ```
 
-#### `Gallery:OnInitialize()`
+#### `Gallery:OnEnable()`
 
-Lifecycle hook: registers the `Attached` callback that fills the tree with real categories (when the AuctioniteAuctions module is loaded).
+Lifecycle hook: registers the `Attached` callback that fills the tree with real categories (when the AuctioniteAuctions module is loaded). The core removes it on disable.
 
 **Returns:** `nil`
-
-```lua
-local Gallery = Auctionite.Module.Frame.Gallery
-Gallery:OnInitialize()
-```
 
 #### `Gallery:OnDisable()`
 
@@ -2947,7 +2951,7 @@ print(AuctionFrame.hooked)
 
 #### `AuctionFrame:OnInitialize()`
 
-Lifecycle hook: creates `AuctionFrame.frame`, binds `AuctionFrame.tabs` and registers the callbacks that call `TryAttach` (`ADDON_LOADED` for `Blizzard_AuctionHouseUI`, `AUCTION_HOUSE_SHOW`).
+Lifecycle hook: creates `AuctionFrame.frame` and binds `AuctionFrame.tabs`.
 
 **Returns:** `nil`
 
@@ -2959,7 +2963,7 @@ AuctionFrame:OnInitialize()
 
 #### `AuctionFrame:OnEnable()`
 
-Lifecycle hook: tries to attach (the Auction House UI may already be loaded).
+Lifecycle hook: registers the callbacks that call `TryAttach` (`ADDON_LOADED` for `Blizzard_AuctionHouseUI`, `AUCTION_HOUSE_SHOW`), then tries to attach (the Auction House UI may already be loaded). The core removes the callbacks on disable.
 
 **Returns:** `nil`
 
@@ -3390,7 +3394,7 @@ Toggleable (on); depends on `Auctions.ScanData`. Settings (`AuctioniteCFG.Sync.E
 | Member | Description |
 |---|---|
 | `Exchange:Announce()` | Queues a Hello on GUILD and PARTY/RAID as configured; returns whether anything was queued. |
-| `Exchange:ScheduleAnnounce(delay)` | Announces after `delay` seconds; repeated calls merge. |
+| `Exchange:ScheduleAnnounce(delay)` | Announces after `delay` seconds; repeated calls merge. Does nothing while Exchange is disabled. |
 | `Exchange:PrintStatus()` | `/nite sync`. |
 | `Exchange:ScanData()` | `Auctionite.Module.Auctions.ScanData`. |
 | `Exchange:GetIndex()` | Checksum index of this realm's scan data. |
