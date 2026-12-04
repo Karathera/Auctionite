@@ -37,6 +37,7 @@ end
 User.pings = 0
 function User:OnEnable() self:RegisterCallback("TestPing2", function(c) c.pings = c.pings + 1 end) end
 local Broken = Test:NewComponent("Broken", { deps = { "Nope.Missing" } })
+local Stuck = Test:NewComponent("Stuck", { deps = { "Extra" } })
 Base.applied = 0
 function Base:ApplyConfig() self.applied = self.applied + 1 end
 ]])
@@ -129,6 +130,16 @@ assert(not User.isEnabled and env.AuctioniteCFG.Test.User.Enabled == false, "use
 
 -- fix 4: an unknown dependency skips that component only
 assert(Test.Broken.broken and not Test.Broken.initialized and Test.Base.initialized, "broken component skipped")
+
+-- option rules: mistakes in the call assert, an always-on component needing a toggleable one is skipped
+assert(Test.Stuck.broken and Test.Stuck.broken:find("always on", 1, true) and not Test.Stuck.initialized,
+  "always-on component with a toggleable dependency skipped: " .. tostring(Test.Stuck.broken))
+assert(not pcall(Test.NewComponent, Test, "Typo", { togglable = true }), "unknown option refused")
+assert(not pcall(Test.NewComponent, Test, "Off", { enabledByDefault = false }), "enabledByDefault needs toggleable")
+assert(not pcall(Test.NewComponent, Test, "Reserved", { toggleable = true, defaults = { Enabled = true } }),
+  "Enabled reserved in defaults")
+assert(pcall(Test.NewComponent, Test, "Fine", { toggleable = true, enabledByDefault = false, defaults = { X = 1 } }),
+  "valid options accepted")
 
 -- fix 2: the version key is not reachable from /nite config
 env.SlashCmdList.AUCTIONITE("config version 7")

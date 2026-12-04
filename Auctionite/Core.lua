@@ -435,11 +435,23 @@ function nite:RegisterModule(addon, opts)
     return module
 end
 
+local COMPONENT_OPTIONS = {
+    deps = true, toggleable = true, enabledByDefault = true, defaults = true, description = true,
+}
+
 -- WARN: a component is reachable as module[name], so it must not collide with module fields or methods.
+-- Option mistakes visible in the call assert here, at the line that made them; the dependency rule needs
+-- the dependencies resolved, so SortComponents checks it.
 function ModuleMethods:NewComponent(name, opts)
     assert(type(name) == "string" and self[name] == nil,
         "Auctionite: component name '" .. tostring(name) .. "' is taken in module " .. self.name)
     opts = opts or {}
+    local where = "Auctionite: component " .. self.name .. "." .. name
+    for key in pairs(opts) do
+        assert(COMPONENT_OPTIONS[key], where .. " has unknown option '" .. tostring(key) .. "'")
+    end
+    assert(opts.enabledByDefault ~= false or opts.toggleable, where .. ": enabledByDefault = false needs toggleable")
+    assert(opts.defaults == nil or opts.defaults.Enabled == nil, where .. ": Enabled is reserved in defaults")
     local deps = {}
     for i, dep in ipairs(opts.deps or {}) do
         deps[i] = dep:find(".", 1, true) and dep or (self.name .. "." .. dep)
@@ -618,6 +630,9 @@ local function SortComponents()
                 component.broken = "needs unknown component " .. depName
             elseif not visit(dep) then
                 component.broken = component.broken or ("needs broken component " .. depName)
+            elseif dep.toggleable and not component.toggleable then
+                -- WARN: a cascade from dep would switch this always-on component off anyway.
+                component.broken = component.broken or ("is always on but needs toggleable component " .. depName)
             end
         end
         visiting[component], done[component] = nil, true

@@ -108,7 +108,8 @@ A module's first file calls `Auctionite:RegisterModule(addonName)`, which create
 - **Commands are declared in the toc too** (`## X-Auctionite-Commands:`), so typing `/nite show` loads AuctioniteFrame and then runs the command it registers.
 - **One initialization path:** `ModuleLoaded` is idempotent and is reached both from `LoadModule` and from the client's `ADDON_LOADED`, so the design does not depend on whether `ADDON_LOADED` is dispatched inside `LoadAddOn`.
 - **No nested loads:** a load triggered by another addon's `ADDON_LOADED` (AuctioniteSync after AuctioniteAuctions) waits one frame, because that event can arrive while the client is still inside `LoadAddOn`.
-- **Bad dependencies stay local:** a component with an unknown or circular dependency is reported and skipped instead of asserting, which would abort `ADDON_LOADED` handling for every module.
+- **Bad dependencies stay local:** a component with an unknown or circular dependency, or an always-on component that depends on a toggleable one, is reported and skipped instead of asserting, which would abort `ADDON_LOADED` handling for every module.
+- **Option mistakes fail at the call.** `NewComponent` asserts on an unknown option key, on `enabledByDefault = false` without `toggleable`, and on `Enabled` in `defaults`. These are visible in the call itself, so the Lua error points at the line that made them.
 - **Failure is quiet:** a failed load is printed once and not retried automatically; a disabled module is not reported.
 - **Unloading does not exist** in the client: a loaded addon stays loaded until `/reload`. Disabling its components is how a loaded module is made inert.
 
@@ -243,6 +244,7 @@ Your starting point for the Charts feature.
 | Overlay component `Frame`. | `AuctionFrame` (AuctioniteFrame is now a module). |
 | Each component unregistered its own callbacks and cancelled its own timers, or checked `isEnabled` in every handler. | `self:RegisterCallback`, `self:After`, `self:NewTicker`; the core removes them on disable (redesign step 3). |
 | Each component hid its own frames in `OnDisable` (Tabs did not) and checked `isEnabled` in its hooks. | `self:OwnFrame`, `self:Hook`, `self:HookScript`; the core hides and silences them on disable (redesign step 3). |
+| Component options were not checked: typos were ignored, and an always-on component could depend on a toggleable one and be switched off by its cascade. | `NewComponent` asserts on option mistakes; the dependency sort skips an always-on component with a toggleable dependency (redesign step 3). |
 | Every addon named `Auctionite<Name>` was a module. | The name prefix and `## X-Auctionite-Module: 1` in the toc (redesign step 3). |
 | Retail-only (v0.1.0) or Forever-only (v0.2.0) code. | One codebase for Retail, Forever, Cata / MoP Classic, Classic Era, with wrappers and an AH backend switch. |
 | v0.2.0: categories from item classes, tab from display mode, fallback template chains, many small files. | Checked against the Forever dump (see the v0.2.0 history in git). |
