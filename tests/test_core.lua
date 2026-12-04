@@ -19,6 +19,16 @@ function Extra:OnDisable() table.insert(self.log, "disable") end
 nite:RegisterCommand("testcmd", function(arg) Extra.cmd = arg end, "test", Extra)
 local Lib = Test:NewComponent("Lib", { toggleable = true })
 local User = Test:NewComponent("User", { deps = { "Lib" }, toggleable = true })
+Lib.pings, Lib.ticks, Lib.afters, Lib.limited = 0, 0, 0, 0
+function Lib:OnInitialize() self.earlyOk = pcall(self.RegisterCallback, self, "TestPing", print) end
+function Lib:OnEnable()
+  self:RegisterCallback("TestPing", function(c, n) c.pings = c.pings + n end)
+  self:NewTicker(1, function(c) c.ticks = c.ticks + 1 end)
+  self:After(5, function(c) c.afters = c.afters + 1 end)
+  self:NewTicker(1, function(c) c.limited = c.limited + 1 end, 2)
+end
+User.pings = 0
+function User:OnEnable() self:RegisterCallback("TestPing2", function(c) c.pings = c.pings + 1 end) end
 local Broken = Test:NewComponent("Broken", { deps = { "Nope.Missing" } })
 Base.applied = 0
 function Base:ApplyConfig() self.applied = self.applied + 1 end
@@ -147,6 +157,30 @@ assert(nite:GetState("Nope.Missing.Key") == nil)
 -- the load-policy event loads modules without triggers, never a foreign addon with the prefix only
 env.FireEvent("AUCTION_HOUSE_SHOW")
 assert(env.loadedAddOns.AuctioniteNoTrigger and not env.loadedAddOns.AuctioniteForeign, "foreign addon not loaded")
+
+-- component callbacks and timers: registered in OnEnable, active while enabled, released on disable
+assert(Lib.earlyOk == false, "component RegisterCallback refused before enable")
+assert(Lib.isEnabled, "Lib was enabled, disabled and enabled again above")
+nite:Fire("TestPing", 2)
+assert(Lib.pings == 2, "one registration after several enables, got " .. Lib.pings)
+Lib.ticks = 0
+for _ = 1, 6 do H.Step(1) end
+assert(Lib.ticks == 6, "one ticker after several enables, got " .. Lib.ticks)
+assert(Lib.afters == 1 and Lib.limited == 2, "After fires once, ticker stops after its iterations")
+env.SlashCmdList.AUCTIONITE("disable Lib")
+nite:Fire("TestPing", 2)
+H.Step(1)
+assert(Lib.pings == 2 and Lib.ticks == 6, "nothing runs while disabled")
+assert(next(Lib.timers) == nil and next(Lib.callbackEvents) == nil, "released on disable")
+env.SlashCmdList.AUCTIONITE("enable Lib")
+H.Step(1)
+assert(Lib.ticks == 7, "OnEnable registered the ticker again")
+-- a handler that disables a component stops that component's later handlers in the same Fire
+env.SlashCmdList.AUCTIONITE("disable User")
+nite:RegisterCallback("TestPing2", function() nite:DisableComponent(User) end)
+env.SlashCmdList.AUCTIONITE("enable User")
+nite:Fire("TestPing2")
+assert(not User.isEnabled and User.pings == 0, "removed handler skipped during Fire")
 
 os.remove(testFile)
 print("core tests passed")

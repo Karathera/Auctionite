@@ -27,14 +27,13 @@ function AuctionFrame:OnInitialize()
     self.frame = CreateFrame("Frame", nil, UIParent, "AuctioniteAuctionFrameTemplate")
     self.frame:Hide()
     for key, parentKey in pairs(CONTAINER_KEYS) do self.tabs[key] = self.frame[parentKey] end
-
-    nite:RegisterCallback("ADDON_LOADED", function(name)
-        if name == "Blizzard_AuctionHouseUI" then self:TryAttach() end
-    end)
-    nite:RegisterCallback("AUCTION_HOUSE_SHOW", function() self:TryAttach() end)
 end
 
 function AuctionFrame:OnEnable()
+    self:RegisterCallback("ADDON_LOADED", function(_, name)
+        if name == "Blizzard_AuctionHouseUI" then self:TryAttach() end
+    end)
+    self:RegisterCallback("AUCTION_HOUSE_SHOW", self.TryAttach)
     self:TryAttach()
 end
 

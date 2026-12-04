@@ -271,10 +271,10 @@ function Exchange:Announce()
 end
 
 function Exchange:ScheduleAnnounce(delay)
-    if self.AnnounceTimer then return end
-    self.AnnounceTimer = C_Timer.NewTimer(delay, function()
-        Exchange.AnnounceTimer = nil
-        Exchange:Announce()
+    if self.AnnounceTimer or not self.isEnabled then return end
+    self.AnnounceTimer = self:After(delay, function()
+        self.AnnounceTimer = nil
+        self:Announce()
     end)
 end
 
@@ -361,7 +361,7 @@ local Handlers = {
 }
 
 function Exchange:CHAT_MSG_ADDON(prefix, text, channel, sender)
-    if prefix ~= P.Prefix or not self.isEnabled then return end
+    if prefix ~= P.Prefix then return end
 
     local peer = FullName(sender)
     if peer == self.PlayerName then return end
@@ -399,31 +399,24 @@ function Exchange:OnEnable()
         self.PrefixRegistered = true
     end
     for _, event in ipairs(CALLBACKS) do
-        nite:RegisterCallback(event, self[event], self)
+        self:RegisterCallback(event, self[event])
     end
-    nite:RegisterCallback("ScanDataUpdated", self.OnScanDataUpdated, self)
+    self:RegisterCallback("ScanDataUpdated", self.OnScanDataUpdated)
 
-    self.PumpTicker = C_Timer.NewTicker(PUMP_INTERVAL, function() Exchange:Pump() end)
-    self.AnnounceTicker = C_Timer.NewTicker(self.config.AnnounceInterval, function() Exchange:Announce() end)
+    self:NewTicker(PUMP_INTERVAL, self.Pump)
+    self.AnnounceTicker = self:NewTicker(self.config.AnnounceInterval, self.Announce)
     -- WARN: random first delay so a guild logging in together does not announce at once.
     self:ScheduleAnnounce(15 + random() * 30)
 end
 
 function Exchange:ApplyConfig()
-    if self.AnnounceTicker then self.AnnounceTicker:Cancel() end
-    self.AnnounceTicker = C_Timer.NewTicker(self.config.AnnounceInterval, function() Exchange:Announce() end)
+    self.AnnounceTicker:Cancel()
+    self.AnnounceTicker = self:NewTicker(self.config.AnnounceInterval, self.Announce)
 end
 
 -- WARN: an addon message prefix cannot be unregistered; a disabled module just ignores its messages.
 function Exchange:OnDisable()
-    for _, event in ipairs(CALLBACKS) do nite:UnregisterCallback(event, self) end
-    nite:UnregisterCallback("ScanDataUpdated", self)
-    for _, key in ipairs({ "PumpTicker", "AnnounceTicker", "AnnounceTimer" }) do
-        if self[key] then
-            self[key]:Cancel()
-            self[key] = nil
-        end
-    end
+    self.AnnounceTicker, self.AnnounceTimer = nil, nil
     wipe(self.Control)
     wipe(self.Data)
     wipe(self.Pending)

@@ -99,9 +99,9 @@ function Gallery:Toggle()
     self.window:SetShown(not self.window:IsShown())
 end
 
-function Gallery:OnInitialize()
-    nite:RegisterCallback("Attached", function()
-        if self.tree and self.isEnabled then self.tree:SetNodes(categoryNodes()) end
+function Gallery:OnEnable()
+    self:RegisterCallback("Attached", function()
+        if self.tree then self.tree:SetNodes(categoryNodes()) end
     end)
 end
 
