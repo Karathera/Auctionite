@@ -1,7 +1,9 @@
 ## Interface: 11507, 16001, 40402, 50500, 120000
 ## Title: Auctionite
 ## Notes: Core: creates the Auctionite global, loads Auctionite modules, runs /auctionite (/nite) and the Auctionite settings.
-## Author: Auctionite
+## Author: Karathera
+## X-Website: https://github.com/Karathera/Auctionite
+## X-License: MIT
 ## Version: 0.3.0
 ## SavedVariables: AuctioniteCFG
 ## IconTexture: Interface\Icons\INV_Misc_Coin_01

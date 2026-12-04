@@ -1,7 +1,9 @@
 ## Interface: 11507, 16001, 40402, 50500, 120000
 ## Title: Auctionite |cff0F0C11[Charts]|r
 ## Notes: Auctionite module: braille chart widget sized from its parent container.
-## Author: Auctionite
+## Author: Karathera
+## X-Website: https://github.com/Karathera/Auctionite
+## X-License: MIT
 ## Version: 0.3.0
 ## Dependencies: Auctionite
 ## LoadOnDemand: 1
