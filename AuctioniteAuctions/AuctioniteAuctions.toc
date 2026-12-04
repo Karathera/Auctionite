@@ -1,7 +1,9 @@
 ## Interface: 11507, 16001, 40402, 50500, 120000
 ## Title: Auctionite |cff0F0C11[Auctions]|r
 ## Notes: Auctionite module: Auction House API wrappers, the AuctionFrame overlay with empty tab containers, and scan data.
-## Author: Auctionite
+## Author: Karathera
+## X-Website: https://github.com/Karathera/Auctionite
+## X-License: MIT
 ## Version: 0.3.0
 ## Dependencies: Auctionite, AuctioniteFrame
 ## LoadOnDemand: 1
