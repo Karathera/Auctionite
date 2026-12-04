@@ -166,4 +166,27 @@ assert(spy.Auctionite.Module.Auctions.AH:GetHouseKey() == "Realm-Alliance", "hou
 local _, retail = housePeer("Shared", { projectID = 1, faction = "Horde", npcFaction = "Alliance" })
 assert(retail.AH:DetectHouse() == retail.AH:GetHomeHouse(), "one house where houses are not split")
 
+-- item key strings: one shape on every client, trailing zeros dropped
+local K = Auctions.AH
+assert(K.ItemKeyToString({ itemID = 2589, itemLevel = 0, itemSuffix = 0, battlePetSpeciesID = 0 }) == "2589")
+assert(K.ItemKeyToString({ itemID = 19019, itemLevel = 0, itemSuffix = 1234, battlePetSpeciesID = 0 })
+   == "19019:0:1234")
+assert(K.ItemKeyToString({ itemID = 82800, itemLevel = 0, itemSuffix = 0, battlePetSpeciesID = 39 }) == "82800:0:0:39")
+assert(K.ItemKeyToString({ itemID = 5, itemLevel = 200 }) == "5:200", "missing fields count as 0")
+assert(K.ItemKeyToString({ itemID = 5, itemSuffix = 3 }) == "5:0:3", "a missing middle field is 0")
+assert(K.ItemKeyToString({ itemID = 0 }) == "0", "the itemID is always kept")
+for _, text in ipairs({ "2589", "19019:0:1234", "82800:0:0:39", "15210:0:-12", "5:200" }) do
+   assert(K.ItemKeyToString(K.StringToItemKey(text)) == text, "round trip " .. text)
+end
+local parsed = K.StringToItemKey("82800:0:0:39")
+assert(parsed.itemID == 82800 and parsed.itemLevel == 0 and parsed.itemSuffix == 0 and parsed.battlePetSpeciesID == 39)
+assert(K.StringToItemKey("7").battlePetSpeciesID == 0, "absent fields are 0")
+for _, bad in ipairs({ "", "x", "1:2:3:4:5", "1:a" }) do assert(K.StringToItemKey(bad) == nil, "rejects " .. bad) end
+local function linkKey(link) local key = K.ItemKeyFromLink(link) return key and K.ItemKeyToString(key) end
+assert(linkKey("|cff1eff00|Hitem:15210:0:0:0:0:0:1185:0:60|h[Raider's Shoulders of the Bear]|h|r") == "15210:0:1185")
+assert(linkKey("|cffffffff|Hitem:2589::::::::60:::::|h[Linen Cloth]|h|r") == "2589", "empty link fields are 0")
+assert(linkKey("item:15210:0:0:0:0:0:-12:5") == "15210:0:-12", "negative suffix")
+assert(K.ItemKeyFromLink("item:7").itemSuffix == 0, "a short link has suffix 0")
+assert(linkKey("item:7") == "7" and linkKey("no link") == nil and linkKey(nil) == nil and linkKey("item::") == nil)
+
 print("auctions tests passed")
