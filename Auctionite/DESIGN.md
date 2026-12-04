@@ -71,10 +71,12 @@ Auctionite (core: module loader, /auctionite, settings)
  |         ^                  ScanData (Scan, Stats to come)      (AUCTION_HOUSE_SHOW)
  |         '-- AuctioniteSync     Exchange                        load on demand
  |                                                                 (after AuctioniteAuctions)
- '-- AuctioniteCharts     Chart                                   load on demand
+ |-- AuctioniteCharts     Chart                                   load on demand
+ '-- AuctioniteUpgrades   planned; needs Pawn
 ```
 
 - **The core is small:** the `Auctionite` global, the module and component system, the loader, the slash command, the shared API wrappers and `Util`, `AuctioniteCFG`, and the settings (`Config.lua`, `Frames/ConfigPanel.xml`). Settings live in the core so they exist without any module; every other frame lives in a module.
+- **Optional features are leaves.** Nothing in Auctionite may require an optional feature. Code that uses one checks that it is loaded or enabled and works without it. A leaf is its own module when it is large, needs another addon (Upgrades needs Pawn) or uses the network (Sync), so it can be turned off in the addon list. Otherwise it is a toggleable component (`/nite disable`), like Scan and Stats. Shared code is always on: the core, AuctioniteFrame, and AuctioniteAuctions with AH and ScanData.
 - **One file per component, flat.** Each component is one `.lua` file named after it, directly in its module folder (`AuctioniteAuctions/Tabs.lua` is the Tabs component). The first file in the module's toc registers the module. Helper libraries that are not components stay separate (`Braille.lua` for Chart, `Protocol.lua` for Exchange) so they can be tested in plain Lua.
 - **Only XML and data are nested:** XML in `Frames/`, the font in `Fonts/`.
 - **Four documentation files** in `Auctionite/` with strict roles: design, Auctionite API, Blizzard API, plans.
