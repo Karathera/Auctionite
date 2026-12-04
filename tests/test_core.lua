@@ -22,17 +22,17 @@ local User = Test:NewComponent("User", { deps = { "Lib" }, toggleable = true })
 Lib.pings, Lib.ticks, Lib.afters, Lib.limited, Lib.hooked, Lib.shows = 0, 0, 0, 0, 0, 0
 Lib.target = { Do = function() end }
 function Lib:OnInitialize()
-  self.earlyOk = pcall(self.RegisterMessage, self, "TestPing", print)
-  self.early = self:OwnFrame(CreateFrame("Frame"))
+   self.earlyOk = pcall(self.RegisterMessage, self, "TestPing", print)
+   self.early = self:OwnFrame(CreateFrame("Frame"))
 end
 function Lib:OnEnable()
-  self.panel = self.panel or self:OwnFrame(CreateFrame("Frame"))
-  self:Hook(self.target, "Do", function(c, _, n) c.hooked = c.hooked + n end)
-  self:HookScript(self.panel, "OnShow", function(c) c.shows = c.shows + 1 end)
-  self:RegisterMessage("TestPing", function(c, n) c.pings = c.pings + n end)
-  self:NewTicker(1, function(c) c.ticks = c.ticks + 1 end)
-  self:After(5, function(c) c.afters = c.afters + 1 end)
-  self:NewTicker(1, function(c) c.limited = c.limited + 1 end, 2)
+   self.panel = self.panel or self:OwnFrame(CreateFrame("Frame"))
+   self:Hook(self.target, "Do", function(c, _, n) c.hooked = c.hooked + n end)
+   self:HookScript(self.panel, "OnShow", function(c) c.shows = c.shows + 1 end)
+   self:RegisterMessage("TestPing", function(c, n) c.pings = c.pings + n end)
+   self:NewTicker(1, function(c) c.ticks = c.ticks + 1 end)
+   self:After(5, function(c) c.afters = c.afters + 1 end)
+   self:NewTicker(1, function(c) c.limited = c.limited + 1 end, 2)
 end
 User.pings = 0
 function User:OnEnable() self:RegisterMessage("TestPing2", function(c) c.pings = c.pings + 1 end) end
@@ -45,20 +45,20 @@ function Base:ApplyConfig() self.applied = self.applied + 1 end
 f:close()
 
 local files = {
-  Auctionite = { "Auctionite/Core.lua", "Auctionite/Config.lua" },
-  AuctioniteTest = { "tests/TestModule.lua" },
-  AuctioniteLate = { "tests/TestModule.lua" },
+   Auctionite = { "Auctionite/Core.lua", "Auctionite/Config.lua" },
+   AuctioniteTest = { "tests/TestModule.lua" },
+   AuctioniteLate = { "tests/TestModule.lua" },
 }
 local env = H.NewPeer("Alice", {
-  files = files,
-  addons = {
-    { name = "AuctioniteTest", module = "1", lod = true, loadOn = "SOME_EVENT, Blizzard_Thing", commands = "testcmd",
-      messages = "TestPing, TestPing2" },
-    { name = "AuctioniteOff", module = "1", lod = true, enabled = false },
-    { name = "AuctioniteNoTrigger", module = "1", lod = true, messages = "TestPing", commands = "latecmd" },
-    { name = "AuctioniteForeign", lod = true },
-  },
-  cfg = { version = 1, Auctionite = { LogLevel = 3 } },
+   files = files,
+   addons = {
+      { name = "AuctioniteTest", module = "1", lod = true, loadOn = "SOME_EVENT, Blizzard_Thing", commands = "testcmd",
+        messages = "TestPing, TestPing2" },
+      { name = "AuctioniteOff", module = "1", lod = true, enabled = false },
+      { name = "AuctioniteNoTrigger", module = "1", lod = true, messages = "TestPing", commands = "latecmd" },
+      { name = "AuctioniteForeign", lod = true },
+   },
+   cfg = { version = 1, Auctionite = { LogLevel = 3 } },
 })
 local nite = env.Auctionite
 assert(env.Auctionite and env.SlashCmdList.AUCTIONITE and env.SLASH_AUCTIONITE2 == "/nite", "globals")
@@ -98,7 +98,7 @@ env.printed = {}
 env.SlashCmdList.AUCTIONITE("help")
 local help = "\n" .. table.concat(env.printed, "\n"):gsub("|cff33ccffAuctionite|r: ", "") .. "\n"
 local core, test, late = help:find("\nCore\n", 1, true), help:find("\nTest\n", 1, true),
-  help:find("\nNoTrigger (not loaded)\n", 1, true)
+   help:find("\nNoTrigger (not loaded)\n", 1, true)
 assert(core and test and late and core < late and late < test, "groups in order:\n" .. help)
 assert(help:find("\n  config [", core, true) < late, "core command under Core, usage not repeated")
 assert(help:find("\n  help - list commands", core, true), "name added when the help text lacks it")
@@ -154,20 +154,20 @@ assert(Test.Broken.broken and not Test.Broken.initialized and Test.Base.initiali
 
 -- option rules: mistakes in the call assert, an always-on component needing a toggleable one is skipped
 assert(Test.Stuck.broken and Test.Stuck.broken:find("always on", 1, true) and not Test.Stuck.initialized,
-  "always-on component with a toggleable dependency skipped: " .. tostring(Test.Stuck.broken))
+   "always-on component with a toggleable dependency skipped: " .. tostring(Test.Stuck.broken))
 assert(not pcall(Test.NewComponent, Test, "Typo", { togglable = true }), "unknown option refused")
 assert(not pcall(Test.NewComponent, Test, "Off", { enabledByDefault = false }), "enabledByDefault needs toggleable")
 assert(not pcall(Test.NewComponent, Test, "Reserved", { toggleable = true, defaults = { Enabled = true } }),
-  "Enabled reserved in defaults")
+   "Enabled reserved in defaults")
 assert(pcall(Test.NewComponent, Test, "Fine", { toggleable = true, enabledByDefault = false, defaults = { X = 1 } }),
-  "valid options accepted")
+   "valid options accepted")
 
 -- two channels: WoW events from the client, declared messages from Auctionite
 local declaredTwice = false
 env.printed = {}
 nite:ScanModules()
 for _, line in ipairs(env.printed) do
-  if line:find("NoTrigger declares message TestPing, already declared by Test", 1, true) then declaredTwice = true end
+   if line:find("NoTrigger declares message TestPing, already declared by Test", 1, true) then declaredTwice = true end
 end
 assert(declaredTwice and nite.Messages.TestPing == "Test", "a message declared by two modules is reported, first kept")
 assert(nite.Messages.Attached == nil, "messages of modules that are not installed are not declared")
@@ -201,7 +201,7 @@ assert(Test.Base.applied == applied + 2 and env.AuctioniteCFG.Test.Base.Mode == 
 -- one path scheme for State and config: SetConfig is the one way to change a setting
 local sent = {}
 nite:RegisterMessage("ConfigChanged", function(path, value, old)
-  sent[#sent + 1] = path .. "=" .. tostring(value) .. "<" .. tostring(old)
+   sent[#sent + 1] = path .. "=" .. tostring(value) .. "<" .. tostring(old)
 end)
 applied = Test.Base.applied
 assert(nite:SetConfig("Test.Base.Nested.X", 5) and env.AuctioniteCFG.Test.Base.Nested.X == 5, "nested key set")
@@ -221,7 +221,7 @@ assert(nite:GetConfig("Test.Base.Nested.X") == 5 and nite:GetConfig().LogLevel =
 assert(Test.Base:GetConfig("Nested.X") == 5 and Test.Base:SetConfig("Nested.X", 1), "component config shortcut")
 assert(sent[#sent] == "Test.Base.Nested.X=1<5")
 assert(Test.Base:SetState("Busy", true) and nite.State.Test.Base.Busy == true and Test.Base:GetState("Busy"),
-  "component state shortcut")
+   "component state shortcut")
 
 -- Enabled of a component never toggled (off by default) has no saved key yet, but is reachable
 assert(not Test.Quiet.isEnabled and Test.Quiet.config.Enabled == nil, "Quiet starts off with no Enabled key")
@@ -244,7 +244,7 @@ assert(Test.state == nite.State.Test and Test.Extra.state == nite.State.Test.Ext
 assert(env.AuctioniteCFG.State == nil and rawget(env, "AuctioniteState") == nil, "state is not saved")
 local changes = {}
 nite:RegisterMessage("StateChanged", function(path, value, old)
-  changes[#changes + 1] = path .. "=" .. tostring(value) .. "<" .. tostring(old)
+   changes[#changes + 1] = path .. "=" .. tostring(value) .. "<" .. tostring(old)
 end)
 assert(nite:SetState("Test.Extra.Busy", true) == true)
 assert(nite:SetState("Test.Extra.Busy", true) == false, "unchanged value does not fire")

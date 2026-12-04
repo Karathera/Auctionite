@@ -16,31 +16,31 @@ c:SetDot(-1,0); c:SetDot(4,0); c:SetDot(0,4) -- out of bounds ignored
 
 -- Mock WoW API
 local function newFS() local fs = {text=""}
-  function fs:SetFont() return true end function fs:SetSpacing() end
-  function fs:SetText(t) self.text = t end
-  function fs:GetUnboundedStringWidth() local n = select(2, self.text:gsub("\226[\160-\163].", "")) return n * 8.8 end
-  function fs:GetStringWidth() return self:GetUnboundedStringWidth() end
-  function fs:GetStringHeight() local _, nl = self.text:gsub("\n", "") return (nl + 1) * 12 + 2 end
-  return fs end
+   function fs:SetFont() return true end function fs:SetSpacing() end
+   function fs:SetText(t) self.text = t end
+   function fs:GetUnboundedStringWidth() local n = select(2, self.text:gsub("\226[\160-\163].", "")) return n * 8.8 end
+   function fs:GetStringWidth() return self:GetUnboundedStringWidth() end
+   function fs:GetStringHeight() local _, nl = self.text:gsub("\n", "") return (nl + 1) * 12 + 2 end
+   return fs end
 _G.Mixin = function(o, m) for k, v in pairs(m) do o[k] = v end return o end
 _G.wipe = function(t) for k in pairs(t) do t[k] = nil end return t end
 local W, H = 300, 120
 _G.CreateFrame = function(_, _, parent, template)
-  local f = { Text = newFS(), Measure = newFS(), scripts = {} }
-  function f:SetScript(k, fn) self.scripts[k] = fn end
-  function f:GetSize() return W, H end
-  _G.Auctionite.Module.Charts.Chart:Attach(f) -- template OnLoad
-  return f end
+   local f = { Text = newFS(), Measure = newFS(), scripts = {} }
+   function f:SetScript(k, fn) self.scripts[k] = fn end
+   function f:GetSize() return W, H end
+   _G.Auctionite.Module.Charts.Chart:Attach(f) -- template OnLoad
+   return f end
 local enum = {}
 _G.Auctionite = { Enums = enum, Module = {}, Util = { NextFrameName = function(p) return "Auctionite" .. p .. "1" end },
-  AddEnums = function(self, e) for k, v in pairs(e) do self.Enums[k] = v end end,
-  RegisterModule = function(self, addon)
-    local m = { name = addon:sub(11) }
-    function m:NewComponent(n, opts) local c = { name = n, config = opts.defaults } self[n] = c return c end
-    self.Module[m.name] = m
-    return m
-  end,
-  Error = function(self, ...) print("ERROR", ...) end }
+   AddEnums = function(self, e) for k, v in pairs(e) do self.Enums[k] = v end end,
+   RegisterModule = function(self, addon)
+      local m = { name = addon:sub(11) }
+      function m:NewComponent(n, opts) local c = { name = n, config = opts.defaults } self[n] = c return c end
+      self.Module[m.name] = m
+      return m
+   end,
+   Error = function(self, ...) print("ERROR", ...) end }
 assert(loadfile(root .. "AuctioniteCharts/Chart.lua"))("AuctioniteCharts", ns)
 local Charts = Auctionite.Module.Charts.Chart
 

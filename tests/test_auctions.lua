@@ -3,14 +3,14 @@ ROOT = (arg[0]:match("^(.-)tests/[^/]*$") or "")
 dofile(ROOT .. "tests/harness.lua")
 
 local files = {
-  Auctionite = { "Auctionite/Core.lua", "Auctionite/Config.lua" },
-  AuctioniteAuctions = { "AuctioniteAuctions/AH.lua", "AuctioniteAuctions/AuctionFrame.lua",
-                         "AuctioniteAuctions/Tabs.lua", "AuctioniteAuctions/Debug.lua" },
+   Auctionite = { "Auctionite/Core.lua", "Auctionite/Config.lua" },
+   AuctioniteAuctions = { "AuctioniteAuctions/AH.lua", "AuctioniteAuctions/AuctionFrame.lua",
+                          "AuctioniteAuctions/Tabs.lua", "AuctioniteAuctions/Debug.lua" },
 }
 local env = H.NewPeer("Alice", {
-  files = files,
-  addons = { { name = "AuctioniteAuctions", module = "1" } },
-  cfg = { version = 1 },
+   files = files,
+   addons = { { name = "AuctioniteAuctions", module = "1" } },
+   cfg = { version = 1 },
 })
 local nite = env.Auctionite
 local Auctions = nite.Module.Auctions
