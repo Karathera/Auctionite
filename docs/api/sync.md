@@ -25,7 +25,7 @@ Toggleable (on); depends on `Auctions.ScanData`. Settings (`AuctioniteCFG.Sync.E
 |---|---|
 | `/nite sync` | Status. |
 | `/nite sync now` | Announce now. |
-| `/nite sync on` / `off` | Enable or disable the Exchange component (works while it is off). |
+| `/nite sync on` / `off` | Enable or disable the Exchange component. Owned by the Sync module, not Exchange, so it works while Exchange is off. |
 
 ```lua
 local Exchange = Auctionite.Module.Sync and Auctionite.Module.Sync.Exchange

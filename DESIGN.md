@@ -160,7 +160,9 @@ Handlers are called as `fn(owner, ...)` with an owner, else `fn(...)`; they get 
 
 ### 5.6 The slash command
 
-`/auctionite`, with `/nite` as an alias. The core provides `help`, `modules`, `config`, `load`, `enable`, `disable` and `toggle`; every other command is appended by a module when it loads (`show`, `gallery`, `layout`, `state`, `sync`). `help` also lists the commands of modules that are not loaded yet.
+`/auctionite`, with `/nite` as an alias. The core provides `help`, `modules`, `config`, `load`, `enable`, `disable` and `toggle`; every other command is appended by a module when it loads (`show`, `gallery`, `layout`, `state`, `sync`). Commands are flat: `/nite <command>`, with one name space for all modules, and a second registration of a name asserts. `help` groups them by module (Core first) and also lists the commands of modules that are not loaded yet. Why flat: commands stay short to type, and the grouped help shows where each command comes from without making every command longer (`/nite frame gallery`).
+
+`/nite modules` shows component state as `+ on` / `- off`: the sign and the word carry it, and the colors are sky blue and orange, which stay apart for colorblind readers.
 
 ## 6. Saved variables, state and enums
 
@@ -262,6 +264,7 @@ Your starting point for the Charts feature.
 | Each component hid its own frames in `OnDisable` (Tabs did not) and checked `isEnabled` in its hooks. | `self:OwnFrame`, `self:Hook`, `self:HookScript`; the core hides and silences them on disable (redesign step 3). |
 | Component options were not checked: typos were ignored, and an always-on component could depend on a toggleable one and be switched off by its cascade. | `NewComponent` asserts on option mistakes; the dependency sort skips an always-on component with a toggleable dependency (redesign step 3). |
 | Four docs in `Auctionite/`, shipped with the core addon; one 3,500-line API reference. | `DESIGN.md` at the root, the rest in `docs/`, the API split per module. |
+| `help` was one sorted list; `/nite modules` colored on/off green and red. | `help` grouped by module; `+ on` / `- off` in sky blue and orange (redesign step 3). |
 | Every addon named `Auctionite<Name>` was a module. | The name prefix and `## X-Auctionite-Module: 1` in the toc (redesign step 3). |
 | Retail-only (v0.1.0) or Forever-only (v0.2.0) code. | One codebase for Retail, Forever, Cata / MoP Classic, Classic Era, with wrappers and an AH backend switch. |
 | v0.2.0: categories from item classes, tab from display mode, fallback template chains, many small files. | Checked against the Forever dump (see the v0.2.0 history in git). |
