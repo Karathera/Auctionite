@@ -1,4 +1,4 @@
-## Interface: 11507, 16001, 40402, 50500, 120000
+## Interface: 11509, 16001, 20506, 40402, 50500, 120107
 ## Title: Auctionite |cff0F0C11[Sync]|r
 ## Notes: Auctionite module: peer-to-peer sync of scan data with guild and group members.
 ## Author: Karathera

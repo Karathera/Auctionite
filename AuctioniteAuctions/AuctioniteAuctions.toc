@@ -1,4 +1,4 @@
-## Interface: 11507, 16001, 40402, 50500, 120000
+## Interface: 11509, 16001, 20506, 40402, 50500, 120107
 ## Title: Auctionite |cff0F0C11[Auctions]|r
 ## Notes: Auctionite module: Auction House API wrappers, the AuctionFrame overlay with empty tab containers, and scan data.
 ## Author: Karathera
