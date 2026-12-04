@@ -508,7 +508,7 @@ The starting point for the Charts feature.
   - Locals and parameters are camelCase. File-level constants are UPPER_SNAKE: `PUMP_INTERVAL`.
   - Messages are PascalCase (`TabShown`), commands lowercase (`/nite sync`); WoW events keep Blizzard's ALL_CAPS.
   - Global names start with `Auctionite`: frames, templates and saved variables (`AuctioniteWindow`, `AuctioniteChartTemplate`, `AuctioniteCFG`).
-  - Files: Lua files are PascalCase, one per component (`AuctionFrame.lua`); XML goes in `Frames/`; tests are `tests/test_<area>.lua`; shell tools are kebab-case (`tools/build-zip.sh`); files in `docs/` are lowercase kebab-case, root docs uppercase (`DESIGN.md`).
+  - Files: Lua files are PascalCase, one per component (`AuctionFrame.lua`); XML goes in `Frames/`; tests are `tests/test_<area>.lua`; shell and PowerShell tools are kebab-case (`tools/build-zip.sh`, `tools/link-addons.ps1`); files in `docs/` are lowercase kebab-case, root docs uppercase (`DESIGN.md`).
 
   Why: object fields were split about evenly between camelCase and PascalCase, so a reader could not tell a field from a method or from saved data. camelCase sets an object's own state apart from methods and data, which stay PascalCase as in Blizzard's API, and matches the component fields the core already had. `parentKey` children stay PascalCase because they sit next to Blizzard's own children on the same frames.
 
