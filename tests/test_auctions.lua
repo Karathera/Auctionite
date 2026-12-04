@@ -134,4 +134,36 @@ assert(era.AuctionFrame.unsupported == NEEDS_MODERN and era.Tabs.unsupported, "n
 local ok, err = pcall(era.AH.IsReady, era.AH)
 assert(not ok and err:find("legacy Auction House backend", 1, true), "wrappers refuse on Legacy")
 
+-- house key: realm plus house; split clients take the house from the auctioneer's faction
+local houseFiles = { Auctionite = files.Auctionite,
+                     AuctioniteAuctions = { "AuctioniteAuctions/AH.lua", "AuctioniteAuctions/ScanData.lua" } }
+local function housePeer(peerName, opts)
+   opts.files = houseFiles
+   opts.addons = { { name = "AuctioniteAuctions", module = "1" } }
+   opts.cfg = { version = 1 }
+   local peer = H.NewPeer(peerName, opts)
+   return peer, peer.Auctionite.Module.Auctions
+end
+for projectID, split in pairs({ [1] = false, [99] = false, [2] = true, [5] = true, [14] = true, [19] = true }) do
+   local _, module = housePeer("H" .. projectID, { projectID = projectID, faction = "Horde" })
+   local expected = split and "Realm-Horde" or "Realm-Shared"
+   assert(module.AH:GetHouseKey() == expected, "home house for project " .. projectID)
+end
+local horde, shop = housePeer("Goblin", { projectID = 2, faction = "Horde" })
+assert(shop.AH:GetHomeHouseKey() == "Realm-Horde" and shop.ScanData:Get() == shop.ScanData:Get("Realm-Horde"))
+horde.FireEvent("AUCTION_HOUSE_SHOW")
+assert(shop.AH:GetHouseKey() == "Realm-Neutral", "an auctioneer without a faction is the neutral house")
+assert(select(2, shop.ScanData:Get()) == "Realm-Neutral", "scan data follows the open house")
+assert(shop.AH:GetHomeHouseKey() == "Realm-Horde", "the home house does not change")
+horde.FireEvent("AUCTION_HOUSE_CLOSED")
+assert(shop.AH:GetHouseKey() == "Realm-Neutral", "the last opened house stays after closing")
+local _, other = housePeer("Spy", { projectID = 2, faction = "Horde", npcFaction = "Alliance" })
+other.AH.state.House = nil
+assert(other.AH:GetHouseKey() == "Realm-Horde")
+local spy = H.NewPeer("Spy2", { files = houseFiles, addons = { { name = "AuctioniteAuctions", module = "1" } },
+   cfg = { version = 1 }, projectID = 2, faction = "Horde", npcFaction = "Alliance", interacting = true })
+assert(spy.Auctionite.Module.Auctions.AH:GetHouseKey() == "Realm-Alliance", "house read when loaded at the open AH")
+local _, retail = housePeer("Shared", { projectID = 1, faction = "Horde", npcFaction = "Alliance" })
+assert(retail.AH:DetectHouse() == retail.AH:GetHomeHouse(), "one house where houses are not split")
+
 print("auctions tests passed")

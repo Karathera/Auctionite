@@ -84,6 +84,14 @@ local AH = Auctionite.Module.Auctions.AH
 print(AH.Duration.Long)
 ```
 
+#### State `Auctions.AH.House` : `Enums.AuctionHouse?`
+
+The house of the Auction House last opened this session, set from `AH:DetectHouse()` on `AUCTION_HOUSE_SHOW` and in `OnInitialize` when the Auction House is already open. It stays after the Auction House closes; `nil` until the first open.
+
+```lua
+print(Auctionite:GetState("Auctions.AH.House"))
+```
+
 #### State `Auctions.AH.IsOpen` : `boolean`
 
 Tracks `AUCTION_HOUSE_SHOW` / `AUCTION_HOUSE_CLOSED`; initialized from `C_PlayerInteractionManager.IsInteractingWithNpcOfType(Enum.PlayerInteractionType.Auctioneer)` when that API exists. Read it with `AH:IsOpen()` or `AH.state.IsOpen`.
@@ -97,7 +105,7 @@ print(AH.state.IsOpen, Auctionite:GetState("Auctions.AH.IsOpen"))
 
 #### `AH:OnInitialize()`
 
-Component lifecycle hook: sets the `Auctions.AH.IsOpen` state from the client's current interaction state, then registers the `AUCTION_HOUSE_SHOW` / `AUCTION_HOUSE_CLOSED` event handlers that maintain it.
+Component lifecycle hook: sets the `Auctions.AH.IsOpen` state (and `Auctions.AH.House` when open) from the client's current interaction state, then registers the `AUCTION_HOUSE_SHOW` / `AUCTION_HOUSE_CLOSED` event handlers that maintain it.
 
 > **WARN:** The initial state is queried because this addon is normally loaded by the `AUCTION_HOUSE_SHOW` event itself, which the handler below never sees.
 
@@ -120,6 +128,23 @@ True while the Auction House is open.
 ```lua
 local AH = Auctionite.Module.Auctions.AH
 print(AH:IsOpen())
+```
+
+#### House key
+
+`AH.SplitHouses` is `true` on clients whose Auction Houses are split by faction (`Enums.GameClient` `Vanilla`, `TBC`, `Cata`, `Mists`; **verify in game**). A house key is `Util.GetRealmKey()` and the house name, as in `Firemaw-Horde` or `Draenor-Shared`. Design: [DESIGN.md](../../DESIGN.md#83-scandata-scan-and-stats).
+
+| Member | Returns |
+|---|---|
+| `AH:DetectHouse()` | `Enums.AuctionHouse` of the open Auction House: `Shared` unless `SplitHouses`, else the auctioneer's faction, or `Neutral` when the auctioneer has none. Only meaningful while the Auction House is open. |
+| `AH:GetHomeHouse()` | `Enums.AuctionHouse` of the player's own faction, or `Shared` unless `SplitHouses`. |
+| `AH:MakeHouseKey(house)` | `string`: the house key for an `Enums.AuctionHouse` value. |
+| `AH:GetHouseKey()` | `string`: the key of the house last opened this session, else the home house. |
+| `AH:GetHomeHouseKey()` | `string`: the key of the home house. |
+
+```lua
+local AH = Auctionite.Module.Auctions.AH
+print(AH:GetHouseKey(), AH:GetHomeHouseKey())
 ```
 
 #### `AH:Close()`
@@ -1780,22 +1805,22 @@ Debug:OnDisable()
 
 ## 1.5 Component ScanData (`Auctionite.Module.Auctions.ScanData`)
 
-Defined in `AuctioniteAuctions/ScanData.lua`. Not toggleable. Owns `AuctioniteDB` (`version` 1), initialized in `OnInitialize` with `Auctionite:InitSavedVariable`. The planned Scan and Stats components will build on it.
+Defined in `AuctioniteAuctions/ScanData.lua`. Depends on `AH`. Not toggleable. Owns `AuctioniteDB` (`version` 1), initialized in `OnInitialize` with `Auctionite:InitSavedVariable`. The planned Scan and Stats components will build on it.
 
-Data layout: `AuctioniteDB.ScanData[realmKey][itemKey] = { Time, Price, Quantity }` (`Time` from `GetServerTime()`, `Price` in copper).
+Data layout: `AuctioniteDB.ScanData[houseKey][itemKey] = { Time, Price, Quantity }` (`Time` from `GetServerTime()`, `Price` in copper).
 
 | Member | Description |
 |---|---|
 | `ScanData.db` | `AuctioniteDB`. |
 | `ScanData.Migrations` | `AuctioniteDB` upgrade steps by from-version (empty). |
-| `ScanData:Get(realmKey?)` | The realm's table (created if needed) and the realm key; defaults to `Util.GetRealmKey()`. |
+| `ScanData:Get(houseKey?)` | The house's table (created if needed) and the house key; defaults to `AH:GetHouseKey()`. |
 | `ScanData.IsNewer(current, time, price, quantity)` | Last-writer-wins rule: newer `time`, then higher `price`, then higher `quantity`. |
-| `ScanData:Merge(realmKey, itemKey, time, price, quantity)` | Stores the observation if newer. Returns `changed` and a copy of the replaced entry. `realmKey` may be `nil`. |
-| `ScanData:NotifyUpdated(realmKey, count, source?)` | Sends `ScanDataUpdated` once per batch. |
+| `ScanData:Merge(houseKey, itemKey, time, price, quantity)` | Stores the observation if newer. Returns `changed` and a copy of the replaced entry. `houseKey` may be `nil`. |
+| `ScanData:NotifyUpdated(houseKey, count, source?)` | Sends `ScanDataUpdated` once per batch. |
 
 ```lua
 local ScanData = Auctionite.Module.Auctions.ScanData
 if ScanData:Merge(nil, "2589", GetServerTime(), 1250, 20) then
-    ScanData:NotifyUpdated(Auctionite.Util.GetRealmKey(), 1, "MyScan")
+    ScanData:NotifyUpdated(Auctionite.Module.Auctions.AH:GetHouseKey(), 1, "MyScan")
 end
 ```

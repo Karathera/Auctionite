@@ -111,7 +111,7 @@ flowchart TD
     subgraph Auctions["AuctioniteAuctions"]
         AH["AH"]:::fixed
         ScanData["ScanData"]:::fixed
-        AuctionFrame(["AuctionFrame<br/>requires C_AuctionHouse"]):::toggle
+        AuctionFrame(["AuctionFrame<br/>requires AH.ModernAPI"]):::toggle
         Tabs(["Tabs"]):::toggle
         Debug(["Debug<br/>off by default"]):::toggle
     end
@@ -126,7 +126,7 @@ flowchart TD
     Frame --> Auctions --> Sync
     Widgets --> Window & Gallery
     AuctionFrame --> Tabs & Debug
-    ScanData --> Exchange
+    AH --> ScanData --> Exchange
     subgraph Legend
         L1{{"core addon"}}:::core
         L2["always-on component"]:::fixed
@@ -317,7 +317,7 @@ Handlers get the arguments only, not the event or message name, and one failing 
 
 - **`AuctioniteCFG`** (configuration) is declared by the core, so every module's settings exist at login, including those of load-on-demand modules. It is grouped by module and component: `AuctioniteCFG.Auctionite` for the core, `AuctioniteCFG[Module][Component]` for components. The settings UI and `/nite config` are core features too.
 - **`AuctioniteDB`** (scan data) is declared by AuctioniteAuctions, where Scan and Stats live; it exists once that module has loaded.
-- **Versioned:** each has a positive integer `version` (1) and migration steps keyed by the version they upgrade from (`Auctionite:InitSavedVariable`). A missing or invalid version is treated as new data; a newer version is left untouched with a warning.
+- **Versioned:** each has a positive integer `version` (1) and migration steps keyed by the version they upgrade from (`Auctionite:InitSavedVariable`). A missing or invalid version is treated as new data; a newer version is left untouched with a warning. Migration steps are written from release 1.0 on; before that a schema change may leave old data unread. Why: until 1.0 nobody depends on saved data, and migrations for every schema change during the redesign would be thrown away.
 - **References stay valid:** `Auctionite.Config` is `AuctioniteCFG`, and `component.config` is the component's table; resets wipe in place.
 - **Keys are PascalCase**; `version` is lowercase.
 - **Runtime state is not configuration.** `Auctionite.State` holds state that more than one module reads (Auction House open, active tab, logged in; later scan progress). It is never saved, so nothing stale survives `/reload`, and it stays out of `/nite config` and the Settings page. It mirrors `AuctioniteCFG`'s shape (`State.Auctionite`, `State[Module][Component]`), and every write goes through `SetState`, which fires `StateChanged` only on a real change, so modules react to each other without reaching into each other's internals. Private bookkeeping (Sync's queues and sessions, the widget registry) stays on the component.
@@ -417,6 +417,40 @@ Thin and faithful: each wrapper forwards to the `C_AuctionHouse` function of the
 
 ScanData owns `AuctioniteDB` and today stores one last-writer-wins entry per item. Scan and Stats will be `Scan.lua` and `Stats.lua` next to it.
 
+- **House key:** scan data is kept per realm and auction house: `AuctioniteDB.ScanData[houseKey]`, where the house key is `Util.GetRealmKey()` and the house, as in `Firemaw-Horde`. The house is `Shared` on clients with one house per realm, and `Alliance`, `Horde` or `Neutral` on clients that split houses by faction. `Auctions.AH` sets it when the Auction House opens (State `Auctions.AH.House`); before that, the player's home house is used. Why: on clients with faction houses, Alliance, Horde and neutral prices differ, and one table per realm mixed them.
+- **Which clients split houses** is **verify in game**: Classic Era and TBC Anniversary are known to; Cata and Mists Classic are assumed to; Retail, Forever and unknown clients count as one shared house. A neutral house is detected by an auctioneer without an Alliance or Horde faction (`UnitFactionGroup("npc")`), also **verify in game**.
+- **Old data** under a bare realm key is left in place and no longer read. Saved variables get migrations from 1.0 on.
+
+```mermaid
+flowchart TD
+    Show(["AUCTION_HOUSE_SHOW"]):::event --> Split{"client splits houses"}:::decision
+    Split -->|"no: Mainline, unknown"| Shared["Shared"]:::fixed
+    Split -->|"yes: Vanilla, TBC, Cata, Mists"| Npc{"UnitFactionGroup of the auctioneer"}:::decision
+    Npc -->|"Alliance or Horde"| Faction["that faction"]:::fixed
+    Npc -->|"anything else"| Neutral["Neutral"]:::fixed
+    Shared & Faction & Neutral --> State[["State Auctions.AH.House"]]:::runtime
+    State --> Key["AH:GetHouseKey<br/>realm key - house"]:::core
+    Home["AH:GetHomeHouseKey<br/>player's own faction or Shared"]:::core
+    Key --> SD[("AuctioniteDB.ScanData[houseKey]")]:::core
+    Home --> Sync(["Sync.Exchange"]):::toggle
+    Home -.->|"before the first open"| Key
+    subgraph Legend
+        L1(["client event"]):::event
+        L2{"choice"}:::decision
+        L3["house"]:::fixed
+        L4[["runtime state"]]:::runtime
+        L5["core step or saved data"]:::core
+        L6(["toggleable component"]):::toggle
+    end
+    classDef core fill:#0072B2,stroke:#0072B2,color:#fff
+    classDef fixed fill:#56B4E9,stroke:#000,color:#000
+    classDef toggle fill:#E69F00,stroke:#000,color:#000
+    classDef event fill:#009E73,stroke:#000,color:#000
+    classDef decision fill:#F0E442,stroke:#000,color:#000
+    classDef runtime fill:#CC79A7,stroke:#000,color:#000
+    style Legend fill:none
+```
+
 ## 9. Settings (core)
 
 AuctioniteConfig was merged into the core, so settings exist from login without any module and the "Auctionite" Settings category is always listed. `Config.lua` creates the page on `Initialized` (clients without the Settings API get no page) and implements `/nite config` over `AuctioniteCFG` with dotted paths; setting `<Module>.<Component>.Enabled` goes through the component toggle so `OnEnable` / `OnDisable` run. The cost: the core is no longer frame-free (one XML template).
@@ -441,7 +475,8 @@ sequenceDiagram
     B->>A: D (whisper): B's entries of the requested leaves
     Note over A,B: each entry merges last-writer-wins, so both converge
 ```
-- **Protocol:** prefix `AuctioniteSync`; text messages `<code><version>~<realm>~<payload>` with `H` (Hello, broadcast on GUILD and PARTY/RAID), `L`, `R`, `D` (whispered). `~` because `|` is the chat escape character; numbers in base 36.
+- **Protocol:** prefix `AuctioniteSync`; text messages `<code><version>~<houseKey>~<payload>` with `H` (Hello, broadcast on GUILD and PARTY/RAID), `L`, `R`, `D` (whispered). `~` because `|` is the chat escape character; numbers in base 36.
+- **One house:** Sync exchanges the player's home house (`AH:GetHomeHouseKey()`) and ignores messages and updates for any other house. A neutral house the player visits is scanned but not synced. Why: peers of one faction share one data set, and the home house is known from login, before any Auction House opens.
 - **Throttling:** token bucket (burst 8, 1 message per second), control before data, transfers encoded when they reach the front and capped (`MaxQueue`). Sending pauses in combat, in instances and during chat messaging lockdown.
 - **Trust:** whispers are accepted only from peers with an open session; at most `MaxSessions`. A guild or group member can still send false prices with plausible timestamps.
 - **Measured** in `tests/test_sync.lua`: three peers starting with 1,500, 1,000 and 0 entries converge in about 21 minutes; at rest the cost is one Hello per `AnnounceInterval`.
@@ -466,7 +501,7 @@ The starting point for the Charts feature.
   - Functions and methods are PascalCase: `SetConfig`, `chart:SetSeries`.
   - Tables that name a type or group code are PascalCase: the `Auctionite` global and everything on it (`Auctionite.Config`, `Auctionite.Util`), modules, components, mixins, classes (`Braille`, `Canvas`), enums, and what a file exports on its module or component (`Chart.Palette`, `Chart.FontPath`).
   - Data keys are PascalCase: saved variables, config, State, enum values, and plain records without methods (`Available` entries, scan entries, sync messages, chart series). Each saved variable's `version` is lowercase.
-  - Object fields are camelCase: what an object keeps about itself at runtime, such as the component fields (`isEnabled`, `fullName`, `config`), a chart's `series` and `canvas`, and Sync's `sessions` and `realmKey`.
+  - Object fields are camelCase: what an object keeps about itself at runtime, such as the component fields (`isEnabled`, `fullName`, `config`), a chart's `series` and `canvas`, and Sync's `sessions` and `houseKey`.
   - Frame children set by `parentKey` are PascalCase (`chart.Text`), like Blizzard's.
   - Option tables passed to a function have camelCase keys, like parameters: `NewComponent(name, { deps = { ... }, toggleable = true })`.
   - Locals and parameters are camelCase. File-level constants are UPPER_SNAKE: `PUMP_INTERVAL`.
@@ -511,5 +546,6 @@ The starting point for the Charts feature.
 | Object fields mixed camelCase and PascalCase (`chart.Series`, `Exchange.RealmKey` next to `component.isEnabled`). | Object fields camelCase; methods, data keys, exports and the global PascalCase (redesign step 3). |
 | Each component checked for missing client APIs itself (AH warned and its wrappers threw); an `OnEnable` that threw left its component counted as on. | `requires` in `NewComponent` and an unsupported state; a failed `OnEnable` switches the component off (redesign step 4). |
 | `Auctions.AH` chose the Modern backend whenever `C_AuctionHouse` existed; AuctionFrame required `C_AuctionHouse`. | The backend follows the game type from `WOW_PROJECT_ID` (`API.Client`); AuctionFrame requires `AH.ModernAPI` (redesign step 4). |
+| Scan data and Sync were keyed by connected realm only, mixing faction and neutral houses. | Keyed by realm and house (`AH:GetHouseKey`); Sync exchanges the home house (redesign step 5). |
 | Retail-only (v0.1.0) or Forever-only (v0.2.0) code. | One codebase for Retail, Forever, Cata / MoP Classic, Classic Era, with wrappers and an AH backend switch. |
 | v0.2.0: categories from item classes, tab from display mode, fallback template chains, many small files. | Checked against the Forever dump (see the v0.2.0 history in git). |

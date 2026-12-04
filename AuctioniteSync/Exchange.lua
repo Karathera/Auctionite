@@ -106,15 +106,15 @@ end
 
 function Exchange:GetIndex()
    if not self.index or self.indexDirty then
-      self.index = P.BuildIndex((self:ScanData():Get(self.realmKey)))
+      self.index = P.BuildIndex((self:ScanData():Get(self.houseKey)))
       self.indexDirty = false
    end
    return self.index
 end
 
 -- WARN: Sync's own merges update the index incrementally and fire with source addonName; ignore those.
-function Exchange:OnScanDataUpdated(realmKey, _, source)
-   if source == addonName or realmKey ~= self.realmKey then return end
+function Exchange:OnScanDataUpdated(houseKey, _, source)
+   if source == addonName or houseKey ~= self.houseKey then return end
    self.indexDirty = true
    self:ScheduleAnnounce(60)
 end
@@ -191,8 +191,8 @@ function Exchange:NextMessage()
       else
          if not job.Messages then
             local index = self:GetIndex()
-            local data = self:ScanData():Get(self.realmKey)
-            job.Messages = P.EncodeData(self.realmKey, job.Leaf, data, index.members[job.Leaf])
+            local data = self:ScanData():Get(self.houseKey)
+            job.Messages = P.EncodeData(self.houseKey, job.Leaf, data, index.members[job.Leaf])
             job.Next = 1
          end
          local text = job.Messages[job.Next]
@@ -251,8 +251,8 @@ end
 ---------------------------------------------------------------------------
 
 function Exchange:Announce()
-   if not self.isEnabled or not self.realmKey then return false end
-   local text = P.EncodeHello(self.realmKey, self:GetIndex():BucketSums())
+   if not self.isEnabled or not self.houseKey then return false end
+   local text = P.EncodeHello(self.houseKey, self:GetIndex():BucketSums())
    local sent = false
    if self.config.Guild and IsInGuild() then
       self:Enqueue(text, "GUILD")
@@ -298,7 +298,7 @@ function Exchange:OnHello(peer, message, channel)
    if #differ == 0 or not self:OpenSession(peer) then return end
 
    for _, bucket in ipairs(differ) do
-      self:Enqueue(P.EncodeLeaves(self.realmKey, bucket, index:LeafSums(bucket)), "WHISPER", peer)
+      self:Enqueue(P.EncodeLeaves(self.houseKey, bucket, index:LeafSums(bucket)), "WHISPER", peer)
    end
 end
 
@@ -318,7 +318,7 @@ function Exchange:OnLeaves(peer, message)
       leaves[i] = first + offset
       self:EnqueueData(peer, first + offset)
    end
-   for _, text in ipairs(P.EncodeRequest(self.realmKey, leaves)) do
+   for _, text in ipairs(P.EncodeRequest(self.houseKey, leaves)) do
       self:Enqueue(text, "WHISPER", peer)
    end
 end
@@ -341,7 +341,7 @@ function Exchange:OnData(peer, message)
    for _, e in ipairs(message.Entries) do
       self.stats.Received = self.stats.Received + 1
       if e.Time <= limit then
-         local merged, previous = self:ScanData():Merge(self.realmKey, e.Key, e.Time, e.Price, e.Quantity)
+         local merged, previous = self:ScanData():Merge(self.houseKey, e.Key, e.Time, e.Price, e.Quantity)
          if merged then
             changed = changed + 1
             index:Update(e.Key, previous, e.Time, e.Price, e.Quantity)
@@ -351,7 +351,7 @@ function Exchange:OnData(peer, message)
 
    if changed > 0 then
       self.stats.Merged = self.stats.Merged + changed
-      self:ScanData():NotifyUpdated(self.realmKey, changed, addonName)
+      self:ScanData():NotifyUpdated(self.houseKey, changed, addonName)
    end
 end
 
@@ -368,7 +368,7 @@ function Exchange:CHAT_MSG_ADDON(prefix, text, channel, sender)
    if peer == self.playerName then return end
 
    local message = P.Decode(text)
-   if not message or message.Version ~= P.Version or message.Realm ~= self.realmKey then return end
+   if not message or message.Version ~= P.Version or message.House ~= self.houseKey then return end
 
    if message.Type == SyncMessage.Hello then
       if channel ~= "WHISPER" then self:OnHello(peer, message, channel) end
@@ -390,7 +390,9 @@ end
 local EVENTS = { "CHAT_MSG_ADDON", "GROUP_ROSTER_UPDATE" }
 
 function Exchange:OnEnable()
-   self.realmKey = nite.Util.GetRealmKey()
+   -- WARN: Sync exchanges the player's home house only, so peers of one faction share one data set; a
+   -- neutral house visited later is scanned but not synced.
+   self.houseKey = nite.Module.Auctions.AH:GetHomeHouseKey()
    self.playerName = FullName(UnitName("player"))
    self.groupSize = GetNumGroupMembers(HOME)
    self.indexDirty = true
@@ -431,7 +433,7 @@ end
 function Exchange:PrintStatus()
    if not self.isEnabled then return nite:Print("Sync is off (/nite sync on)") end
    local index = self:GetIndex()
-   nite:Print("Sync on - realm", self.realmKey or "?", "- entries", index.count)
+   nite:Print("Sync on - house", self.houseKey or "?", "- entries", index.count)
    nite:Print("Sessions", self:ActiveSessions(), "- queued", #self.control, "control,", #self.data, "leaf transfers")
    nite:Print("Sent", self.stats.Sent, "messages - received", self.stats.Received,
       "entries, merged", self.stats.Merged)

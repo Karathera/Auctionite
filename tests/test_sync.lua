@@ -39,7 +39,7 @@ local function SD(env) return env.Auctionite.Module.Auctions.ScanData end
 local function Fill(env, from, to, timeBase, priceBase)
    local sd = SD(env)
    for i = from, to do sd:Merge(nil, tostring(i), timeBase + i, priceBase + i * 7, i % 20 + 1) end
-   sd:NotifyUpdated(env.Auctionite.Util.GetRealmKey(), to - from + 1, "Scanner")
+   sd:NotifyUpdated(env.Auctionite.Module.Auctions.AH:GetHouseKey(), to - from + 1, "Scanner")
 end
 local function Same(a, b)
    local da, db = SD(a):Get(), SD(b):Get()
@@ -62,7 +62,7 @@ assert(e.Time == sc - 1000 + 1200 and e.Price == 500 + 1200 * 7, "newest wins")
 C.SlashCmdList.AUCTIONITE("sync off")
 assert(not C.Auctionite.Module.Sync.Exchange.isEnabled and C.AuctioniteCFG.Sync.Exchange.Enabled == false)
 SD(A):Merge(nil, "99999", sc + math.floor(H.clock), 42, 1)
-SD(A):NotifyUpdated("Realm", 1, "Scanner")
+SD(A):NotifyUpdated("Realm-Shared", 1, "Scanner")
 H.Run(120)
 assert(SD(B):Get()["99999"], "reached Bob")
 assert(not SD(C):Get()["99999"], "Cara is off")
@@ -78,7 +78,7 @@ local before = Timers(exA)
 exA:ScheduleAnnounce(5); exA:ScheduleAnnounce(5)
 assert(Timers(exA) == before + 1, "a pending announce is not scheduled twice")
 
-C.FireEvent("CHAT_MSG_ADDON", "AuctioniteSync", "D1~Realm~00~zzz,zzzzzzz,1,1", "WHISPER", "Mallory-Realm")
+C.FireEvent("CHAT_MSG_ADDON", "AuctioniteSync", "D1~Realm-Shared~00~zzz,zzzzzzz,1,1", "WHISPER", "Mallory-Realm")
 assert(not SD(C):Get()["zzz"])
 
 -- /nite show loads AuctioniteFrame on demand in a fresh session
@@ -92,4 +92,25 @@ for _, n in ipairs(D.UISpecialFrames) do if n == "AuctioniteWindow" then escape 
 assert(escape, "Escape closes the window")
 assert(D.AuctioniteEventFrame, "core event frame is named")
 assert(A.Auctionite.Module.Auctions.AuctionFrame.frame.name == nil, "Auction House overlay stays unnamed")
+-- only messages and updates for the same house are handled
+local exB = B.Auctionite.Module.Sync.Exchange
+local sums = string.rep("ffffffff", 16)
+B.FireEvent("CHAT_MSG_ADDON", "AuctioniteSync", "H1~Realm-Horde~" .. sums, "GUILD", "Zed-Realm")
+assert(not exB:HasSession("Zed-Realm"), "a Hello for another house is ignored")
+B.FireEvent("CHAT_MSG_ADDON", "AuctioniteSync", "H1~Realm-Shared~" .. sums, "GUILD", "Zed-Realm")
+assert(exB:HasSession("Zed-Realm"), "a Hello for the same house opens a session")
+exB:GetIndex()
+B.Auctionite:SendMessage("ScanDataUpdated", "Realm-Horde", 1, "Scanner")
+assert(not exB.indexDirty, "an update of another house leaves the index alone")
+B.Auctionite:SendMessage("ScanDataUpdated", "Realm-Shared", 1, "Scanner")
+assert(exB.indexDirty, "an update of the same house marks the index")
+
+-- Sync exchanges the player's home house, also after a visit to a neutral house
+assert(exA.houseKey == "Realm-Shared", "one shared house on Mainline")
+local E = H.NewPeer("Eve",
+   { files = files, addons = addons, projectID = 2, faction = "Horde", interacting = true })
+E.FireEvent("AUCTION_HOUSE_SHOW")
+H.Step(0)
+local exE = E.Auctionite.Module.Sync.Exchange
+assert(E.Auctionite.Module.Auctions.AH:GetHouseKey() == "Realm-Neutral" and exE.houseKey == "Realm-Horde")
 print("sync tests passed")
