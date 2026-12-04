@@ -122,6 +122,8 @@ function H.NewPeer(name, opts)
    env.Settings = nil
    local function timer(d, fn, every) local t = { at = H.clock + d, fn = fn, every = every } function t:Cancel() self.cancelled = true end timers[#timers + 1] = t return t end
    env.C_Timer = { After = function(d, fn) timer(d, fn) end, NewTimer = function(d, fn) return timer(d, fn) end, NewTicker = function(d, fn) return timer(d, fn, d) end }
+   -- opts.legacyAH: a client without C_AuctionHouse (Classic Era, TBC Anniversary)
+   if not opts.legacyAH then env.C_AuctionHouse = {} end
    env.C_ChatInfo = {
       RegisterAddonMessagePrefix = function() return 0 end,
       InChatMessagingLockdown = function() return false end,

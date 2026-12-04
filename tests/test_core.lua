@@ -39,6 +39,21 @@ function User:OnEnable() self:RegisterMessage("TestPing2", function(c) c.pings =
 local Broken = Test:NewComponent("Broken", { deps = { "Nope.Missing" } })
 local Stuck = Test:NewComponent("Stuck", { deps = { "Extra" } })
 local Quiet = Test:NewComponent("Quiet", { toggleable = true, enabledByDefault = false })
+local Old = Test:NewComponent("Old", { requires = { "C_NoSuchApi" }, toggleable = true })
+local OldUser = Test:NewComponent("OldUser", { deps = { "Old" }, toggleable = true })
+-- WARN: registered before its dependency, so the sort reaches OldLate first through EarlyUser.
+Test:NewComponent("EarlyUser", { deps = { "OldLate" }, toggleable = true })
+Test:NewComponent("OldLate", { requires = { "C_NoSuchApi.Thing" }, toggleable = true })
+local Has = Test:NewComponent("Has", { requires = { "C_Timer", "C_Timer.After" } })
+nite:RegisterCommand("oldcmd", function() end, "old", Old)
+local Throws = Test:NewComponent("Throws", { toggleable = true, enabledByDefault = false })
+Test:NewComponent("Trigger", { toggleable = true, enabledByDefault = false })
+Throws.tries = 0
+function Throws:OnEnable()
+   self.tries = self.tries + 1
+   self:RegisterMessage("TestPing", function() end)
+   error("boom")
+end
 Base.applied = 0
 function Base:ApplyConfig() self.applied = self.applied + 1 end
 ]])
@@ -161,6 +176,57 @@ assert(not pcall(Test.NewComponent, Test, "Reserved", { toggleable = true, defau
    "Enabled reserved in defaults")
 assert(pcall(Test.NewComponent, Test, "Fine", { toggleable = true, enabledByDefault = false, defaults = { X = 1 } }),
    "valid options accepted")
+
+-- requires: a missing client API makes a component and its dependants unsupported, not broken
+local Old, OldUser, Has = Test.Old, Test.OldUser, Test.Has
+assert(Old.unsupported == "needs C_NoSuchApi" and not Old.broken and not Old.initialized and not Old.isEnabled,
+   "missing API: " .. tostring(Old.unsupported))
+assert(OldUser.unsupported == "needs unsupported component Test.Old" and not OldUser.broken,
+   tostring(OldUser.unsupported))
+assert(Has.isEnabled and not Has.unsupported, "present API and dotted path accepted")
+assert(Test.EarlyUser.unsupported == "needs unsupported component Test.OldLate" and not Test.EarlyUser.initialized,
+   "dependant registered first: " .. tostring(Test.EarlyUser.unsupported))
+env.printed = {}
+nite:InitializeComponents()
+for _, line in ipairs(env.printed) do assert(not line:find("Old", 1, true), "unsupported is not an error: " .. line) end
+env.SlashCmdList.AUCTIONITE("enable Old")
+assert(env.printed[#env.printed]:find("Test.Old: unsupported on this client: needs C_NoSuchApi", 1, true),
+   tostring(env.printed[#env.printed]))
+local setOk, setWhy = nite:SetConfig("Test.Old.Enabled", true)
+assert(not setOk and setWhy:find("unsupported", 1, true), "SetConfig on an unsupported component")
+assert(not nite:DisableComponent(Old), "an unsupported component cannot be toggled")
+assert(not pcall(Test.NewComponent, Test, "BadReq", { requires = "C_Timer" }), "requires must be a list")
+env.printed = {}
+env.SlashCmdList.AUCTIONITE("modules")
+local listed = table.concat(env.printed, "\n")
+assert(listed:find("x unsupported|r (needs C_NoSuchApi)", 1, true), "unsupported listed:\n" .. listed)
+env.printed = {}
+env.SlashCmdList.AUCTIONITE("help")
+assert(table.concat(env.printed, "\n"):find("oldcmd - old (unsupported on this client)", 1, true),
+   "help says unsupported")
+
+-- an OnEnable that throws leaves the component off, released, and reported
+local Throws = Test.Throws
+local thrown = {}
+local handler = env.geterrorhandler
+env.geterrorhandler = function() return function(e) thrown[#thrown + 1] = e end end
+local enOk, enWhy = nite:EnableComponent(Throws)
+assert(not enOk and enWhy == "failed: OnEnable error" and #thrown == 1, tostring(enWhy))
+assert(not Throws.isEnabled and Throws.failed and next(Throws.messages) == nil, "released after a failed enable")
+nite:EnableComponent(Test.Trigger)
+assert(Throws.tries == 1, "a cascade does not retry a failed component")
+env.printed = {}
+env.SlashCmdList.AUCTIONITE("modules")
+assert(table.concat(env.printed, "\n"):find("! error|r (OnEnable error)", 1, true), "failed listed")
+env.SlashCmdList.AUCTIONITE("enable Throws")
+assert(Throws.tries == 2 and not Throws.isEnabled, "an explicit enable tries again")
+Throws.enableAttempted = nil
+nite:EnablePendingComponents()
+assert(Throws.tries == 3 and not Throws.waitingForDeps, "a failed login enable does not wait for dependencies")
+nite:DisableComponent(Test.Trigger)
+nite:EnableComponent(Test.Trigger)
+assert(Throws.tries == 3, "and is not retried by a cascade")
+env.geterrorhandler = handler
 
 -- two channels: WoW events from the client, declared messages from Auctionite
 local declaredTwice = false
