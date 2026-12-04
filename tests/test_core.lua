@@ -54,7 +54,7 @@ local env = H.NewPeer("Alice", {
     { name = "AuctioniteTest", module = "1", lod = true, loadOn = "SOME_EVENT, Blizzard_Thing", commands = "testcmd",
       messages = "TestPing, TestPing2" },
     { name = "AuctioniteOff", module = "1", lod = true, enabled = false },
-    { name = "AuctioniteNoTrigger", module = "1", lod = true, messages = "TestPing" },
+    { name = "AuctioniteNoTrigger", module = "1", lod = true, messages = "TestPing", commands = "latecmd" },
     { name = "AuctioniteForeign", lod = true },
   },
   cfg = { version = 1, Auctionite = { LogLevel = 3 } },
@@ -91,6 +91,25 @@ env.printed = {}
 env.SlashCmdList.AUCTIONITE("testcmd again")
 assert(Test.Extra.cmd == nil, "command gated while its component is disabled")
 assert(env.printed[1]:find("Test.Extra is off", 1, true), "explains why: " .. tostring(env.printed[1]))
+
+-- help groups commands by module, Core first, and shows why a command is off
+env.printed = {}
+env.SlashCmdList.AUCTIONITE("help")
+local help = "\n" .. table.concat(env.printed, "\n"):gsub("|cff33ccffAuctionite|r: ", "") .. "\n"
+local core, test, late = help:find("\nCore\n", 1, true), help:find("\nTest\n", 1, true),
+  help:find("\nNoTrigger (not loaded)\n", 1, true)
+assert(core and test and late and core < late and late < test, "groups in order:\n" .. help)
+assert(help:find("\n  config [", core, true) < late, "core command under Core, usage not repeated")
+assert(help:find("\n  help - list commands", core, true), "name added when the help text lacks it")
+assert(help:find("testcmd - test (off: /nite enable Test.Extra)", test, true), "off command explained:\n" .. help)
+assert(help:find("latecmd - loads the module", late, true), "toc command of an unloaded module")
+
+-- modules list: state as sign and word, no green/red
+env.printed = {}
+env.SlashCmdList.AUCTIONITE("modules")
+local list = table.concat(env.printed, "\n")
+assert(list:find("+ on", 1, true) and list:find("- off", 1, true), "sign and word:\n" .. list)
+assert(not list:find("ff00ff00", 1, true) and not list:find("ffff4040", 1, true), "no green/red")
 env.SlashCmdList.AUCTIONITE("enable Test.Extra")
 assert(Test.Extra.isEnabled and env.AuctioniteCFG.Test.Extra.Enabled == true)
 local ok = nite:DisableComponent("Base")

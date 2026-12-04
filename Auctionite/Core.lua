@@ -953,6 +953,8 @@ end
 local commands = {}
 
 -- WARN: a command can be registered once; modules cannot replace each other's commands.
+-- owner is a component (the command works only while it is enabled) or a module (always works);
+-- help lists the command under the owner's module, or under Core without an owner.
 function nite:RegisterCommand(name, handler, help, owner)
     name = name:lower()
     assert(not commands[name], "Auctionite: command '" .. name .. "' is already registered")
@@ -961,6 +963,12 @@ end
 
 local function IsAvailable(command)
     return not command.owner or command.owner.isEnabled ~= false
+end
+
+local function CommandGroup(command)
+    local owner = command.owner
+    if not owner then return "Core" end
+    return owner.module and owner.module.name or owner.name
 end
 
 local function ModuleForCommand(name)
@@ -995,22 +1003,45 @@ function nite:RunCommand(name, arg)
     return false
 end
 
+-- WARN: grouped by module so a reader sees where a command comes from. Commands of a module that is not
+-- loaded yet come from its toc (X-Auctionite-Commands); a command whose component is off says how to turn it on.
 local function PrintHelp()
     nite:Print("v" .. nite.Version .. " commands (/auctionite or /nite):")
-    local names, seen = {}, {}
-    for name, command in pairs(commands) do
-        if IsAvailable(command) then names[#names + 1] = name; seen[name] = true end
+    local groups = {}
+    local function add(group, line)
+        groups[group] = groups[group] or {}
+        table.insert(groups[group], line)
     end
-    for _, info in pairs(nite.Available) do
+    for name, command in pairs(commands) do
+        local help = command.help
+        local line = help:sub(1, #name + 1) == name .. " " and help or (name .. " - " .. help)
+        if not IsAvailable(command) then
+            local owner = command.owner.fullName or command.owner.name
+            line = line .. " (off: /nite enable " .. owner .. ")"
+        end
+        add(CommandGroup(command), line)
+    end
+    for moduleName, info in pairs(nite.Available) do
         if not info.Loaded and info.State == Enums.ModuleState.LoadOnDemand then
             for _, name in ipairs(info.Commands) do
-                if not seen[name:lower()] then names[#names + 1] = name:lower(); seen[name:lower()] = true end
+                if not commands[name:lower()] then
+                    add(moduleName .. " (not loaded)", name:lower() .. " - loads the module")
+                end
             end
         end
     end
-    table.sort(names)
-    for _, name in ipairs(names) do
-        nite:Print("  " .. name .. " - " .. (commands[name] and commands[name].help or "loads its module"))
+    local order = {}
+    for group in pairs(groups) do
+        if group ~= "Core" then order[#order + 1] = group end
+    end
+    table.sort(order)
+    table.insert(order, 1, "Core")
+    for _, group in ipairs(order) do
+        if groups[group] then
+            table.sort(groups[group])
+            nite:Print(group)
+            for _, line in ipairs(groups[group]) do nite:Print("  " .. line) end
+        end
     end
 end
 
@@ -1026,7 +1057,9 @@ local function ListModules()
         if module then
             for _, component in ipairs(nite.ComponentOrder) do
                 if component.module == module then
-                    local state = component.isEnabled and "|cff00ff00on|r" or "|cffff4040off|r"
+                    -- WARN: sign and word carry the state; sky blue and orange (Okabe-Ito) stay apart for
+                    -- colorblind readers, unlike green and red.
+                    local state = component.isEnabled and "|cff56b4e9+ on|r" or "|cffe69f00- off|r"
                     local kind = component.toggleable and "" or " (always on)"
                     nite:Print(("  %s: %s%s %s"):format(component.fullName, state, kind, component.description))
                 end

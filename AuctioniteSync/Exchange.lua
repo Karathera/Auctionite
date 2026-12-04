@@ -436,7 +436,7 @@ function Exchange:PrintStatus()
         "entries, merged", self.Stats.Merged)
 end
 
--- WARN: registered without an owner so "/nite sync on" works while the Exchange component is disabled.
+-- WARN: owned by the Sync module, not the Exchange component, so "/nite sync on" works while Exchange is off.
 nite:RegisterCommand("sync", function(arg)
     arg = (arg or ""):lower()
     if arg == "now" then
@@ -448,4 +448,4 @@ nite:RegisterCommand("sync", function(arg)
     else
         Exchange:PrintStatus()
     end
-end, "sync [now | on | off]")
+end, "sync [now | on | off]", Exchange.module)

@@ -230,10 +230,13 @@ print(loaded, nite:GetEnumKey(nite.Enums.ModuleState, state))
 
 | Function | Description |
 |---|---|
-| `Auctionite:RegisterCommand(name, handler, help, owner?)` | Adds `/auctionite <name>` (and `/nite <name>`); `handler(arg)` receives the rest of the line. With a component as `owner`, the command exists only while that component is enabled. A name can be registered once; a second registration asserts. |
+| `Auctionite:RegisterCommand(name, handler, help, owner?)` | Adds `/auctionite <name>` (and `/nite <name>`); `handler(arg)` receives the rest of the line. With a component as `owner`, the command works only while that component is enabled; with a module as `owner` it always works. `help` lists it under the owner's module, or under Core without an owner. A name can be registered once; a second registration asserts. |
 | `Auctionite:RunCommand(name, arg)` | Runs a command as if typed. If no loaded module has it but a load-on-demand module lists it in `X-Auctionite-Commands`, that module is loaded first. If the command's owner component is off, prints `<Component> is off (/nite enable <Component>)` instead. Returns `false` if no such command exists. |
 
 The core's own commands: `help`, `modules`, `config` ([2.6](#26-settings-and-nite-config)), `load <Module>`, `enable`/`disable`/`toggle <Component | Module.Component>`. Each module appends its own when it loads (see the module sections).
+
+- `help` lists commands grouped by module, Core first. A command whose component is off ends with `(off: /nite enable <Component>)`; a module that is not loaded yet lists its toc commands under `<Module> (not loaded)`.
+- `modules` lists every module with its state and each component as `+ on` or `- off` (sky blue and orange), with `(always on)` for components that are not toggleable.
 
 ```lua
 Auctionite:RegisterCommand("hello", function(arg) Auctionite:Print("hello", arg) end, "hello <name>")
