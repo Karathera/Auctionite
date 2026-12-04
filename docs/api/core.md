@@ -620,7 +620,7 @@ Each saved variable has a positive integer `version` (currently `1`) and migrati
 
 A module's group exists once the module has loaded at least once.
 
-**`AuctioniteDB`** (declared by AuctioniteAuctions, so it exists once that module has loaded): `{ version = 1, ScanData = { [houseKey] = { [itemKey] = { Time, Price, Quantity } } } }`; the house key is described in [DESIGN.md](../../DESIGN.md#83-scandata-scan-and-stats).
+**`AuctioniteDB`** (declared by AuctioniteAuctions, so it exists once that module has loaded): `{ version = 1, ScanData = { [houseKey] = { [itemKey] = { Time, Price, Quantity } } } }`; the house and item keys are described in [DESIGN.md](../../DESIGN.md#83-scandata-scan-and-stats).
 
 ```lua
 print(AuctioniteCFG.version, AuctioniteCFG.Auctions and AuctioniteCFG.Auctions.AuctionFrame.Layout.Top)

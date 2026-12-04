@@ -134,8 +134,46 @@ function AH.TimeLeftText(band)
    return globalName and _G[globalName] or ""
 end
 
+local ITEM_KEY_FIELDS = { "itemID", "itemLevel", "itemSuffix", "battlePetSpeciesID" }
+
+-- WARN: this string is the item key in scan data and Sync on every client. Trailing zero fields are dropped
+-- because most keys are a bare itemID and AuctioniteDB is kept lean.
 function AH.ItemKeyToString(itemKey)
-   return table.concat({ itemKey.itemID, itemKey.itemLevel, itemKey.itemSuffix, itemKey.battlePetSpeciesID }, ":")
+   local parts = {}
+   for i, field in ipairs(ITEM_KEY_FIELDS) do parts[i] = itemKey[field] or 0 end
+   local count = #parts
+   while count > 1 and parts[count] == 0 do
+      parts[count] = nil
+      count = count - 1
+   end
+   return table.concat(parts, ":")
+end
+
+function AH.StringToItemKey(text)
+   local itemKey, count = {}, 0
+   for part in text:gmatch("[^:]+") do
+      count = count + 1
+      local field, value = ITEM_KEY_FIELDS[count], tonumber(part)
+      if not field or not value then return nil end
+      itemKey[field] = value
+   end
+   if count == 0 then return nil end
+   for _, field in ipairs(ITEM_KEY_FIELDS) do itemKey[field] = itemKey[field] or 0 end
+   return itemKey
+end
+
+-- WARN: for the legacy Auction House, which has no ItemKey. The link layout item:itemID:enchantID:gem1:gem2:gem3:
+-- gem4:suffixID is from memory, not the dumps; verify in game. Empty fields count as 0.
+function AH.ItemKeyFromLink(link)
+   local fields = link and link:match("item:([%-%d:]+)")
+   if not fields then return nil end
+   local values, index = {}, 0
+   for value in (fields .. ":"):gmatch("([^:]*):") do
+      index = index + 1
+      values[index] = tonumber(value) or 0
+   end
+   if values[1] == 0 then return nil end
+   return { itemID = values[1], itemLevel = 0, itemSuffix = values[7] or 0, battlePetSpeciesID = 0 }
 end
 
 function AH:GetDurationText(duration)

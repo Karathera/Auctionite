@@ -237,7 +237,7 @@ print(AH.TimeLeftText(AH.TimeLeftBand.Short))
 
 #### `AH.ItemKeyToString(itemKey)`
 
-Builds `"itemID:itemLevel:itemSuffix:battlePetSpeciesID"`, handy as a cache key. Stateless: call with a dot.
+Builds `"itemID:itemLevel:itemSuffix:battlePetSpeciesID"` with trailing zero fields dropped; missing fields count as 0. This string is the item key in scan data and Sync ([DESIGN.md](../../DESIGN.md#83-scandata-scan-and-stats)). Stateless: call with a dot.
 
 | Parameter | Type | Description |
 |---|---|---|
@@ -247,7 +247,30 @@ Builds `"itemID:itemLevel:itemSuffix:battlePetSpeciesID"`, handy as a cache key.
 
 ```lua
 local AH = Auctionite.Module.Auctions.AH
-print(AH.ItemKeyToString({ itemID = 6948, itemLevel = 0, itemSuffix = 0, battlePetSpeciesID = 0 }))  --> 6948:0:0:0
+print(AH.ItemKeyToString({ itemID = 6948, itemLevel = 0, itemSuffix = 0, battlePetSpeciesID = 0 }))  --> 6948
+print(AH.ItemKeyToString({ itemID = 82800, battlePetSpeciesID = 39 }))  --> 82800:0:0:39
+```
+
+#### `AH.StringToItemKey(text)`
+
+Parses an `AH.ItemKeyToString` string back into an `ItemKey` with all four fields. Stateless: call with a dot.
+
+**Returns:** `ItemKey?`: `nil` for an empty string, a non-number field or more than four fields.
+
+```lua
+local AH = Auctionite.Module.Auctions.AH
+print(AH.StringToItemKey("15210:0:1185").itemSuffix)  --> 1185
+```
+
+#### `AH.ItemKeyFromLink(link)`
+
+Builds an `ItemKey` from an item link for the legacy Auction House, which has no `ItemKey`: `itemID` from field 1 and `itemSuffix` from field 7 of `item:itemID:enchantID:gem1:gem2:gem3:gem4:suffixID`; empty fields count as 0. The link layout is **verify in game**. Stateless: call with a dot.
+
+**Returns:** `ItemKey?`: `nil` when the text has no `item:` link or the itemID is 0.
+
+```lua
+local AH = Auctionite.Module.Auctions.AH
+print(AH.ItemKeyToString(AH.ItemKeyFromLink(link)))  --> 15210:0:1185
 ```
 
 #### `AH:MakeItemKey(itemID, itemLevel, itemSuffix, battlePetSpeciesID)`
@@ -1807,7 +1830,7 @@ Debug:OnDisable()
 
 Defined in `AuctioniteAuctions/ScanData.lua`. Depends on `AH`. Not toggleable. Owns `AuctioniteDB` (`version` 1), initialized in `OnInitialize` with `Auctionite:InitSavedVariable`. The planned Scan and Stats components will build on it.
 
-Data layout: `AuctioniteDB.ScanData[houseKey][itemKey] = { Time, Price, Quantity }` (`Time` from `GetServerTime()`, `Price` in copper).
+Data layout: `AuctioniteDB.ScanData[houseKey][itemKey] = { Time, Price, Quantity }`, where `itemKey` is an `AH.ItemKeyToString` string (`Time` from `GetServerTime()`, `Price` in copper).
 
 | Member | Description |
 |---|---|
