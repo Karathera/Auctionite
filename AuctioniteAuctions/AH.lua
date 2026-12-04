@@ -15,7 +15,7 @@ local Auctions = nite:RegisterModule(addonName, {
 local AH = Auctions:NewComponent("AH", { description = "Auction House API wrappers and helpers" })
 
 -- WARN: Classic Era / Anniversary have no C_AuctionHouse (legacy AuctionFrame API). The Legacy backend is
--- not implemented yet (see TODO.md); on those clients every wrapper errors with a clear message.
+-- not implemented yet (see docs/todo.md); on those clients every wrapper errors with a clear message.
 AH.Backend = C_AuctionHouse and Enums.AuctionHouseBackend.Modern or Enums.AuctionHouseBackend.Legacy
 
 local function call(name, ...)

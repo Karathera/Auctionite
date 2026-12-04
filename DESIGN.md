@@ -1,6 +1,6 @@
 # DESIGN
 
-Design decisions for Auctionite: *why* it is built the way it is. API reference: [API_AUCTIONITE.md](API_AUCTIONITE.md) (Auctionite) and [API_BLIZZARD.md](API_BLIZZARD.md) (Blizzard). Planned work: [TODO.md](TODO.md). There is no README; this file is the entry point.
+Design decisions for Auctionite: *why* it is built the way it is. API reference: [docs/api/](docs/api/core.md) (Auctionite, one file per module) and [docs/blizzard-api.md](docs/blizzard-api.md) (Blizzard). Planned work: [docs/todo.md](docs/todo.md). There is no README; this file is the entry point.
 
 Priorities when decisions conflict, in order: **accuracy, readability, clarity, modularity**.
 
@@ -21,14 +21,14 @@ Auctionite is a toolkit for building your own Auction House UI:
 3. **AuctioniteCharts** and **AuctioniteSync** add braille charts and peer-to-peer price sharing.
 4. The **core** loads all of them and provides the settings.
 
-Who builds what is tracked in [TODO.md](TODO.md).
+Who builds what is tracked in [todo.md](docs/todo.md).
 
 ## 3. One codebase for every client
 
 Auctionite runs unchanged on **Retail, WoW Forever, Cata / MoP Classic and Classic Era and TBC Anniversary**. There are no per-client copies of any file.
 
 - **Wrappers:** Blizzard functions that differ between clients are resolved once, at file load, behind a wrapper. Wrappers that more than one module needs live in the core (`Auctionite.API`: addon functions, realm list, item quality colour); module-specific ones live in their component (chat in `Sync.Exchange`, the Auction House in `Auctions.AH`). There are no `pcall` chains around verified APIs.
-- **Backends:** where clients differ in whole systems, a component selects a backend. `Auctions.AH` uses `C_AuctionHouse` (`Modern`) on Retail, Forever and Cata / MoP Classic. Classic Era and TBC Anniversary have the legacy Auction House API (`Legacy`); that backend and an overlay for its `AuctionFrame` are not written yet ([TODO.md](TODO.md)), so on those clients AuctioniteAuctions loads, warns, and leaves Blizzard's Auction House alone.
+- **Backends:** where clients differ in whole systems, a component selects a backend. `Auctions.AH` uses `C_AuctionHouse` (`Modern`) on Retail, Forever and Cata / MoP Classic. Classic Era and TBC Anniversary have the legacy Auction House API (`Legacy`); that backend and an overlay for its `AuctionFrame` are not written yet ([todo.md](docs/todo.md)), so on those clients AuctioniteAuctions loads, warns, and leaves Blizzard's Auction House alone.
 - **Load-time safety:** code that runs when a file loads must not touch an API that some client lacks (a test caught `Enum.AuctionHouseTimeLeftBand` being indexed at load on clients without `C_AuctionHouse`).
 - **One toc per addon** with `## Interface: 11507, 16001, 40402, 50500, 120000`. The numbers must be kept current for each client, and whether every client accepts a comma-separated Interface line is **verify in game** (no Blizzard toc in the Forever dump uses one).
 - **Source of truth:** Blizzard-facing code is checked against `BlizzardInterfaceCode_forever_1_60_1_71037.zip` (WoW Forever 1.60.1, build 71037). Other clients have no dump in the project, so their behaviour is **verify in game**.
@@ -79,7 +79,7 @@ Auctionite (core: module loader, /auctionite, settings)
 - **Optional features are leaves.** Nothing in Auctionite may require an optional feature. Code that uses one checks that it is loaded or enabled and works without it. A leaf is its own module when it is large, needs another addon (Upgrades needs Pawn) or uses the network (Sync), so it can be turned off in the addon list. Otherwise it is a toggleable component (`/nite disable`), like Scan and Stats. Shared code is always on: the core, AuctioniteFrame, and AuctioniteAuctions with AH and ScanData.
 - **One file per component, flat.** Each component is one `.lua` file named after it, directly in its module folder (`AuctioniteAuctions/Tabs.lua` is the Tabs component). The first file in the module's toc registers the module. Helper libraries that are not components stay separate (`Braille.lua` for Chart, `Protocol.lua` for Exchange) so they can be tested in plain Lua.
 - **Only XML and data are nested:** XML in `Frames/`, the font in `Fonts/`.
-- **Four documentation files** in `Auctionite/` with strict roles: design, Auctionite API, Blizzard API, plans.
+- **Documentation stays outside the addon folders,** so it is never shipped. `DESIGN.md` (decisions) is at the repo root, next to `LICENSE`. `docs/api/` has the Auctionite API, one file per module (`core.md`, `frame.md`, `auctions.md`, `charts.md`, `sync.md`); `docs/blizzard-api.md` the Blizzard APIs; `docs/todo.md` the plans. Why: other programmers open only the file for the module they work on, and GitHub shows `docs/` next to the code.
 - **Tests stay outside the addon folders** and are never shipped.
 
 ## 5. The core
@@ -198,7 +198,7 @@ Thin and faithful: each wrapper forwards to the `C_AuctionHouse` function of the
 
 ### 8.3 ScanData, Scan and Stats
 
-ScanData owns `AuctioniteDB` and today stores one last-writer-wins entry per item. Scan and Stats will be `Scan.lua` and `Stats.lua` next to it; the planned schema (provenance, per-category timestamps) is in [TODO.md](TODO.md).
+ScanData owns `AuctioniteDB` and today stores one last-writer-wins entry per item. Scan and Stats will be `Scan.lua` and `Stats.lua` next to it; the planned schema (provenance, per-category timestamps) is in [todo.md](docs/todo.md).
 
 ## 9. Settings (core)
 
@@ -206,7 +206,7 @@ AuctioniteConfig was merged into the core, so settings exist from login without 
 
 ## 10. AuctioniteSync
 
-Peer-to-peer sync of AuctioniteAuctions' scan data over addon messages, with no server. Load-on-demand right after AuctioniteAuctions, because the data lives there. It is your starting point for the Sync feature; [TODO.md](TODO.md) has the planned changes.
+Peer-to-peer sync of AuctioniteAuctions' scan data over addon messages, with no server. Load-on-demand right after AuctioniteAuctions, because the data lives there. It is your starting point for the Sync feature; [todo.md](docs/todo.md) has the planned changes.
 
 - **Merge rule:** entries are last-writer-wins registers, so they can arrive in any order, any number of times, and every peer converges. Entries more than 5 minutes in the future are dropped.
 - **Finding differences cheaply:** item keys hash into 256 leaves in 16 buckets; a leaf checksum is the sum of its entry hashes mod 2^32 (order-independent, updatable incrementally). Peers exchange bucket sums, then leaf sums of differing buckets, then the entries of differing leaves in both directions, newest first.
@@ -227,10 +227,10 @@ Your starting point for the Charts feature.
 
 ## 12. Conventions
 
-- **Comments only for nuances and traps, prefixed `WARN:`.** Descriptions belong in [API_AUCTIONITE.md](API_AUCTIONITE.md). Section dividers in long files stay.
+- **Comments only for nuances and traps, prefixed `WARN:`.** Descriptions belong in [docs/api/](docs/api/core.md). Section dividers in long files stay.
 - **No Ace3 and no third-party code;** an MIT-licensable library only if truly needed. The bundled font is data under its own license; Pawn (Upgrades) would be called at runtime, never bundled.
 - **Hook, never replace** Blizzard functions and scripts.
-- **Ask before core changes;** features you implement yourself get guidance in [TODO.md](TODO.md), not code.
+- **Ask before core changes;** features you implement yourself get guidance in [todo.md](docs/todo.md), not code.
 - **Documentation is checked against the code and the dump,** and uses the terms core, module and component strictly.
 
 ## 13. Known limitations
@@ -261,6 +261,7 @@ Your starting point for the Charts feature.
 | One `RegisterCallback` for WoW and Auctionite events, told apart by ALL_CAPS; `Fire` sent either. | `RegisterEvent` for WoW events; `RegisterMessage` / `SendMessage` for messages declared in `## X-Auctionite-Messages` (redesign step 3). |
 | Each component hid its own frames in `OnDisable` (Tabs did not) and checked `isEnabled` in its hooks. | `self:OwnFrame`, `self:Hook`, `self:HookScript`; the core hides and silences them on disable (redesign step 3). |
 | Component options were not checked: typos were ignored, and an always-on component could depend on a toggleable one and be switched off by its cascade. | `NewComponent` asserts on option mistakes; the dependency sort skips an always-on component with a toggleable dependency (redesign step 3). |
+| Four docs in `Auctionite/`, shipped with the core addon; one 3,500-line API reference. | `DESIGN.md` at the root, the rest in `docs/`, the API split per module. |
 | Every addon named `Auctionite<Name>` was a module. | The name prefix and `## X-Auctionite-Module: 1` in the toc (redesign step 3). |
 | Retail-only (v0.1.0) or Forever-only (v0.2.0) code. | One codebase for Retail, Forever, Cata / MoP Classic, Classic Era, with wrappers and an AH backend switch. |
 | v0.2.0: categories from item classes, tab from display mode, fallback template chains, many small files. | Checked against the Forever dump (see the v0.2.0 history in git). |
