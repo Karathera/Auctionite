@@ -1,4 +1,4 @@
-## Interface: 11507, 16001, 40402, 50500, 120000
+## Interface: 11509, 16001, 20506, 40402, 50500, 120107
 ## Title: Auctionite |cff0F0C11[Frame]|r
 ## Notes: Auctionite module: widget toolkit, widget gallery and the Auctionite window.
 ## Author: Karathera
