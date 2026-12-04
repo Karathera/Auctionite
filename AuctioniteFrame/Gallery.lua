@@ -95,7 +95,7 @@ function Gallery:Build()
 end
 
 function Gallery:Toggle()
-    self.window = self.window or self:Build()
+    self.window = self.window or self:OwnFrame(self:Build())
     self.window:SetShown(not self.window:IsShown())
 end
 
@@ -103,10 +103,6 @@ function Gallery:OnEnable()
     self:RegisterCallback("Attached", function()
         if self.tree then self.tree:SetNodes(categoryNodes()) end
     end)
-end
-
-function Gallery:OnDisable()
-    if self.window then self.window:Hide() end
 end
 
 nite:RegisterCommand("gallery", function() Gallery:Toggle() end, "toggle the widget gallery", Gallery)

@@ -165,7 +165,7 @@ function Util.Debounce(delay, fn)
 end
 
 -- WARN: every frame Auctionite creates is named (only the overlay hooked onto Blizzard's Auction House
--- window is not), so names must be unique: "Auctionite" .. prefix .. counter.
+-- window, its tab containers and their panels are not), so names must be unique: "Auctionite" .. prefix .. counter.
 local frameCounter = 0
 function Util.NextFrameName(prefix)
     frameCounter = frameCounter + 1
@@ -456,6 +456,8 @@ function ModuleMethods:NewComponent(name, opts)
         isEnabled        = false,
         callbackEvents   = {},
         timers           = {},
+        frames           = {},
+        hooks            = {},
     }
     for key, fn in pairs(ComponentMethods) do component[key] = fn end
     nite.State[self.name][name] = nite.State[self.name][name] or {}
@@ -515,11 +517,63 @@ function ComponentMethods:NewTicker(seconds, fn, iterations)
     return StartTimer(self, seconds, fn, iterations)
 end
 
+-- WARN: WoW cannot delete a frame or remove a hook before /reload, so off means hidden and inactive.
+-- Owned frames are hidden on disable; the ones the core hid are shown again on enable, before OnEnable.
+-- A hidden frame still gets its RegisterEvent events: use self:RegisterCallback for events instead.
+function ComponentMethods:OwnFrame(frame)
+    if self.frames[frame] == nil then
+        self.frames[frame] = false
+        if not self.isEnabled and frame:IsShown() then frame:Hide() end
+    end
+    return frame
+end
+
+-- WARN: one real hook per component, object and method, installed on the first call. A later call
+-- replaces the handler, so calling this from OnEnable does not stack hooks. The handler runs as
+-- fn(component, ...) only while the component is enabled.
+local function InstallHook(component, key, target, name, fn, install)
+    local hooks = component.hooks[target]
+    if not hooks then
+        hooks = {}
+        component.hooks[target] = hooks
+    end
+    local installed = hooks[key .. name] ~= nil
+    hooks[key .. name] = fn
+    if installed then return end
+    install(target, name, function(...)
+        if component.isEnabled then safecall(hooks[key .. name], component, ...) end
+    end)
+end
+
+function ComponentMethods:Hook(object, method, fn)
+    assert(type(object) == "table" and type(object[method]) == "function",
+        "Auctionite: " .. self.fullName .. ":Hook needs an object and the name of one of its methods")
+    InstallHook(self, "method:", object, method, fn, hooksecurefunc)
+end
+
+function ComponentMethods:HookScript(frame, script, fn)
+    InstallHook(self, "script:", frame, script, fn, function(f, name, hook) f:HookScript(name, hook) end)
+end
+
 local function ReleaseComponent(component)
     for event in pairs(component.callbackEvents) do nite:UnregisterCallback(event, component) end
     wipe(component.callbackEvents)
     for handle in pairs(component.timers) do handle.timer:Cancel() end
     wipe(component.timers)
+    for frame in pairs(component.frames) do
+        local shown = frame:IsShown() and true or false
+        component.frames[frame] = shown
+        if shown then frame:Hide() end
+    end
+end
+
+local function RestoreFrames(component)
+    for frame, hidden in pairs(component.frames) do
+        if hidden then
+            component.frames[frame] = false
+            frame:Show()
+        end
+    end
 end
 
 function ModuleMethods:GetComponent(name)
@@ -601,6 +655,7 @@ function nite:EnableComponent(component)
     component.isEnabled = true
     component.waitingForDeps = nil
     if component.toggleable then component.config.Enabled = true end
+    RestoreFrames(component)
     if component.OnEnable then safecall(component.OnEnable, component) end
     self:Fire("ComponentEnabled", component.fullName)
     for _, other in ipairs(self.ComponentOrder) do
