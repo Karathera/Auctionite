@@ -99,8 +99,11 @@ function Gallery:Toggle()
     self.window:SetShown(not self.window:IsShown())
 end
 
+-- WARN: Attached is declared by AuctioniteAuctions; when that module is not installed the message does not
+-- exist and registering it would assert.
 function Gallery:OnEnable()
-    self:RegisterCallback("Attached", function()
+    if not nite.Available.Auctions then return end
+    self:RegisterMessage("Attached", function()
         if self.tree then self.tree:SetNodes(categoryNodes()) end
     end)
 end

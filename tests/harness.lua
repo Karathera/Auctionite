@@ -15,7 +15,7 @@ function H.NewPeer(name, opts)
   local FrameMeta = { __index = function(_, k) if type(k) == "string" and k:match("^%u") then return noop end end }
   local function NewFrame()
     local f = setmetatable({ events = {}, scripts = {}, shown = true }, FrameMeta)
-    function f:RegisterEvent(e) self.events[e] = true end
+    function f:RegisterEvent(e) assert(not e:match("^UNKNOWN_"), "unknown event " .. e) self.events[e] = true end
     function f:UnregisterEvent(e) self.events[e] = nil end
     function f:SetScript(k, fn) self.scripts[k] = fn end
     function f:HookScript(k, fn)
@@ -46,7 +46,7 @@ function H.NewPeer(name, opts)
     return f
   end
   env.FireEvent = function(e, ...) for _, f in ipairs(frames) do if f.events[e] and f.scripts.OnEvent then f.scripts.OnEvent(f, e, ...) end end end
-  -- opts.addons: { name=, module=, lod=, enabled=, loadOn=, commands=, deps={} } in load order
+  -- opts.addons: { name=, module=, lod=, enabled=, loadOn=, commands=, messages=, deps={} } in load order
   local addons = opts.addons or {}
   local loaded = { Auctionite = true }
   env.loadedAddOns = loaded
@@ -67,6 +67,8 @@ function H.NewPeer(name, opts)
       if f == "X-Auctionite-Module" then return a.module end
       if f == "X-Auctionite-LoadOn" then return a.loadOn end
       if f == "X-Auctionite-Commands" then return a.commands end
+      -- messages fall back to the real toc, so the tests use what the module declares
+      if f == "X-Auctionite-Messages" then return a.messages or H.TocField(a.name, f) end
     end,
     GetNumAddOns = function() return #addons end,
     GetAddOnInfo = function(n) local a = find(n) if a then return a.name, a.name, "", true end end,
@@ -142,6 +144,14 @@ function H.NewPeer(name, opts)
   env.Name = name
   H.peers[name] = env
   return env
+end
+
+function H.TocField(addon, field)
+  local f = io.open(root .. addon .. "/" .. addon .. ".toc")
+  if not f then return nil end
+  local text = f:read("*a")
+  f:close()
+  return text:match("\n## " .. field:gsub("%-", "%%-") .. ":%s*([^\r\n]*)")
 end
 
 function H.Deliver()

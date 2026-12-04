@@ -44,5 +44,5 @@ function ScanData:Merge(realmKey, itemKey, time, price, quantity)
 end
 
 function ScanData:NotifyUpdated(realmKey, count, source)
-    nite:Fire("ScanDataUpdated", realmKey, count, source or addonName)
+    nite:SendMessage("ScanDataUpdated", realmKey, count, source or addonName)
 end

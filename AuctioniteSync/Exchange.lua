@@ -386,7 +386,7 @@ end
 -- Lifecycle
 ---------------------------------------------------------------------------
 
-local CALLBACKS = { "CHAT_MSG_ADDON", "GROUP_ROSTER_UPDATE" }
+local EVENTS = { "CHAT_MSG_ADDON", "GROUP_ROSTER_UPDATE" }
 
 function Exchange:OnEnable()
     self.RealmKey = nite.Util.GetRealmKey()
@@ -398,10 +398,10 @@ function Exchange:OnEnable()
         RegisterAddonMessagePrefix(P.Prefix)
         self.PrefixRegistered = true
     end
-    for _, event in ipairs(CALLBACKS) do
-        self:RegisterCallback(event, self[event])
+    for _, event in ipairs(EVENTS) do
+        self:RegisterEvent(event, self[event])
     end
-    self:RegisterCallback("ScanDataUpdated", self.OnScanDataUpdated)
+    self:RegisterMessage("ScanDataUpdated", self.OnScanDataUpdated)
 
     self:NewTicker(PUMP_INTERVAL, self.Pump)
     self.AnnounceTicker = self:NewTicker(self.config.AnnounceInterval, self.Announce)

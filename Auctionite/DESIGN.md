@@ -98,18 +98,26 @@ Rows of `ScrollTable` and `TreeGroup` are created by Blizzard's ScrollBox pool a
 
 ### 5.2 Modules register themselves
 
-A module's first file calls `Auctionite:RegisterModule(addonName)`, which creates `Auctionite.Module[Name]`. Its files then add components with `module:NewComponent(name, opts)`. Modules only use the core's registration functions and callbacks; they never replace core functions or other modules' commands (`RegisterCommand` refuses a name that is taken), which is what "hook into Auctionite safely" means here.
+A module's first file calls `Auctionite:RegisterModule(addonName)`, which creates `Auctionite.Module[Name]`. Its files then add components with `module:NewComponent(name, opts)`. Modules only use the core's registration functions, events and messages; they never replace core functions or other modules' commands (`RegisterCommand` refuses a name that is taken), which is what "hook into Auctionite safely" means here.
 
 ### 5.3 Loading modules
 
-- **Discovery:** a module is an addon whose name starts with `Auctionite` and whose toc has `## X-Auctionite-Module: 1`. The core scans the addon list for both. The name prefix alone would let a foreign `Auctionite...` addon be loaded by the load triggers.
+- **Discovery:** a module is an addon whose name starts with `Auctionite` and whose toc has `## X-Auctionite-Module: 1`. The core scans the addon list for both.
 - **Always loaded by default;** load-on-demand where it makes sense: AuctioniteFrame and AuctioniteCharts load when something needs them, AuctioniteAuctions when the Auction House opens, AuctioniteSync right after AuctioniteAuctions (it needs its scan data).
-- **Triggers live in the module's toc** (`## X-Auctionite-LoadOn:`): ALL_CAPS tokens are events, other tokens are addons whose `ADDON_LOADED` triggers the load. Adding a module never touches the core. A load-on-demand module without triggers follows the core setting `ModuleLoadPolicy`.
-- **Commands are declared in the toc too** (`## X-Auctionite-Commands:`), so typing `/nite show` loads AuctioniteFrame and then runs the command it registers.
+- **What a module offers is declared in its toc** (see Toc fields below), so the core knows it before the module loads.
 - **One initialization path:** `ModuleLoaded` is idempotent and is reached both from `LoadModule` and from the client's `ADDON_LOADED`, so the design does not depend on whether `ADDON_LOADED` is dispatched inside `LoadAddOn`.
 - **No nested loads:** a load triggered by another addon's `ADDON_LOADED` (AuctioniteSync after AuctioniteAuctions) waits one frame, because that event can arrive while the client is still inside `LoadAddOn`.
 - **Bad dependencies stay local:** a component with an unknown or circular dependency, or an always-on component that depends on a toggleable one, is reported and skipped instead of asserting, which would abort `ADDON_LOADED` handling for every module.
 - **Option mistakes fail at the call.** `NewComponent` asserts on an unknown option key, on `enabledByDefault = false` without `toggleable`, and on `Enabled` in `defaults`. These are visible in the call itself, so the Lua error points at the line that made them.
+
+#### Toc fields
+
+The core reads these from every installed module at login, loaded or not.
+
+- `## X-Auctionite-Module: 1` marks the addon as a module. Why: the `Auctionite` name prefix alone would let a foreign `Auctionite...` addon be loaded by the load triggers.
+- `## X-Auctionite-LoadOn:` lists load triggers: ALL_CAPS tokens are events, other tokens are addons whose `ADDON_LOADED` triggers the load. A load-on-demand module without triggers follows the core setting `ModuleLoadPolicy`. Why: the triggers stay with the module, so adding a module never touches the core.
+- `## X-Auctionite-Commands:` lists the module's commands. Why: typing `/nite show` loads AuctioniteFrame and then runs the command it registers, and `help` lists commands of modules that are not loaded yet.
+- `## X-Auctionite-Messages:` lists the messages the module sends. Registering or sending a name no one declared asserts; a name declared by two modules is reported and the first is kept. Why: a listener can load before the sender or without it (Gallery listens for AuctionFrame's `Attached`), so names declared in Lua would come too late to tell a typo from a message of a module that has not loaded.
 - **Failure is quiet:** a failed load is printed once and not retried automatically; a disabled module is not reported.
 - **Unloading does not exist** in the client: a loaded addon stays loaded until `/reload`. Disabling its components is how a loaded module is made inert.
 
@@ -123,8 +131,8 @@ Components keep the full lifecycle from v0.2.0:
 - **Only user choices are saved.** Disabling a component switches its dependants off without saving that; they wait for the dependency and come back with it. A command whose component is off says so instead of printing help.
 - **Settings take effect at once:** a component that caches settings defines `ApplyConfig`, called after a reset or a `/nite config` change. Changes that need a `/reload` (the module load policy) say so.
 - **Commands** registered with a component as owner exist only while it is enabled.
-- **The core cleans up callbacks and timers.** A component registers them in `OnEnable` with `self:RegisterCallback`, `self:After` and `self:NewTicker`. They run only while it is enabled, and the core removes them on disable, including a disable cascaded from a dependency. `OnDisable` only undoes other work (hiding frames, clearing caches). A forgotten unregister cannot leave a disabled component running.
-- **Off hides built UI.** WoW cannot delete a frame or remove a hook before `/reload`, so a component that is off is hidden and inactive. It hands its frames to the core with `self:OwnFrame(frame)`; the core hides them on disable and shows the ones it hid again on enable, before `OnEnable`. Hooks on Blizzard frames go through `self:Hook(object, method, fn)` and `self:HookScript(frame, script, fn)`: one real hook per component and target, installed on the first call, and the handler runs only while the component is enabled. Tab builders draw into a panel the registering component owns, so turning Tabs off hides its tab content and leaves the containers. A hidden frame still gets events registered with `frame:RegisterEvent`, so components use `self:RegisterCallback` for events.
+- **The core cleans up handlers and timers.** A component registers them in `OnEnable` with `self:RegisterEvent`, `self:RegisterMessage`, `self:After` and `self:NewTicker`. They run only while it is enabled, and the core removes them on disable, including a disable cascaded from a dependency. `OnDisable` only undoes other work (hiding frames, clearing caches). A forgotten unregister cannot leave a disabled component running.
+- **Off hides built UI.** WoW cannot delete a frame or remove a hook before `/reload`, so a component that is off is hidden and inactive. It hands its frames to the core with `self:OwnFrame(frame)`; the core hides them on disable and shows the ones it hid again on enable, before `OnEnable`. Hooks on Blizzard frames go through `self:Hook(object, method, fn)` and `self:HookScript(frame, script, fn)`: one real hook per component and target, installed on the first call, and the handler runs only while the component is enabled. Tab builders draw into a panel the registering component owns, so turning Tabs off hides its tab content and leaves the containers. A hidden frame still gets events registered with `frame:RegisterEvent`, so components use `self:RegisterEvent` instead.
 
 | Component | Toggleable | Default | Why |
 |---|---|---|---|
@@ -139,9 +147,16 @@ Components keep the full lifecycle from v0.2.0:
 | `Charts.Chart` | no | on | Library. |
 | `Sync.Exchange` | yes | on | Network activity must be switchable without disabling the addon. |
 
-### 5.5 Callbacks and events
+### 5.5 Events and messages
 
-One event frame in the core serves everything. `RegisterCallback` accepts WoW events (ALL_CAPS, registered through `pcall`, so an event a client does not know does not error) and Auctionite events (anything else). Handlers run through `SafeCall` over a snapshot, so one failing handler cannot break the others.
+Two channels:
+
+- **Events** are WoW's: `RegisterEvent(event, fn, owner?)`. One event frame in the core registers them through `pcall`, and `RegisterEvent` returns `false` when a client does not have the event, so code can branch per client.
+- **Messages** are Auctionite's: `RegisterMessage(name, fn, owner?)` and `SendMessage(name, ...)`. Names are declared by the core or in the sending module's toc.
+
+Why two channels: one `RegisterCallback` for both told them apart by casing, so a typo in a message name never fired and gave no error, and `Fire` could fake a WoW event. Now each call says which kind it is, and an undeclared message name asserts.
+
+Handlers are called as `fn(owner, ...)` with an owner, else `fn(...)`; they get the arguments only. They run through `SafeCall` over a snapshot, so one failing handler cannot break the others.
 
 ### 5.6 The slash command
 
@@ -242,7 +257,8 @@ Your starting point for the Charts feature.
 | A load-on-demand AuctioniteConfig module filled a Settings category the core registered. | AuctioniteConfig merged into the core (`Config.lua`). |
 | AuctioniteSync always loaded. | Loads right after AuctioniteAuctions. |
 | Overlay component `Frame`. | `AuctionFrame` (AuctioniteFrame is now a module). |
-| Each component unregistered its own callbacks and cancelled its own timers, or checked `isEnabled` in every handler. | `self:RegisterCallback`, `self:After`, `self:NewTicker`; the core removes them on disable (redesign step 3). |
+| Each component unregistered its own callbacks and cancelled its own timers, or checked `isEnabled` in every handler. | `self:RegisterEvent`, `self:RegisterMessage`, `self:After`, `self:NewTicker`; the core removes them on disable (redesign step 3). |
+| One `RegisterCallback` for WoW and Auctionite events, told apart by ALL_CAPS; `Fire` sent either. | `RegisterEvent` for WoW events; `RegisterMessage` / `SendMessage` for messages declared in `## X-Auctionite-Messages` (redesign step 3). |
 | Each component hid its own frames in `OnDisable` (Tabs did not) and checked `isEnabled` in its hooks. | `self:OwnFrame`, `self:Hook`, `self:HookScript`; the core hides and silences them on disable (redesign step 3). |
 | Component options were not checked: typos were ignored, and an always-on component could depend on a toggleable one and be switched off by its cascade. | `NewComponent` asserts on option mistakes; the dependency sort skips an always-on component with a toggleable dependency (redesign step 3). |
 | Every addon named `Auctionite<Name>` was a module. | The name prefix and `## X-Auctionite-Module: 1` in the toc (redesign step 3). |

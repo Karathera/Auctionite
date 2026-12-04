@@ -224,6 +224,7 @@ nite.ModulePrefix = "Auctionite"
 nite.ModuleField  = "X-Auctionite-Module"
 nite.LoadOnField  = "X-Auctionite-LoadOn"
 nite.CommandField = "X-Auctionite-Commands"
+nite.MessageField = "X-Auctionite-Messages"
 
 local CFG_VERSION = 1
 
@@ -299,7 +300,7 @@ function nite:ResetConfig(moduleName, componentName)
         end
         if componentName and not module.Components[componentName] then return false end
     end
-    self:Fire("ConfigReset", moduleName or addonName, componentName)
+    self:SendMessage("ConfigReset", moduleName or addonName, componentName)
     return true
 end
 
@@ -307,27 +308,26 @@ end
 -- Callbacks and events
 ---------------------------------------------------------------------------
 
-local callbacks = {}
-local registeredEvents = {}
+-- WARN: two channels. Events are WoW's, sent by the client to the event frame; messages are Auctionite's,
+-- sent with SendMessage. A message name must be declared (the core's list below, or a module's
+-- ## X-Auctionite-Messages), so a typo on either side asserts instead of never firing.
+local events, messages = {}, {}
+local knownEvents = {}
 local eventFrame = CreateFrame("Frame", "AuctioniteEventFrame")
 
--- WARN: RegisterEvent errors on event names a client does not know, hence the pcall.
-function nite:RegisterEvent(event)
-    if registeredEvents[event] == nil then
-        registeredEvents[event] = pcall(eventFrame.RegisterEvent, eventFrame, event) and true or false
-    end
-    return registeredEvents[event]
+nite.Messages = {}
+for _, name in ipairs({ "Initialized", "ModuleLoaded", "ComponentEnabled", "ComponentDisabled",
+                        "ConfigChanged", "ConfigReset", "StateChanged" }) do
+    nite.Messages[name] = addonName
 end
 
-function nite:RegisterCallback(event, fn, owner)
-    assert(type(event) == "string" and type(fn) == "function", "RegisterCallback(event, fn [, owner])")
-    callbacks[event] = callbacks[event] or {}
-    table.insert(callbacks[event], { fn = fn, owner = owner })
-    if event:match("^[A-Z][A-Z0-9_]+$") then self:RegisterEvent(event) end
+local function AddHandler(channel, name, fn, owner)
+    channel[name] = channel[name] or {}
+    table.insert(channel[name], { fn = fn, owner = owner })
 end
 
-function nite:UnregisterCallback(event, fnOrOwner)
-    local list = callbacks[event]
+local function RemoveHandlers(channel, name, fnOrOwner)
+    local list = channel[name]
     if not list then return end
     for i = #list, 1, -1 do
         if list[i].fn == fnOrOwner or list[i].owner == fnOrOwner then
@@ -339,14 +339,49 @@ end
 
 -- WARN: iterates a snapshot because handlers may (un)register while being called; an entry removed during
 -- the loop (for example by a handler that disables a component) is skipped.
-function nite:Fire(event, ...)
-    local list = callbacks[event]
+local function Dispatch(channel, name, ...)
+    local list = channel[name]
     if not list then return end
     for _, cb in ipairs(Util.ShallowCopy(list)) do
         if not cb.removed then
             if cb.owner ~= nil then safecall(cb.fn, cb.owner, ...) else safecall(cb.fn, ...) end
         end
     end
+end
+
+-- WARN: RegisterEvent errors on event names a client does not know, hence the pcall. The handler is kept
+-- either way; the return value tells the caller whether this client has the event.
+function nite:RegisterEvent(event, fn, owner)
+    assert(type(event) == "string" and type(fn) == "function", "RegisterEvent(event, fn [, owner])")
+    AddHandler(events, event, fn, owner)
+    if knownEvents[event] == nil then
+        knownEvents[event] = pcall(eventFrame.RegisterEvent, eventFrame, event) and true or false
+    end
+    return knownEvents[event]
+end
+
+function nite:UnregisterEvent(event, fnOrOwner)
+    RemoveHandlers(events, event, fnOrOwner)
+end
+
+local function AssertMessage(name, method)
+    assert(type(name) == "string" and nite.Messages[name], "Auctionite: " .. method .. ": message '"
+        .. tostring(name) .. "' is not declared (## " .. nite.MessageField .. " in the sending module's toc)")
+end
+
+function nite:RegisterMessage(name, fn, owner)
+    AssertMessage(name, "RegisterMessage")
+    assert(type(fn) == "function", "RegisterMessage(name, fn [, owner])")
+    AddHandler(messages, name, fn, owner)
+end
+
+function nite:UnregisterMessage(name, fnOrOwner)
+    RemoveHandlers(messages, name, fnOrOwner)
+end
+
+function nite:SendMessage(name, ...)
+    AssertMessage(name, "SendMessage")
+    Dispatch(messages, name, ...)
 end
 
 ---------------------------------------------------------------------------
@@ -383,7 +418,7 @@ function nite:SetState(path, value)
     local old = parent[key]
     if old == value then return false end
     parent[key] = value
-    self:Fire("StateChanged", path, value, old)
+    self:SendMessage("StateChanged", path, value, old)
     return true
 end
 
@@ -466,7 +501,8 @@ function ModuleMethods:NewComponent(name, opts)
         defaults         = opts.defaults,
         description      = opts.description or "",
         isEnabled        = false,
-        callbackEvents   = {},
+        events           = {},
+        messages         = {},
         timers           = {},
         frames           = {},
         hooks            = {},
@@ -480,7 +516,7 @@ function ModuleMethods:NewComponent(name, opts)
     return component
 end
 
--- WARN: callbacks and timers registered through these methods belong to the component. They only work
+-- WARN: events, messages and timers registered through these methods belong to the component. They only work
 -- while it is enabled, so call them from OnEnable or later; the core removes all of them when the component
 -- is disabled, and OnEnable registers them again on the next enable.
 local function AssertEnabled(component, method)
@@ -488,15 +524,26 @@ local function AssertEnabled(component, method)
         .. " needs the component enabled (call it from OnEnable)")
 end
 
-function ComponentMethods:RegisterCallback(event, fn)
-    AssertEnabled(self, "RegisterCallback")
-    nite:RegisterCallback(event, fn, self)
-    self.callbackEvents[event] = true
+function ComponentMethods:RegisterEvent(event, fn)
+    AssertEnabled(self, "RegisterEvent")
+    self.events[event] = true
+    return nite:RegisterEvent(event, fn, self)
 end
 
-function ComponentMethods:UnregisterCallback(event)
-    nite:UnregisterCallback(event, self)
-    self.callbackEvents[event] = nil
+function ComponentMethods:UnregisterEvent(event)
+    nite:UnregisterEvent(event, self)
+    self.events[event] = nil
+end
+
+function ComponentMethods:RegisterMessage(name, fn)
+    AssertEnabled(self, "RegisterMessage")
+    nite:RegisterMessage(name, fn, self)
+    self.messages[name] = true
+end
+
+function ComponentMethods:UnregisterMessage(name)
+    nite:UnregisterMessage(name, self)
+    self.messages[name] = nil
 end
 
 local function StartTimer(component, seconds, fn, iterations)
@@ -531,7 +578,7 @@ end
 
 -- WARN: WoW cannot delete a frame or remove a hook before /reload, so off means hidden and inactive.
 -- Owned frames are hidden on disable; the ones the core hid are shown again on enable, before OnEnable.
--- A hidden frame still gets its RegisterEvent events: use self:RegisterCallback for events instead.
+-- A hidden frame still gets events from frame:RegisterEvent: use self:RegisterEvent instead.
 function ComponentMethods:OwnFrame(frame)
     if self.frames[frame] == nil then
         self.frames[frame] = false
@@ -568,8 +615,10 @@ function ComponentMethods:HookScript(frame, script, fn)
 end
 
 local function ReleaseComponent(component)
-    for event in pairs(component.callbackEvents) do nite:UnregisterCallback(event, component) end
-    wipe(component.callbackEvents)
+    for event in pairs(component.events) do nite:UnregisterEvent(event, component) end
+    wipe(component.events)
+    for name in pairs(component.messages) do nite:UnregisterMessage(name, component) end
+    wipe(component.messages)
     for handle in pairs(component.timers) do handle.timer:Cancel() end
     wipe(component.timers)
     for frame in pairs(component.frames) do
@@ -672,7 +721,7 @@ function nite:EnableComponent(component)
     if component.toggleable then component.config.Enabled = true end
     RestoreFrames(component)
     if component.OnEnable then safecall(component.OnEnable, component) end
-    self:Fire("ComponentEnabled", component.fullName)
+    self:SendMessage("ComponentEnabled", component.fullName)
     for _, other in ipairs(self.ComponentOrder) do
         if other.waitingForDeps and not other.isEnabled and WantsEnabled(other) then
             self:EnableComponent(other)
@@ -693,7 +742,7 @@ local function DisableDependants(self, component)
                     other.waitingForDeps = true
                     if other.OnDisable then safecall(other.OnDisable, other) end
                     ReleaseComponent(other)
-                    self:Fire("ComponentDisabled", other.fullName)
+                    self:SendMessage("ComponentDisabled", other.fullName)
                     break
                 end
             end
@@ -712,7 +761,7 @@ function nite:DisableComponent(component)
     component.isEnabled = false
     if component.OnDisable then safecall(component.OnDisable, component) end
     ReleaseComponent(component)
-    self:Fire("ComponentDisabled", component.fullName)
+    self:SendMessage("ComponentDisabled", component.fullName)
     return true
 end
 
@@ -767,7 +816,7 @@ local function GetOrCreateAvailable(name, addon)
     local info = nite.Available[name]
     if not info then
         info = { Name = name, AddOn = addon, State = Enums.ModuleState.Missing,
-                 LoadOn = { Events = {}, AddOns = {} }, Commands = {} }
+                 LoadOn = { Events = {}, AddOns = {} }, Commands = {}, Messages = {} }
         nite.Available[name] = info
     end
     return info
@@ -801,6 +850,16 @@ function nite:ScanModules()
                 table.insert(token:match("^[A-Z][A-Z0-9_]+$") and info.LoadOn.Events or info.LoadOn.AddOns, token)
             end
             info.Commands = ParseList(API.GetAddOnMetadata(addon, self.CommandField))
+            info.Messages = ParseList(API.GetAddOnMetadata(addon, self.MessageField))
+            for _, message in ipairs(info.Messages) do
+                local owner = self.Messages[message]
+                if owner and owner ~= info.Name then
+                    -- WARN: reported, not asserted: an assert here would abort ADDON_LOADED for every module.
+                    self:Error(info.Name .. " declares message " .. message .. ", already declared by " .. owner)
+                else
+                    self.Messages[message] = info.Name
+                end
+            end
             if info.LoadOnDemand and policyEvent and #info.LoadOn.Events == 0 and #info.LoadOn.AddOns == 0 then
                 info.LoadOn.Events = { policyEvent }
             end
@@ -815,7 +874,7 @@ function nite:ModuleLoaded(addon)
     if info.Loaded then return end
     info.Loaded = true
     self:InitializeComponents()
-    self:Fire("ModuleLoaded", info.Name)
+    self:SendMessage("ModuleLoaded", info.Name)
 end
 
 function nite:LoadModule(name)
@@ -862,7 +921,7 @@ function nite:RegisterLoadTriggers()
         end
     end
     for event, names in pairs(byEvent) do
-        self:RegisterCallback(event, function()
+        self:RegisterEvent(event, function()
             for _, name in ipairs(names) do AutoLoad(name) end
         end)
     end
@@ -1017,7 +1076,7 @@ function nite:Initialize()
     self:InitializeConfig()
     self:ScanModules()
     self:RegisterLoadTriggers()
-    self:Fire("Initialized")
+    self:SendMessage("Initialized")
     self:LoadTriggeredModules()
 end
 
@@ -1041,7 +1100,7 @@ eventFrame:SetScript("OnEvent", function(_, event, ...)
     elseif event == "PLAYER_LOGIN" then
         nite:OnLogin()
     end
-    nite:Fire(event, ...)
+    Dispatch(events, event, ...)
 end)
 eventFrame:RegisterEvent("ADDON_LOADED")
 eventFrame:RegisterEvent("PLAYER_LOGIN")

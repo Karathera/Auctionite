@@ -17,7 +17,7 @@ local LoadPolicyLabels = {
 
 local function SetCoreOption(key, value)
     nite:GetConfig()[key] = value
-    nite:Fire("ConfigChanged", nite.Name .. "." .. key, value)
+    nite:SendMessage("ConfigChanged", nite.Name .. "." .. key, value)
 end
 
 ---------------------------------------------------------------------------
@@ -82,7 +82,7 @@ function nite:OpenSettings()
     Settings.OpenToCategory(self.SettingsCategory:GetID())
 end
 
-nite:RegisterCallback("Initialized", function() nite:CreateSettingsPage() end)
+nite:RegisterMessage("Initialized", function() nite:CreateSettingsPage() end)
 
 ---------------------------------------------------------------------------
 -- /nite config over AuctioniteCFG
@@ -211,12 +211,12 @@ function nite:RunConfigCommand(arg)
     if value == nil then return self:Print("invalid value '" .. rest .. "' for " .. path) end
     local ok, reason = SetValue(parent, key, path, value)
     if not ok then return self:Print(path .. ": " .. tostring(reason)) end
-    self:Fire("ConfigChanged", path, value)
+    self:SendMessage("ConfigChanged", path, value)
     self:RefreshSettingsPage()
     self:Print(path .. " = " .. FormatValue(path, value))
 end
 
-nite:RegisterCallback("ConfigChanged", function(path)
+nite:RegisterMessage("ConfigChanged", function(path)
     if path == nite.Name .. ".ModuleLoadPolicy" then
         nite:Print("module load policy changes take effect after /reload")
     end
