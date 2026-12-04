@@ -13,7 +13,8 @@ CLIENTS = {
     "Retail":   ("retail",      {"mainline", "standard"}, "Mainline", "Standard", ["_Mainline", ""]),
     "Forever":  ("forever",     {"mainline", "camelot"},  "Mainline", "Camelot",  ["_Mainline", ""]),
     "Mists":    ("classic_era", {"classic", "mists"},     "Classic",  "Mists",    ["_Mists", "_Classic", ""]),
-    "Cata":     ("classic_era", {"classic", "cata"},      "Classic",  "Cata",     ["_Cata", "_Classic", ""]),
+    # INFO: Cata Classic ("classic_era", {"classic", "cata"}, "Classic", "Cata", ["_Cata", "_Classic", ""]) is not
+    # checked while its support is removed.
     "TBC":      ("classic_era", {"classic", "tbc"},       "Classic",  "TBC",      ["_TBC", "_Classic", ""]),
     "Vanilla":  ("classic_era", {"classic", "vanilla"},   "Classic",  "Vanilla",  ["_Vanilla", "_Classic", ""]),
 }

@@ -23,17 +23,19 @@ Auctionite is a toolkit for building a custom Auction House UI:
 
 ## 3. One codebase for every client
 
-Auctionite runs unchanged on **Retail, WoW Forever, Cata / MoP Classic and Classic Era and TBC Anniversary**. There are no per-client copies of any file.
+Auctionite runs unchanged on **Retail, WoW Forever, TBC Anniversary, MoP Classic and Classic Era**. There are no per-client copies of any file.
+
+- **Client priority:** Retail, Forever and TBC Anniversary are built and tested first; MoP Classic and Classic Era follow. Cata Classic is not supported: its code is removed, and `INFO:` comments mark where it was. Why: Blizzard does not provide the Cata Classic client, so it cannot be tested, and the three main clients come first.
 
 - **Wrappers:** Blizzard functions that differ between clients are resolved once, at file load, behind a wrapper. Wrappers that more than one module needs live in the core (`Auctionite.API`: addon functions, realm list, item quality colour); module-specific ones live in their component (chat in `Sync.Exchange`, the Auction House in `Auctions.AH`). There are no `pcall` chains around verified APIs.
-- **Game type:** `Auctionite.API.Client` (`Enums.GameClient`) is resolved once at load from `WOW_PROJECT_ID`: 1 `Mainline` (Retail), 2 `Vanilla` (Classic Era), 5 `TBC` (TBC Anniversary), 14 `Cata`, 18 `Forever` (`WOW_PROJECT_CAMELOT`), 19 `Mists`. Any other project leaves it `nil`. The numbers are the `WOW_PROJECT_*` values in the dumps and match the Warcraft Wiki's list. Why: the presence of a namespace does not say which system a client uses, since a client can carry part of a namespace it does not use; the game type does.
-- **Backends:** where clients differ in whole systems, a component selects a backend from the game type. `Auctions.AH` uses `C_AuctionHouse` (`Modern`) on `Mainline`, `Forever`, `Cata` and `Mists`, and the legacy Auction House API (`Legacy`) on `Vanilla` and `TBC`. An unknown game type falls back to the presence of `C_AuctionHouse`. The Legacy backend and an overlay for Blizzard's legacy `AuctionFrame` are not written yet, so on Classic Era and TBC Anniversary AuctioniteAuctions loads, warns, and leaves Blizzard's Auction House alone.
+- **Game type:** `Auctionite.API.Client` (`Enums.GameClient`) is resolved once at load from `WOW_PROJECT_ID`: 1 `Mainline` (Retail), 2 `Vanilla` (Classic Era), 5 `TBC` (TBC Anniversary), 18 `Forever` (`WOW_PROJECT_CAMELOT`), 19 `Mists`. Any other project, Cata Classic (14) included, leaves it `nil`. The numbers are the `WOW_PROJECT_*` values in the dumps and match the Warcraft Wiki's list. Why: the presence of a namespace does not say which system a client uses, since a client can carry part of a namespace it does not use; the game type does.
+- **Backends:** where clients differ in whole systems, a component selects a backend from the game type. `Auctions.AH` uses `C_AuctionHouse` (`Modern`) on `Mainline`, `Forever` and `Mists`, and the legacy Auction House API (`Legacy`) on `Vanilla` and `TBC`. An unknown game type falls back to the presence of `C_AuctionHouse`. The Legacy backend and an overlay for Blizzard's legacy `AuctionFrame` are not written yet, so on Classic Era and TBC Anniversary AuctioniteAuctions loads, warns, and leaves Blizzard's Auction House alone.
 
 ```mermaid
 flowchart TD
     P(["WOW_PROJECT_ID"]):::event --> C["API.Client, resolved at load"]:::core
     C --> D{"game type"}:::decision
-    D -->|"Mainline, Forever, Cata, Mists"| H{"C_AuctionHouse exists"}:::decision
+    D -->|"Mainline, Forever, Mists"| H{"C_AuctionHouse exists"}:::decision
     D -->|"nil: unknown project"| H
     D -->|"Vanilla, TBC"| L["AH.Backend = Legacy<br/>AH.ModernAPI = nil"]:::planned
     H -->|"yes"| M["AH.Backend = Modern<br/>AH.ModernAPI = C_AuctionHouse"]:::toggle
@@ -61,7 +63,7 @@ flowchart TD
 - **Templates are checked before release, not at runtime.** Every Blizzard template Auctionite inherits must exist in every client's dump; `tools/check-dumps.sh` checks it. Why: the templates a client has are fixed by its build, so a check against each dump before release finds a missing one before a player does, at no cost at runtime. `C_XMLUtil.GetTemplateInfo` exists in every dump, so `requires` could check templates at runtime if a template ever differs between builds of one client.
 - **A failing `OnEnable` switches its component off.** The core releases what it registered, keeps it off and shows `! error (OnEnable error)` in `/nite modules`; `/nite enable` or `/reload` tries again, a cascade does not. Why: the error was caught, but the component counted as on while half set up.
 - **Load-time safety:** code that runs when a file loads must not touch an API that some client lacks (a test caught `Enum.AuctionHouseTimeLeftBand` being indexed at load on clients without `C_AuctionHouse`).
-- **One toc per addon** with one comma-separated Interface line: `## Interface: 11509, 16001, 20506, 40402, 50500, 120107` (Classic Era, Forever, TBC Anniversary, Cata Classic, MoP Classic, Retail). The Classic Era, Forever, TBC Anniversary and Retail numbers come from the dump versions (1.15.9, 1.60.1, 2.5.6, 12.1.7); Cata and Mists have no dump of their own and are **verify in game**. The line is updated when a client patches. Whether every client accepts a comma-separated line is **verify in game** (Blizzard's tocs in the dumps carry placeholder numbers); a client that does not only shows the addons as out of date. Why: one file per addon to maintain. Per-client tocs (`_Mainline`, `_TBC`, `_Classic`, as Blizzard uses) would repeat the same file list five or six times, and no client needs a different file list yet.
+- **One toc per addon** with one comma-separated Interface line: `## Interface: 11509, 16001, 20506, 50500, 120107` (Classic Era, Forever, TBC Anniversary, MoP Classic, Retail). The Classic Era, Forever, TBC Anniversary and Retail numbers come from the dump versions (1.15.9, 1.60.1, 2.5.6, 12.1.7); Mists has no dump of its own and is **verify in game**. The line is updated when a client patches. Whether every client accepts a comma-separated line is **verify in game** (Blizzard's tocs in the dumps carry placeholder numbers); a client that does not only shows the addons as out of date. Why: one file per addon to maintain. Per-client tocs (`_Mainline`, `_TBC`, `_Classic`, as Blizzard uses) would repeat the same file list five times, and no client needs a different file list yet.
 - **Source of truth:** Blizzard-facing code is checked against the dumps in `tools/dumps/`: Retail 12.1.7, Forever 1.60.1, Classic Era 1.15.9 and TBC Anniversary 2.5.6 (`tools/check-dumps.sh`). The Classic Era and TBC Anniversary dumps are one shared classic tree with Vanilla, TBC, Cata and Mists variants and no API documentation per flavor, so which classic client has an API is **verify in game**.
 
 | Difference | Handling |
@@ -76,7 +78,7 @@ flowchart TD
 | `C_Item.GetItemInfo` vs the global | `C_Item` first (`API.GetItemInfo`). |
 | `NUM_TOTAL_EQUIPPED_BAG_SLOTS` (bags and reagent bag) only on clients with a reagent bag | `AH:GetSellableItems` falls back to `NUM_BAG_SLOTS`, which every client has. |
 | `ItemButtonMixin:SetItemButtonTexture` and `:SetItemButtonQuality` only on Retail and Forever | The globals `SetItemButtonTexture`, `SetItemButtonQuality` and `SetItemButtonCount`, which every client has; on Retail they forward to the mixin. |
-| `C_AuctionHouse.GetItemKeySampleLink` missing on Cata and Mists Classic | `AH:GetItemKeySampleLink` returns the item's base link there (no suffix or bonus IDs; `nil` until the item is cached). |
+| `C_AuctionHouse.GetItemKeySampleLink` missing on Mists Classic | `AH:GetItemKeySampleLink` returns the item's base link there (no suffix or bonus IDs; `nil` until the item is cached). |
 | `C_ChatInfo` vs globals; `SendAddonMessage` returns nothing, a boolean or `Enum.SendAddonMessageResult` | Normalized to `Enums.SyncSendResult` in `Sync.Exchange`. |
 | `C_AuctionHouse` vs the legacy Auction House API | `Auctions.AH` backend switch by game type (`API.Client`). |
 
@@ -418,7 +420,7 @@ Thin and faithful: each wrapper forwards to the `C_AuctionHouse` function of the
 ScanData owns `AuctioniteDB` and today stores one last-writer-wins entry per item. Scan and Stats will be `Scan.lua` and `Stats.lua` next to it.
 
 - **House key:** scan data is kept per realm and auction house: `AuctioniteDB.ScanData[houseKey]`, where the house key is `Util.GetRealmKey()` and the house, as in `Firemaw-Horde`. The house is `Shared` on clients with one house per realm, and `Alliance`, `Horde` or `Neutral` on clients that split houses by faction. `Auctions.AH` sets it when the Auction House opens (State `Auctions.AH.House`); before that, the player's home house is used. Why: on clients with faction houses, Alliance, Horde and neutral prices differ, and one table per realm mixed them.
-- **Which clients split houses:** Classic Era, TBC Anniversary and Forever have Alliance, Horde and neutral houses (player guides); Cata and Mists Classic are assumed to, as the original expansions did (**verify in game**). Retail has been cross-faction since Warlords of Draenor; Retail and unknown clients count as one shared house. A neutral house is detected by an auctioneer without an Alliance or Horde faction (`UnitFactionGroup("npc")`), also **verify in game**.
+- **Which clients split houses:** Classic Era, TBC Anniversary and Forever have Alliance, Horde and neutral houses (player guides); Mists Classic is assumed to, as the original expansion did (**verify in game**). Retail has been cross-faction since Warlords of Draenor; Retail and unknown clients count as one shared house. A neutral house is detected by an auctioneer without an Alliance or Horde faction (`UnitFactionGroup("npc")`), also **verify in game**.
 - **Item key:** inside a house, an item variant is one string with the same shape on every client: `itemID:itemLevel:itemSuffix:battlePetSpeciesID` with trailing zero fields dropped (`2589`, `15210:0:1185`, `82800:0:0:39`). The Modern backend builds it from Blizzard's `ItemKey` (`AH.ItemKeyToString`), the Legacy backend from the item link (`AH.ItemKeyFromLink`, link layout **verify in game**). Stats groups variants by the `itemID` prefix when it wants all of them. Why: item levels, random suffixes ("of the Bear") and battle pet species sell at different prices, and every caged pet shares one itemID; one flat string keeps Sync's index unchanged and the saved table small.
 - **Old data** under a bare realm key is left in place and no longer read. Saved variables get migrations from 1.0 on.
 
@@ -426,7 +428,7 @@ ScanData owns `AuctioniteDB` and today stores one last-writer-wins entry per ite
 flowchart TD
     Show(["AUCTION_HOUSE_SHOW"]):::event --> Split{"client splits houses"}:::decision
     Split -->|"no: Mainline, unknown"| Shared["Shared"]:::fixed
-    Split -->|"yes: Vanilla, TBC, Forever, Cata, Mists"| Npc{"UnitFactionGroup of the auctioneer"}:::decision
+    Split -->|"yes: Vanilla, TBC, Forever, Mists"| Npc{"UnitFactionGroup of the auctioneer"}:::decision
     Npc -->|"Alliance or Horde"| Faction["that faction"]:::fixed
     Npc -->|"anything else"| Neutral["Neutral"]:::fixed
     Shared & Faction & Neutral --> State[["State Auctions.AH.House"]]:::runtime
@@ -516,7 +518,7 @@ The starting point for the Charts feature.
 
 - **Not run in game.** Checked with `luac -p`, XML parsing, the plain-Lua tests in `tests/` and the Forever dump.
 - **Classic Era and TBC Anniversary:** no Auction House backend or overlay yet.
-- **Retail, Cata / MoP Classic, Classic Era:** no dump in the project; **verify in game**. The Interface numbers in the tocs must be kept current.
+- **MoP Classic:** no dump of its own in the project; **verify in game**. The Interface numbers in the tocs must be kept current.
 - **Forever and `Blizzard_AuctionHouseUI`:** its toc lists `AllowLoadGameType: mainline, cata, mists` while shipping Camelot data files; whether Forever loads it is **verify in game**.
 - **Categories need one Auction House visit** after login.
 - **Load triggers and policy** take effect after `/reload`.
@@ -549,5 +551,6 @@ The starting point for the Charts feature.
 | `Auctions.AH` chose the Modern backend whenever `C_AuctionHouse` existed; AuctionFrame required `C_AuctionHouse`. | The backend follows the game type from `WOW_PROJECT_ID` (`API.Client`); AuctionFrame requires `AH.ModernAPI` (redesign step 4). |
 | Forever was assumed to report `WOW_PROJECT_ID` 1 (Mainline); it reports 18, so it got one shared house. | `GameClient.Forever`: Modern backend, faction and neutral houses (redesign step 5). |
 | Scan data and Sync were keyed by connected realm only, mixing faction and neutral houses. | Keyed by realm and house (`AH:GetHouseKey`); Sync exchanges the home house (redesign step 5). |
-| Retail-only (v0.1.0) or Forever-only (v0.2.0) code. | One codebase for Retail, Forever, Cata / MoP Classic, Classic Era, with wrappers and an AH backend switch. |
+| Cata Classic was a supported client (game type 4, Interface 40402, Modern backend, split houses). | Removed, with `INFO:` comments where it was; Blizzard does not provide the client (redesign step 5). |
+| Retail-only (v0.1.0) or Forever-only (v0.2.0) code. | One codebase for Retail, Forever, TBC Anniversary, MoP Classic, Classic Era, with wrappers and an AH backend switch. |
 | v0.2.0: categories from item classes, tab from display mode, fallback template chains, many small files. | Checked against the Forever dump (see the v0.2.0 history in git). |

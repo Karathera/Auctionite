@@ -1,4 +1,5 @@
-## Interface: 11509, 16001, 20506, 40402, 50500, 120107
+## Interface: 11509, 16001, 20506, 50500, 120107
+# INFO: 40402 (Cata Classic) was removed from the Interface line with Cata support; add it back to restore it.
 ## Title: Auctionite |cff0F0C11[Charts]|r
 ## Notes: Auctionite module: braille chart widget sized from its parent container.
 ## Author: Karathera

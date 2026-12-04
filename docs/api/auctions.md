@@ -16,7 +16,7 @@ Load-on-demand. `## Dependencies: Auctionite, AuctioniteFrame`; `## SavedVariabl
 
 ## 1.1 Component AH (`Auctionite.Module.Auctions.AH`)
 
-Auction House wrappers. Defined in `AuctioniteAuctions/AH.lua`; no dependencies; not toggleable; exists once the AuctioniteAuctions module has loaded. `AH.Backend` (`Enums.AuctionHouseBackend`) is chosen once at load from the game type ([DESIGN.md](../../DESIGN.md#3-one-codebase-for-every-client)): `Modern` on Retail, Forever, Cata and Mists Classic, `Legacy` on Classic Era and TBC Anniversary. On `Legacy` every wrapper errors until the legacy backend exists. `AH.ModernAPI` is the `C_AuctionHouse` table on the Modern backend and `nil` on Legacy; components that need the Modern API name `Auctionite.Module.Auctions.AH.ModernAPI` in `requires`. `AH:IsSupported()` returns whether the backend is `Modern`. Every wrapper forwards to the `C_AuctionHouse` function named in its entry; argument and return types of those functions are in [blizzard-api.md](../blizzard-api.md#3-c_auctionhouse). Wrappers that need the Auction House to be open fail on the Blizzard side when it is not.
+Auction House wrappers. Defined in `AuctioniteAuctions/AH.lua`; no dependencies; not toggleable; exists once the AuctioniteAuctions module has loaded. `AH.Backend` (`Enums.AuctionHouseBackend`) is chosen once at load from the game type ([DESIGN.md](../../DESIGN.md#3-one-codebase-for-every-client)): `Modern` on Retail, Forever and Mists Classic, `Legacy` on Classic Era and TBC Anniversary. On `Legacy` every wrapper errors until the legacy backend exists. `AH.ModernAPI` is the `C_AuctionHouse` table on the Modern backend and `nil` on Legacy; components that need the Modern API name `Auctionite.Module.Auctions.AH.ModernAPI` in `requires`. `AH:IsSupported()` returns whether the backend is `Modern`. Every wrapper forwards to the `C_AuctionHouse` function named in its entry; argument and return types of those functions are in [blizzard-api.md](../blizzard-api.md#3-c_auctionhouse). Wrappers that need the Auction House to be open fail on the Blizzard side when it is not.
 
 ### 1.1.1 Structure types used by AH
 
@@ -132,7 +132,7 @@ print(AH:IsOpen())
 
 #### House key
 
-`AH.SplitHouses` is `true` on clients whose Auction Houses are split by faction (`Enums.GameClient` `Vanilla`, `TBC`, `Forever`, `Cata`, `Mists`; Cata and Mists **verify in game**). A house key is `Util.GetRealmKey()` and the house name, as in `Firemaw-Horde` or `Draenor-Shared`. Design: [DESIGN.md](../../DESIGN.md#83-scandata-scan-and-stats).
+`AH.SplitHouses` is `true` on clients whose Auction Houses are split by faction (`Enums.GameClient` `Vanilla`, `TBC`, `Forever`, `Mists`; Mists **verify in game**). A house key is `Util.GetRealmKey()` and the house name, as in `Firemaw-Horde` or `Draenor-Shared`. Design: [DESIGN.md](../../DESIGN.md#83-scandata-scan-and-stats).
 
 | Member | Returns |
 |---|---|
@@ -354,7 +354,7 @@ A link for an item in the key's results with player-applied enchants and gems st
 
 Wraps `C_AuctionHouse.GetItemKeySampleLink`.
 
-> **WARN:** Cata and Mists Classic have `C_AuctionHouse` without `GetItemKeySampleLink`. There it returns the item's base link (`Auctionite.API.GetItemInfo`): no suffix or bonus IDs, and `nil` until the client has the item data.
+> **WARN:** Mists Classic has `C_AuctionHouse` without `GetItemKeySampleLink`. There it returns the item's base link (`Auctionite.API.GetItemInfo`): no suffix or bonus IDs, and `nil` until the client has the item data.
 
 | Parameter | Type | Description |
 |---|---|---|

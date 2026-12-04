@@ -29,7 +29,8 @@ local Enums = {
       Mainline = 1,
       Vanilla  = 2,
       TBC      = 3,
-      Cata     = 4,
+      -- INFO: 4 was Cata (Cata Classic, project 14), removed while Blizzard does not provide that client.
+      -- Reuse 4 for it if Cata support returns.
       Mists    = 5,
       Forever  = 6,
    },
@@ -106,7 +107,8 @@ local PROJECT_CLIENTS = {
    [1]  = Enums.GameClient.Mainline,
    [2]  = Enums.GameClient.Vanilla,
    [5]  = Enums.GameClient.TBC,
-   [14] = Enums.GameClient.Cata,
+   -- INFO: [14] = Cata Classic (WOW_PROJECT_CATACLYSM_CLASSIC) is not mapped while its support is removed; it
+   -- reads as an unknown project.
    [18] = Enums.GameClient.Forever,
    [19] = Enums.GameClient.Mists,
 }
