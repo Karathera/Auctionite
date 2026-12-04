@@ -221,6 +221,7 @@ function nite:Error(...) self:Log(Enums.LogLevel.Error, ...) end
 nite.Name         = addonName
 nite.Version      = API.GetAddOnMetadata(addonName, "Version") or "dev"
 nite.ModulePrefix = "Auctionite"
+nite.ModuleField  = "X-Auctionite-Module"
 nite.LoadOnField  = "X-Auctionite-LoadOn"
 nite.CommandField = "X-Auctionite-Commands"
 
@@ -390,9 +391,15 @@ nite.Available      = {}
 
 local ModuleMethods = {}
 
-function nite:IsModuleAddOn(name)
+function nite:IsModuleName(name)
     return type(name) == "string" and name ~= addonName
         and name:sub(1, #self.ModulePrefix) == self.ModulePrefix and #name > #self.ModulePrefix
+end
+
+-- WARN: the name prefix alone is not enough: a foreign addon named Auctionite... would be loaded by the
+-- load triggers. A module also declares "## X-Auctionite-Module: 1" in its toc.
+function nite:IsModuleAddOn(addon)
+    return self:IsModuleName(addon) and API.GetAddOnMetadata(addon, self.ModuleField) == "1"
 end
 
 function nite:ModuleNameOf(addon)
@@ -400,7 +407,8 @@ function nite:ModuleNameOf(addon)
 end
 
 function nite:RegisterModule(addon, opts)
-    assert(self:IsModuleAddOn(addon), "Auctionite: '" .. tostring(addon) .. "' is not an Auctionite module addon")
+    assert(self:IsModuleAddOn(addon), "Auctionite: '" .. tostring(addon)
+        .. "' is not an Auctionite module (needs the Auctionite name prefix and ## " .. self.ModuleField .. ": 1)")
     local name = self:ModuleNameOf(addon)
     assert(not self.Module[name], "Auctionite: module '" .. name .. "' is already registered")
     opts = opts or {}
@@ -673,7 +681,7 @@ function nite:ModuleLoaded(addon)
 end
 
 function nite:LoadModule(name)
-    if self:IsModuleAddOn(name) then name = self:ModuleNameOf(name) end
+    if self:IsModuleName(name) then name = self:ModuleNameOf(name) end
     local info = self.Available[name]
     if not info then return false, Enums.ModuleState.Missing end
     if info.Loaded then return true, Enums.ModuleState.Loaded end

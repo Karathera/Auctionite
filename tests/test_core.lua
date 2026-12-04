@@ -33,9 +33,10 @@ local files = {
 local env = H.NewPeer("Alice", {
   files = files,
   addons = {
-    { name = "AuctioniteTest", lod = true, loadOn = "SOME_EVENT, Blizzard_Thing", commands = "testcmd" },
-    { name = "AuctioniteOff", lod = true, enabled = false },
-    { name = "AuctioniteNoTrigger", lod = true },
+    { name = "AuctioniteTest", module = "1", lod = true, loadOn = "SOME_EVENT, Blizzard_Thing", commands = "testcmd" },
+    { name = "AuctioniteOff", module = "1", lod = true, enabled = false },
+    { name = "AuctioniteNoTrigger", module = "1", lod = true },
+    { name = "AuctioniteForeign", lod = true },
   },
   cfg = { version = 1, Auctionite = { LogLevel = 3 } },
 })
@@ -49,6 +50,9 @@ assert(nite.Available.Test.State == nite.Enums.ModuleState.LoadOnDemand)
 assert(nite.Available.Off.State == nite.Enums.ModuleState.Disabled)
 assert(nite.Available.NoTrigger.LoadOn.Events[1] == "AUCTION_HOUSE_SHOW", "policy fallback")
 assert(nite.Available.Test.LoadOn.AddOns[1] == "Blizzard_Thing")
+assert(nite.Available.Foreign == nil and not nite:IsModuleAddOn("AuctioniteForeign"), "no toc field, not a module")
+assert(nite:IsModuleName("AuctioniteForeign") and not nite:IsModuleName("Auctionite"), "name prefix test")
+assert(not pcall(nite.RegisterModule, nite, "AuctioniteForeign"), "RegisterModule needs the toc field")
 
 -- slash command declared in the toc loads the module, then runs
 env.SlashCmdList.AUCTIONITE("testcmd hello")
@@ -139,6 +143,10 @@ nite:SetState("Test.Extra.Busy", false)
 assert(table.concat(changes, ",") == "Test.Extra.Busy=true<nil,Test.Extra.Busy=false<true", table.concat(changes, ","))
 assert(nite:GetState("Test.Extra.Busy") == false and Test.Extra.state.Busy == false)
 assert(nite:GetState("Nope.Missing.Key") == nil)
+
+-- the load-policy event loads modules without triggers, never a foreign addon with the prefix only
+env.FireEvent("AUCTION_HOUSE_SHOW")
+assert(env.loadedAddOns.AuctioniteNoTrigger and not env.loadedAddOns.AuctioniteForeign, "foreign addon not loaded")
 
 os.remove(testFile)
 print("core tests passed")

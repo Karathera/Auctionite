@@ -39,7 +39,7 @@ function H.NewPeer(name, opts)
     return f
   end
   env.FireEvent = function(e, ...) for _, f in ipairs(frames) do if f.events[e] and f.scripts.OnEvent then f.scripts.OnEvent(f, e, ...) end end end
-  -- opts.addons: { name=, lod=, enabled=, loadOn=, commands=, deps={} } in load order
+  -- opts.addons: { name=, module=, lod=, enabled=, loadOn=, commands=, deps={} } in load order
   local addons = opts.addons or {}
   local loaded = { Auctionite = true }
   env.loadedAddOns = loaded
@@ -57,6 +57,7 @@ function H.NewPeer(name, opts)
       local a = find(n)
       if f == "Version" then return "0.3.0" end
       if not a then return nil end
+      if f == "X-Auctionite-Module" then return a.module end
       if f == "X-Auctionite-LoadOn" then return a.loadOn end
       if f == "X-Auctionite-Commands" then return a.commands end
     end,

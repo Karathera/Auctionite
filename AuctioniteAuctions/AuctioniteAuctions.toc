@@ -7,6 +7,7 @@
 ## Version: 0.3.0
 ## Dependencies: Auctionite, AuctioniteFrame
 ## LoadOnDemand: 1
+## X-Auctionite-Module: 1
 ## SavedVariables: AuctioniteDB
 ## X-Auctionite-LoadOn: AUCTION_HOUSE_SHOW, Blizzard_AuctionHouseUI
 ## X-Auctionite-Commands: layout, state

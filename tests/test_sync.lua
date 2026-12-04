@@ -9,9 +9,9 @@ local files = {
   AuctioniteSync = { "AuctioniteSync/Protocol.lua", "AuctioniteSync/Exchange.lua" },
 }
 local addons = {
-  { name = "AuctioniteFrame", lod = true, commands = "show, gallery" },
-  { name = "AuctioniteAuctions", lod = true, deps = { "AuctioniteFrame" }, loadOn = "AUCTION_HOUSE_SHOW, Blizzard_AuctionHouseUI" },
-  { name = "AuctioniteSync", lod = true, deps = { "AuctioniteAuctions" }, loadOn = "AuctioniteAuctions", commands = "sync" },
+  { name = "AuctioniteFrame", module = "1", lod = true, commands = "show, gallery" },
+  { name = "AuctioniteAuctions", module = "1", lod = true, deps = { "AuctioniteFrame" }, loadOn = "AUCTION_HOUSE_SHOW, Blizzard_AuctionHouseUI" },
+  { name = "AuctioniteSync", module = "1", lod = true, deps = { "AuctioniteAuctions" }, loadOn = "AuctioniteAuctions", commands = "sync" },
 }
 local function Peer(n)
   local env = H.NewPeer(n, { files = files, addons = addons })

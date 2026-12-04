@@ -52,7 +52,8 @@ Defined in `Auctionite/Core.lua`. The core is not a module: it has no entry in `
 |---|---|---|
 | `Name` | `string` | `"Auctionite"`. |
 | `Version` | `string` | The `## Version` toc field, or `"dev"`. |
-| `ModulePrefix` | `string` | `"Auctionite"`; an addon named with it (other than the core) is a module. |
+| `ModulePrefix` | `string` | `"Auctionite"`: name prefix of every module. |
+| `ModuleField` | `string` | `"X-Auctionite-Module"`: toc field; a module declares it with value `1`. |
 | `LoadOnField` | `string` | `"X-Auctionite-LoadOn"`: toc field with a module's load triggers. |
 | `CommandField` | `string` | `"X-Auctionite-Commands"`: toc field with the commands a load-on-demand module provides. |
 | `Enums` | `table<string, table>` | Every loaded enum ([Enums](#9-enums)). |
@@ -183,8 +184,9 @@ nite:RegisterCallback("AUCTION_HOUSE_SHOW", Watcher.OnShow, Watcher)
 
 | Function | Description |
 |---|---|
-| `Auctionite:RegisterModule(addon, opts?)` | Called by a module's first file: registers `Auctionite.Module[Name]` (`Name` = `addon` without the `Auctionite` prefix) and returns the [module object](#3-the-module-object). `opts.description`. Asserts on a duplicate or on an addon name without the prefix. |
-| `Auctionite:IsModuleAddOn(addon)`, `Auctionite:ModuleNameOf(addon)` | Prefix test and `"AuctioniteSync"` -> `"Sync"`. |
+| `Auctionite:RegisterModule(addon, opts?)` | Called by a module's first file: registers `Auctionite.Module[Name]` (`Name` = `addon` without the `Auctionite` prefix) and returns the [module object](#3-the-module-object). `opts.description`. Asserts on a duplicate, on an addon name without the prefix, or on an addon without `## X-Auctionite-Module: 1`. |
+| `Auctionite:IsModuleAddOn(addon)` | `true` when `addon` has the name prefix and `## X-Auctionite-Module: 1`. |
+| `Auctionite:IsModuleName(name)`, `Auctionite:ModuleNameOf(addon)` | Name prefix test only, and `"AuctioniteSync"` -> `"Sync"`. |
 | `Auctionite:GetComponent(fullName)` | Component by `"Module.Component"`. |
 | `Auctionite:FindComponent(text)` | `"Module.Component"` or a component name unique across loaded modules; returns `nil, reason` when ambiguous. |
 | `Auctionite:EnableComponent(componentOrName)` | Enables after checking dependencies; saves `Enabled = true` for toggleable components; fires `ComponentEnabled`; then re-enables dependants that were waiting for it (see `DisableComponent`). Returns `ok, reason?`. |
@@ -382,7 +384,7 @@ Auctionite:RegisterCallback("ModuleLoaded", function(name) print("module loaded:
 
 ### 2.5 Loading modules
 
-Every installed addon named `Auctionite<Name>` (other than the core) is a module. `Auctionite.Available[Name]` describes it:
+Every installed addon named `Auctionite<Name>` (other than the core) with `## X-Auctionite-Module: 1` in its toc is a module. `Auctionite.Available[Name]` describes it:
 
 | `ModuleInfo` field | Type | Meaning |
 |---|---|---|
@@ -398,10 +400,12 @@ Toc fields a module may declare:
 ```
 ## Dependencies: Auctionite
 ## LoadOnDemand: 1
+## X-Auctionite-Module: 1
 ## X-Auctionite-LoadOn: AUCTION_HOUSE_SHOW, Blizzard_AuctionHouseUI
 ## X-Auctionite-Commands: layout, state
 ```
 
+- **`X-Auctionite-Module`:** required, value `1`. Without it the addon is not a module, even with the name prefix.
 - **`X-Auctionite-LoadOn`:** ALL_CAPS tokens are WoW events; other tokens are addon names whose `ADDON_LOADED` triggers the load one frame later (so `LoadAddOn` calls are never nested). A load-on-demand module without the field follows `Config.Auctionite.ModuleLoadPolicy` (`OnLogin` = `PLAYER_LOGIN`, `OnAuctionHouseShow` = `AUCTION_HOUSE_SHOW`, `Manual` = none).
 - **`X-Auctionite-Commands`:** typing one of these commands loads the module, which then registers and runs it.
 - **Modules are always loaded by default.** Load-on-demand is used where it makes sense: AuctioniteFrame, AuctioniteAuctions, AuctioniteCharts and AuctioniteSync are load-on-demand.
