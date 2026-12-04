@@ -94,18 +94,44 @@ button:SetItemKey({ itemID = 5 }, 2)
 assert(set.texture == 7 and set.quality == 3 and set.count == 2, "item button uses the globals every client has")
 
 -- a client without C_AuctionHouse: the overlay and what builds on it are unsupported, AH still runs
+local NEEDS_MODERN = "needs Auctionite.Module.Auctions.AH.ModernAPI"
 local old = H.NewPeer("Bob", {
    files = files,
    addons = { { name = "AuctioniteAuctions", module = "1" } },
    cfg = { version = 1 },
    legacyAH = true,
+   projectID = 2,
 })
 local legacy = old.Auctionite.Module.Auctions
-assert(legacy.AuctionFrame.unsupported == "needs C_AuctionHouse" and not legacy.AuctionFrame.isEnabled)
+assert(legacy.AH.Backend == old.Auctionite.Enums.AuctionHouseBackend.Legacy and legacy.AH.ModernAPI == nil)
+assert(legacy.AuctionFrame.unsupported == NEEDS_MODERN and not legacy.AuctionFrame.isEnabled)
 assert(legacy.Tabs.unsupported == "needs unsupported component Auctions.AuctionFrame" and not legacy.Tabs.isEnabled)
 assert(legacy.Debug.unsupported and legacy.AH.isEnabled, "AH runs without C_AuctionHouse")
 for _, line in ipairs(old.printed) do
    assert(not line:find("skipped", 1, true), "no error for unsupported: " .. line)
 end
+
+-- the backend follows the game type: a classic client that carries C_AuctionHouse still gets Legacy
+local function backendFor(peerName, projectID, legacyAH)
+   local peer = H.NewPeer(peerName, {
+      files = files,
+      addons = { { name = "AuctioniteAuctions", module = "1" } },
+      cfg = { version = 1 },
+      projectID = projectID,
+      legacyAH = legacyAH,
+   })
+   local module = peer.Auctionite.Module.Auctions
+   return peer.Auctionite:GetEnumKey(peer.Auctionite.Enums.AuctionHouseBackend, module.AH.Backend), module
+end
+for projectID, expected in pairs({ [1] = "Modern", [14] = "Modern", [19] = "Modern", [2] = "Legacy",
+                                   [5] = "Legacy", [99] = "Modern" }) do
+   local backend = backendFor("Q" .. projectID, projectID)
+   assert(backend == expected, "project " .. projectID .. ": " .. tostring(backend))
+end
+assert(backendFor("Q99old", 99, true) == "Legacy", "unknown game type without C_AuctionHouse")
+local _, era = backendFor("Era", 2)
+assert(era.AuctionFrame.unsupported == NEEDS_MODERN and era.Tabs.unsupported, "no overlay on the legacy backend")
+local ok, err = pcall(era.AH.IsReady, era.AH)
+assert(not ok and err:find("legacy Auction House backend", 1, true), "wrappers refuse on Legacy")
 
 print("auctions tests passed")

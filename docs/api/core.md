@@ -80,6 +80,7 @@ Blizzard functions that differ between clients, resolved once at load ([design](
 | `API.GetAutoCompleteRealms` | `C_AutoComplete.GetAutoCompleteRealms`, else the global | May be `nil`. |
 | `API.GetItemQualityColor` | `C_Item.GetItemQualityColor`, else the global | |
 | `API.GetItemInfo` | `C_Item.GetItemInfo`, else the global | Returns nothing until the client has the item data. |
+| `API.Client` | `Enums.GameClient` value from `WOW_PROJECT_ID` | `nil` for an unknown project. See [DESIGN.md](../../DESIGN.md#3-one-codebase-for-every-client). |
 
 ```lua
 local API = Auctionite.API
@@ -586,6 +587,7 @@ Enums are added with `Auctionite:AddEnums` when their file loads, so a module's 
 | `LogLevel` | `Debug` 1, `Info` 2, `Warning` 3, `Error` 4, `None` 5 | `Auctionite/Core.lua` |
 | `ModuleState` | `Missing` 0, `Disabled` 1, `Loaded` 2, `Unloaded` 3, `LoadOnDemand` 4, `Loading` 5, `Failed` 6 | `Auctionite/Core.lua` |
 | `ModuleLoadPolicy` | `Manual` 0, `OnLogin` 1, `OnAuctionHouseShow` 2 | `Auctionite/Core.lua` |
+| `GameClient` | `Mainline` 1, `Vanilla` 2, `TBC` 3, `Cata` 4, `Mists` 5 | `Auctionite/Core.lua` |
 | `AuctionDuration` | `Short` 1, `Medium` 2, `Long` 3 (also `AH.Duration`) | `AuctioniteAuctions/AH.lua` |
 | `AuctionHouseBackend` | `Modern` 1, `Legacy` 2 | `AuctioniteAuctions/AH.lua` |
 | `ChartStyle` | `Line` 0, `Scatter` 1, `Bar` 2 | `AuctioniteCharts/Chart.lua` |

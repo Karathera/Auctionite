@@ -152,6 +152,17 @@ assert(env2.AuctioniteCFG.version == 1)
 local env3 = H.NewPeer("Cara", { files = files, addons = {}, cfg = { version = 99 } })
 assert(env3.AuctioniteCFG.version == 99)
 
+-- game type from WOW_PROJECT_ID; an unknown or missing project leaves API.Client nil
+local GameClient = nite.Enums.GameClient
+for projectID, client in pairs({ [1] = GameClient.Mainline, [2] = GameClient.Vanilla, [5] = GameClient.TBC,
+                                 [14] = GameClient.Cata, [19] = GameClient.Mists, [11] = false }) do
+   local peer = H.NewPeer("P" .. projectID,
+      { files = files, addons = {}, cfg = { version = 1 }, projectID = projectID })
+   assert(peer.Auctionite.API.Client == (client or nil), "project " .. projectID)
+end
+local unset = H.NewPeer("Pnil", { files = files, addons = {}, cfg = { version = 1 }, projectID = false })
+assert(unset.Auctionite.API.Client == nil, "no WOW_PROJECT_ID")
+
 -- fix 1 + 8: a cascaded disable is not saved and the dependant returns with its dependency
 local Lib, User = Test.Lib, Test.User
 assert(Lib.isEnabled and User.isEnabled)

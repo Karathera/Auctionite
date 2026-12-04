@@ -14,15 +14,22 @@ local Auctions = nite:RegisterModule(addonName, {
 
 local AH = Auctions:NewComponent("AH", { description = "Auction House API wrappers and helpers" })
 
--- WARN: Classic Era / Anniversary have no C_AuctionHouse (legacy AuctionFrame API). The Legacy backend is
--- not implemented yet (see docs/todo.md); on those clients every wrapper errors with a clear message.
-AH.Backend = C_AuctionHouse and Enums.AuctionHouseBackend.Modern or Enums.AuctionHouseBackend.Legacy
+-- WARN: the backend follows the game type, not the presence of C_AuctionHouse: Classic Era and TBC Anniversary
+-- use the legacy AuctionFrame API whatever part of C_AuctionHouse they carry. Only an unknown game type falls
+-- back to the presence check. The Legacy backend is not implemented yet; there every wrapper errors.
+local GameClient = nite.Enums.GameClient
+local MODERN_CLIENTS = { [GameClient.Mainline] = true, [GameClient.Cata] = true, [GameClient.Mists] = true }
+local client = nite.API.Client
+local modern = C_AuctionHouse ~= nil and (client == nil or MODERN_CLIENTS[client] == true)
+AH.Backend = modern and Enums.AuctionHouseBackend.Modern or Enums.AuctionHouseBackend.Legacy
+-- WARN: nil on the Legacy backend, so components that need the Modern API name it in requires.
+AH.ModernAPI = modern and C_AuctionHouse or nil
 
 local function call(name, ...)
-   if AH.Backend ~= Enums.AuctionHouseBackend.Modern then
+   if not AH.ModernAPI then
       error("Auctionite: the legacy Auction House backend is not implemented yet (AH:" .. name .. ")", 2)
    end
-   return C_AuctionHouse[name](...)
+   return AH.ModernAPI[name](...)
 end
 
 -- WARN: these Blizzard enums are nil on clients without C_AuctionHouse.
@@ -102,7 +109,7 @@ function AH:GetItemKeyRequiredLevel(itemKey) return call("GetItemKeyRequiredLeve
 -- WARN: Cata and Mists Classic have C_AuctionHouse without GetItemKeySampleLink. There the item's base link is
 -- returned: it has no suffix or bonus IDs, and it is nil until the client has the item data.
 function AH:GetItemKeySampleLink(itemKey)
-   if self.Backend == Enums.AuctionHouseBackend.Modern and not C_AuctionHouse.GetItemKeySampleLink then
+   if self.ModernAPI and not self.ModernAPI.GetItemKeySampleLink then
       return (select(2, nite.API.GetItemInfo(itemKey.itemID)))
    end
    return call("GetItemKeySampleLink", itemKey)
