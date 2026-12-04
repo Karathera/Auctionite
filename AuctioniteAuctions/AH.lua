@@ -19,17 +19,19 @@ local AH = Auctions:NewComponent("AH", { description = "Auction House API wrappe
 -- use the legacy AuctionFrame API whatever part of C_AuctionHouse they carry. Only an unknown game type falls
 -- back to the presence check. The Legacy backend is not implemented yet; there every wrapper errors.
 local GameClient = nite.Enums.GameClient
-local MODERN_CLIENTS = { [GameClient.Mainline] = true, [GameClient.Cata] = true, [GameClient.Mists] = true }
+local MODERN_CLIENTS = { [GameClient.Mainline] = true, [GameClient.Forever] = true, [GameClient.Cata] = true,
+                         [GameClient.Mists] = true }
 local client = nite.API.Client
 local modern = C_AuctionHouse ~= nil and (client == nil or MODERN_CLIENTS[client] == true)
 AH.Backend = modern and Enums.AuctionHouseBackend.Modern or Enums.AuctionHouseBackend.Legacy
 -- WARN: nil on the Legacy backend, so components that need the Modern API name it in requires.
 AH.ModernAPI = modern and C_AuctionHouse or nil
 
--- WARN: which clients split the Auction House by faction is from memory, not the dumps: Classic Era and TBC
--- Anniversary have Alliance, Horde and neutral houses; Cata and Mists Classic are assumed to as well. Verify in game.
-local SPLIT_CLIENTS = { [GameClient.Vanilla] = true, [GameClient.TBC] = true, [GameClient.Cata] = true,
-                        [GameClient.Mists] = true }
+-- WARN: which clients split the Auction House by faction is not in the dumps. Classic Era, TBC Anniversary and
+-- Forever have Alliance, Horde and neutral houses (player guides); Cata and Mists Classic are assumed to, as
+-- the original expansions did. Retail has been cross-faction since Warlords of Draenor. Verify in game.
+local SPLIT_CLIENTS = { [GameClient.Vanilla] = true, [GameClient.TBC] = true, [GameClient.Forever] = true,
+                        [GameClient.Cata] = true, [GameClient.Mists] = true }
 AH.SplitHouses = SPLIT_CLIENTS[client] == true
 
 local HOUSE_BY_FACTION = { Alliance = Enums.AuctionHouse.Alliance, Horde = Enums.AuctionHouse.Horde }

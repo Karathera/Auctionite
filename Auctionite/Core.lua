@@ -31,6 +31,7 @@ local Enums = {
       TBC      = 3,
       Cata     = 4,
       Mists    = 5,
+      Forever  = 6,
    },
 }
 
@@ -99,13 +100,14 @@ API.GetItemInfo = (C_Item and C_Item.GetItemInfo) or _G.GetItemInfo
 
 -- WARN: the game type is read from WOW_PROJECT_ID, not from which APIs exist: a client can carry part of a
 -- namespace it does not use. The numbers are the WOW_PROJECT_* values in the Blizzard dumps; literals because
--- a missing WOW_PROJECT_* global would make a nil table key. Retail and Forever both report Mainline.
--- An unknown project leaves API.Client nil and callers fall back to feature checks.
+-- a missing WOW_PROJECT_* global would make a nil table key. Forever reports 18 (WOW_PROJECT_CAMELOT), not
+-- Mainline. An unknown project leaves API.Client nil and callers fall back to feature checks.
 local PROJECT_CLIENTS = {
    [1]  = Enums.GameClient.Mainline,
    [2]  = Enums.GameClient.Vanilla,
    [5]  = Enums.GameClient.TBC,
    [14] = Enums.GameClient.Cata,
+   [18] = Enums.GameClient.Forever,
    [19] = Enums.GameClient.Mists,
 }
 API.Client = PROJECT_CLIENTS[WOW_PROJECT_ID]
