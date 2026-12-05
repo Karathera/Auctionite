@@ -1828,22 +1828,24 @@ Debug:OnDisable()
 
 ## 1.5 Component ScanData (`Auctionite.Module.Auctions.ScanData`)
 
-Defined in `AuctioniteAuctions/ScanData.lua`. Depends on `AH`. Not toggleable. Owns `AuctioniteDB` (`version` 1), initialized in `OnInitialize` with `Auctionite:InitSavedVariable`. The planned Scan and Stats components will build on it.
+Defined in `AuctioniteAuctions/ScanData.lua`. Depends on `AH`. Not toggleable. Owns `AuctioniteDB` (`version` 2), initialized in `OnInitialize` with `Auctionite:InitSavedVariable`. The planned Scan and Stats components will build on it.
 
-Data layout: `AuctioniteDB.ScanData[houseKey][itemKey] = { Time, Price, Quantity }`, where `itemKey` is an `AH.ItemKeyToString` string (`Time` from `GetServerTime()`, `Price` in copper).
+Data layout per house: `AuctioniteDB.ScanData[houseKey] = { Local = { [itemKey] = record }, Remote = { [itemKey] = { [sender] = record } } }`, where `itemKey` is an `AH.ItemKeyToString` string, `sender` a full character name (`Name-Realm`) and a record `{ Time, Price, Quantity }` (`Time` from `GetServerTime()`, `Price` in copper). `Local` holds the player's own scans and is written only by `SetLocal`; `Remote` holds received records and is written only by `MergeRemote`, so received data never replaces a local scan. Records are replaced, never changed in place.
 
 | Member | Description |
 |---|---|
 | `ScanData.db` | `AuctioniteDB`. |
-| `ScanData.Migrations` | `AuctioniteDB` upgrade steps by from-version (empty). |
-| `ScanData:Get(houseKey?)` | The house's table (created if needed) and the house key; defaults to `AH:GetHouseKey()`. |
-| `ScanData.IsNewer(current, time, price, quantity)` | Last-writer-wins rule: newer `time`, then higher `price`, then higher `quantity`. |
-| `ScanData:Merge(houseKey, itemKey, time, price, quantity)` | Stores the observation if newer. Returns `changed` and a copy of the replaced entry. `houseKey` may be `nil`. |
+| `ScanData.Migrations` | `AuctioniteDB` upgrade steps by from-version. Before 1.0 the only step drops version 1 data (one entry per item, no sender). |
+| `ScanData:Get(houseKey?)` | The house's table `{ Local, Remote }` (created if needed) and the house key; defaults to `AH:GetHouseKey()`. Every `houseKey` argument below may be `nil` for that default. |
+| `ScanData.IsNewer(current, time, price, quantity)` | Last-writer-wins rule: `true` if `current` is `nil`, else newer `time`, then higher `price`, then higher `quantity`. |
+| `ScanData:SetLocal(houseKey, itemKey, time, price, quantity)` | Stores the player's own observation in `Local`, replacing the previous one. Returns the record. |
+| `ScanData:MergeRemote(houseKey, itemKey, sender, time, price, quantity)` | Stores a received observation in `Remote[itemKey][sender]` if it is newer (`IsNewer`) than that sender's record. Returns `stored`, `newest` (the record is now the newest of the item), and when `newest`, the previous newest record (or `nil`) and the new record. |
+| `ScanData:GetNewest(houseKey, itemKey)` | The newest record of the item across `Local` and every sender, by `IsNewer`; `nil` if none. |
+| `ScanData:GetNewestAll(houseKey)` | A new table `itemKey -> newest record`. Local records get no preference, so every peer computes the same view; preferring local data is for Stats. |
 | `ScanData:NotifyUpdated(houseKey, count, source?)` | Sends `ScanDataUpdated` once per batch. |
 
 ```lua
 local ScanData = Auctionite.Module.Auctions.ScanData
-if ScanData:Merge(nil, "2589", GetServerTime(), 1250, 20) then
-    ScanData:NotifyUpdated(Auctionite.Module.Auctions.AH:GetHouseKey(), 1, "MyScan")
-end
+ScanData:SetLocal(nil, "2589", GetServerTime(), 1250, 20)
+ScanData:NotifyUpdated(Auctionite.Module.Auctions.AH:GetHouseKey(), 1, "MyScan")
 ```

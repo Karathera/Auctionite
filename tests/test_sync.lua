@@ -21,7 +21,7 @@ local function Peer(n)
    H.Step(0)
    local m = env.Auctionite.Module
    assert(m.Frame and m.Auctions and m.Sync, "AH visit loads Frame, Auctions and Sync")
-   assert(env.AuctioniteDB.version == 1, "AuctioniteDB owned by Auctions")
+   assert(env.AuctioniteDB.version == 2, "AuctioniteDB owned by Auctions")
    assert(m.Sync.Exchange.isEnabled, "Exchange enabled")
    return env
 end
@@ -38,16 +38,16 @@ local sc = H.serverClock
 local function SD(env) return env.Auctionite.Module.Auctions.ScanData end
 local function Fill(env, from, to, timeBase, priceBase)
    local sd = SD(env)
-   for i = from, to do sd:Merge(nil, tostring(i), timeBase + i, priceBase + i * 7, i % 20 + 1) end
+   for i = from, to do sd:SetLocal(nil, tostring(i), timeBase + i, priceBase + i * 7, i % 20 + 1) end
    sd:NotifyUpdated(env.Auctionite.Module.Auctions.AH:GetHouseKey(), to - from + 1, "Scanner")
 end
 local function Same(a, b)
-   local da, db = SD(a):Get(), SD(b):Get()
+   local da, db = SD(a):GetNewestAll(), SD(b):GetNewestAll()
    for k, v in pairs(da) do local w = db[k]; if not w or w.Time ~= v.Time or w.Price ~= v.Price or w.Quantity ~= v.Quantity then return false end end
    for k in pairs(db) do if not da[k] then return false end end
    return true
 end
-local function Count(env) local n = 0 for _ in pairs(SD(env):Get()) do n = n + 1 end return n end
+local function Count(env) local n = 0 for _ in pairs(SD(env):GetNewestAll()) do n = n + 1 end return n end
 
 Fill(A, 1, 1500, sc - 5000, 100)
 Fill(B, 1001, 2000, sc - 1000, 500)
@@ -56,20 +56,38 @@ for _ = 1, 60 do H.Run(60); elapsed = elapsed + 60; if Same(A, B) and Same(B, C)
 print("converged after", elapsed, "s:", Count(A), Count(B), Count(C), "messages", H.sent)
 assert(Same(A, B) and Same(B, C))
 assert(A.Auctionite.Module.Sync.Exchange:GetIndex().count == Count(A), "index counts every entry")
-local e = SD(A):Get()["1200"]
+local e = SD(A):GetNewest(nil, "1200")
 assert(e.Time == sc - 1000 + 1200 and e.Price == 500 + 1200 * 7, "newest wins")
+-- provenance: received records never replace local scans and are kept per sender
+local houseA = SD(A):Get()
+assert(houseA.Local["1200"].Time == sc - 5000 + 1200, "Alice's own scan is kept")
+assert(houseA.Remote["1200"]["Bob-Realm"] == e, "Bob's newer record is kept under Bob")
+assert(not houseA.Local["1700"] and houseA.Remote["1700"]["Bob-Realm"], "received items go to Remote only")
+assert(not SD(C):Get().Local["1"], "Cara scanned nothing, so her Local stays empty")
+local stored, newest = SD(A):MergeRemote(nil, "1200", "Bob-Realm", e.Time - 1, 1, 1)
+assert(not stored and not newest, "an older record from the same sender is ignored")
+stored, newest = SD(A):MergeRemote(nil, "5", "Zed-Realm", sc - 6000, 1, 1)
+assert(stored and not newest and houseA.Remote["5"]["Zed-Realm"], "an older record from a new sender is kept")
+assert(SD(A):GetNewest(nil, "5") == houseA.Local["5"], "but the newest view stays on the local scan")
+houseA.Remote["5"] = nil
 
 C.SlashCmdList.AUCTIONITE("sync off")
 assert(not C.Auctionite.Module.Sync.Exchange.isEnabled and C.AuctioniteCFG.Sync.Exchange.Enabled == false)
-SD(A):Merge(nil, "99999", sc + math.floor(H.clock), 42, 1)
+SD(A):SetLocal(nil, "99999", sc + math.floor(H.clock), 42, 1)
 SD(A):NotifyUpdated("Realm-Shared", 1, "Scanner")
 H.Run(120)
-assert(SD(B):Get()["99999"], "reached Bob")
-assert(not SD(C):Get()["99999"], "Cara is off")
+assert(SD(B):GetNewest(nil, "99999"), "reached Bob")
+assert(not SD(C):GetNewest(nil, "99999"), "Cara is off")
 C.SlashCmdList.AUCTIONITE("sync on")
 C.SlashCmdList.AUCTIONITE("sync now")
 H.Run(120)
-assert(SD(C):Get()["99999"], "Cara caught up after sync on")
+assert(SD(C):GetNewest(nil, "99999"), "Cara caught up after sync on")
+SD(B):SetLocal(nil, "88888", sc + math.floor(H.clock), 7, 1)
+SD(B):NotifyUpdated("Realm-Shared", 1, "Scanner")
+H.Run(120)
+local got = SD(A):GetNewest(nil, "88888")
+assert(got and A.Auctionite.Module.Sync.Exchange.view["88888"] == got, "received records are offered on to others")
+assert(A.Auctionite.Module.Sync.Exchange.stats.Merged > 0, "stored records are counted")
 
 local function Timers(ex) local n = 0 for _ in pairs(ex.timers) do n = n + 1 end return n end
 local exA = A.Auctionite.Module.Sync.Exchange
@@ -79,7 +97,7 @@ exA:ScheduleAnnounce(5); exA:ScheduleAnnounce(5)
 assert(Timers(exA) == before + 1, "a pending announce is not scheduled twice")
 
 C.FireEvent("CHAT_MSG_ADDON", "AuctioniteSync", "D1~Realm-Shared~00~zzz,zzzzzzz,1,1", "WHISPER", "Mallory-Realm")
-assert(not SD(C):Get()["zzz"])
+assert(not SD(C):GetNewest(nil, "zzz"))
 
 -- /nite show loads AuctioniteFrame on demand in a fresh session
 local D = H.NewPeer("Dan", { files = files, addons = addons })
