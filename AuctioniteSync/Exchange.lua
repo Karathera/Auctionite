@@ -47,6 +47,11 @@ local INCOMING_TIMEOUT = 300
 -- MIN_SCAN_POINTS, so a first sync is not blocked. The floor is a guess, not measured on Retail.
 local SCAN_POINTS_FACTOR = 1.5
 local MIN_SCAN_POINTS    = 50000
+-- WARN: SHA-256 over a 7,000-point scan took about 336 ms in one frame on Forever (in game, 2026-12-05), a freeze
+-- the player feels. Hashing runs in a queue instead, about HASH_BUDGET_MS per frame and at most HASH_BATCH records,
+-- so a frame stays short even when the clock shows no time passing.
+local HASH_BUDGET_MS = 4
+local HASH_BATCH     = 200
 
 ---------------------------------------------------------------------------
 -- Addon message API
@@ -92,6 +97,9 @@ local HOME = LE_PARTY_CATEGORY_HOME
 -- complete: class key -> points of the copy that passed its hash
 -- incoming: class key -> { Points = { [itemKey] = point }, N, Count, Peers, Since }
 -- requests: scan key -> { Scanner, Local, Time, Classes = { [class] = true }, Peers, Channel }, wants for us
+-- hashJobs: queue of { Label, ScanHash, Load, Done, Points, Next, Timer }, worked through by HashStep
+-- hashingOwn: own hash key -> true while queued
+-- verifying: class key -> points of the copy whose hash is being checked
 Exchange.heard    = {}
 Exchange.holders  = {}
 Exchange.wants    = {}
@@ -103,6 +111,9 @@ Exchange.control  = {}
 Exchange.data     = {}
 Exchange.pending  = {}
 Exchange.hashes   = {}
+Exchange.hashJobs   = {}
+Exchange.hashingOwn = {}
+Exchange.verifying  = {}
 Exchange.tokens   = BURST
 Exchange.stats    = { Sent = 0, Received = 0, Merged = 0, Rejected = 0 }
 
@@ -348,30 +359,84 @@ end
 -- Announcing (Inventory)
 ---------------------------------------------------------------------------
 
--- WARN: hashing a large scan takes long enough to be felt in one frame (not measured in game yet); hashes are
--- cached per scan, class and point count, so a scan still being filled is hashed again when it grows.
+---------------------------------------------------------------------------
+-- Hashing, spread over frames
+---------------------------------------------------------------------------
+
+-- Queues one scan class to hash. load() returns its points in item key order and runs when the job reaches the
+-- front, so reading and sorting are spread over frames too; done(self, hash, points) runs once all are hashed.
+function Exchange:QueueHash(label, scanHash, load, done)
+   self.hashJobs[#self.hashJobs + 1] = { Label = label, ScanHash = scanHash, Load = load, Done = done, Next = 1 }
+   self:ScheduleHashStep()
+end
+
+function Exchange:ScheduleHashStep()
+   if self.hashTimer then return end
+   self.hashTimer = self:After(0, function()
+      self.hashTimer = nil
+      self:HashStep()
+   end)
+end
+
+function Exchange:HashStep()
+   local frame = nite:StartTimer("Sync.Exchange.HashFrame")
+   local records = 0
+   while self.hashJobs[1] and records < HASH_BATCH and frame:Elapsed() < HASH_BUDGET_MS do
+      local job = self.hashJobs[1]
+      if not job.Points then
+         job.Timer = nite:StartTimer(job.Label)
+         job.Points = job.Load()
+      end
+      local point = job.Points[job.Next]
+      if point then
+         job.ScanHash:Add(point)
+         job.Next = job.Next + 1
+         records = records + 1
+      else
+         table.remove(self.hashJobs, 1)
+         local hash = job.ScanHash:Final()
+         job.Timer:Stop()
+         job.Done(self, hash, job.Points)
+      end
+   end
+   frame:Stop()
+   if self.hashJobs[1] then self:ScheduleHashStep() end
+end
+
+-- The hash of one class of an own scan, or nil while it is queued; once the last queued own hash is done, the
+-- inventory is announced again. Hashes are cached per scan, class and point count, so a scan still being filled
+-- is hashed again when it grows.
 function Exchange:OwnHash(time, class, count)
    local key = time .. "~" .. class .. "~" .. count
    local hash = self.hashes[key]
-   if not hash then
-      local timer = nite:StartTimer("Sync.Exchange.HashScan")
-      local points = self:ScanData():GetScanPoints(self.houseKey, nil, time, class)
-      hash = P.ScanHash(self.houseKey, self.playerName, time, class, points)
-      timer:Stop()
-      self.hashes[key] = hash
-   end
-   return hash
+   if hash or self.hashingOwn[key] then return hash end
+   self.hashingOwn[key] = true
+   local houseKey = self.houseKey
+   self:QueueHash("Sync.Exchange.HashScan", P.NewScanHash(houseKey, self.playerName, time, class),
+      function() return self:ScanData():GetScanPoints(houseKey, nil, time, class) end,
+      function(_, result)
+         self.hashingOwn[key] = nil
+         self.hashes[key] = result
+         if not next(self.hashingOwn) then self:ScheduleAnnounce(0) end
+      end)
 end
 
 -- Own scans with their hashes, then the scans held of each other scanner within the caps, without hashes. Those
--- are the scans OnWant serves for others (Exchange.relayable).
+-- are the scans OnWant serves for others (Exchange.relayable). An own scan is left out until every class of it
+-- is hashed.
 function Exchange:BuildInventory()
    local own, others, held, scanners = {}, {}, {}, {}
    for _, scan in ipairs(self:ScanData():GetScans(self.houseKey, self:WindowStart())) do
       if not scan.Scanner then
-         scan.Hashes = {}
-         for class, count in pairs(scan.Classes) do scan.Hashes[class] = self:OwnHash(scan.Time, class, count) end
-         own[#own + 1] = scan
+         local hashes, ready = {}, true
+         for class, count in pairs(scan.Classes) do
+            hashes[class] = self:OwnHash(scan.Time, class, count)
+            ready = ready and hashes[class] ~= nil
+         end
+         if ready then
+            scan.Hashes = hashes
+            own[#own + 1] = scan
+         end
       elseif scan.Scanner ~= self.playerName then
          scan.Key, scan.Points = ScanKey(scan.Scanner, scan.Time), Total(scan.Classes)
          others[#others + 1] = scan
@@ -624,7 +689,8 @@ function Exchange:OnScan(peer, message)
    local classKey = ClassKey(scanKey, message.Class)
    local heard = self.heard[scanKey]
    local count = heard and heard.Counts[message.Class]
-   if not count or self.complete[classKey] == count or not self:AllowedScans()[scanKey]
+   if not count or self.complete[classKey] == count or self.verifying[classKey] == count
+      or not self:AllowedScans()[scanKey]
       or not self:WantsClass(message.Class) then
       return
    end
@@ -643,19 +709,32 @@ function Exchange:OnScan(peer, message)
    end
    if incoming.N >= count then
       self.incoming[classKey] = nil
-      self:StoreScan(heard, message.Class, incoming)
+      self:VerifyScan(heard, message.Class, incoming)
    end
 end
 
--- Stores a whole copy if it hashes like the scanner announced; a bad copy from one peer marks that peer.
-function Exchange:StoreScan(heard, class, incoming)
+-- Queues the hash check of a whole copy; StoreScan runs when it is done. Copies of the same class arriving
+-- meanwhile are ignored (OnScan checks verifying).
+function Exchange:VerifyScan(heard, class, incoming)
    local classKey = ClassKey(ScanKey(heard.Scanner, heard.Time), class)
-   local points = {}
-   for _, point in pairs(incoming.Points) do points[#points + 1] = point end
-   table.sort(points, function(a, b) return a.ItemKey < b.ItemKey end)
-   local timer = nite:StartTimer("Sync.Exchange.VerifyScan")
-   local hash = #points == incoming.Count and P.ScanHash(self.houseKey, heard.Scanner, heard.Time, class, points)
-   timer:Stop()
+   self.verifying[classKey] = incoming.Count
+   self:QueueHash("Sync.Exchange.VerifyScan", P.NewScanHash(self.houseKey, heard.Scanner, heard.Time, class),
+      function()
+         local points = {}
+         for _, point in pairs(incoming.Points) do points[#points + 1] = point end
+         table.sort(points, function(a, b) return a.ItemKey < b.ItemKey end)
+         return points
+      end,
+      function(_, hash, points)
+         self.verifying[classKey] = nil
+         self:StoreScan(heard, class, incoming, points, hash)
+      end)
+end
+
+-- Stores a whole copy if it hashes like the scanner announced; a bad copy from one peer marks that peer. A copy
+-- with more points than announced cannot match, since every record is hashed.
+function Exchange:StoreScan(heard, class, incoming, points, hash)
+   local classKey = ClassKey(ScanKey(heard.Scanner, heard.Time), class)
    if hash ~= heard.Hashes[class] then
       self.stats.Rejected = self.stats.Rejected + 1
       local peer = next(incoming.Peers)
@@ -746,7 +825,9 @@ end
 -- WARN: an addon message prefix cannot be unregistered; a disabled module just ignores its messages.
 function Exchange:OnDisable()
    self.announceTicker, self.announceTimer, self.wantTimer, self.collectTimer = nil, nil, nil, nil
-   for _, t in ipairs({ self.control, self.data, self.pending, self.wants, self.incoming, self.requests }) do
+   self.hashTimer = nil
+   for _, t in ipairs({ self.control, self.data, self.pending, self.wants, self.incoming, self.requests,
+                        self.hashJobs, self.hashingOwn, self.verifying }) do
       wipe(t)
    end
 end

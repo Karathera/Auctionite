@@ -104,7 +104,7 @@ end
 assert(Messages("S", "Alice-Realm", t1, "GUILD") > 0 and Messages("S", "Alice-Realm", t1, "WHISPER") == 0,
    "Bob and Cara both wanted Alice's scan, so it went out once on the guild channel")
 for _, label in ipairs({ "Sync.Exchange.HashScan", "Sync.Exchange.EncodeScan", "Sync.Exchange.VerifyScan",
-                         "Auctions.ScanData.BuildScanIndex" }) do
+                         "Sync.Exchange.HashFrame", "Auctions.ScanData.BuildScanIndex" }) do
    assert(A.Auctionite.Perf[label] and A.Auctionite.Perf[label].Count > 0, "debug mode times " .. label)
 end
 assert(next(B.Auctionite.Perf) == nil, "no timings recorded outside debug mode")
@@ -169,6 +169,12 @@ for i = 1, 4 do
       Auctions = 1 }
 end
 local zedHash = P.ScanHash(house, "Zed-Realm", zedTime, 7, zedPoints)
+local zedRecords = {}
+for i, point in ipairs(zedPoints) do zedRecords[i] = P.EncodeRecord(point) end
+local zedInput = table.concat({ house, "Zed-Realm", SD(C).ToB36(zedTime), SD(C).ToB36(7) }, "~") .. "~"
+   .. table.concat(zedRecords, ";")
+assert(zedHash == P.Base64(C.namespaces.AuctioniteSync.SHA256.Digest(zedInput):sub(1, P.HashBytes)),
+   "a scan hash is SHA-256 over house~scanner~time~class~ and the records joined by ;")
 local zedInventory = P.EncodeInventory(house, "Zed-Realm",
    { { Time = zedTime, Classes = { [7] = 4 }, Hashes = { [7] = zedHash } } })[1]
 Fire(C, zedInventory, "GUILD", "Mallory-Realm")
@@ -181,14 +187,23 @@ assert(Holds(C, "Zed-Realm", zedTime) == 0, "a scan whose scanner was never hear
 Fire(C, zedInventory, "GUILD", "Zed-Realm")
 assert(exC.heard["Zed-Realm~" .. zedTime].Hashes[7] == zedHash, "the scanner's own inventory is heard")
 Fire(C, P.EncodeScan(house, "Zed-Realm", zedTime, 7, forged)[1], "WHISPER", "Mallory-Realm")
+assert(exC.verifying["Zed-Realm~" .. zedTime .. "~7"] == 4 and exC.stats.Rejected == 0,
+   "a whole copy is checked in the hash queue, not at once")
+H.Step(0)
 assert(Holds(C, "Zed-Realm", zedTime) == 0 and exC.stats.Rejected == 1 and exC.rejected["Mallory-Realm"],
    "a copy that does not match the scanner's hash is rejected")
 assert(exC:PickHolder("Zed-Realm~" .. zedTime, "Zed-Realm", 7, 4) == "Zed-Realm"
    and exC:PickHolder("Zed-Realm~" .. zedTime, "Zed-Realm", 7, 4, "Zed-Realm") == "Zed-Realm",
    "the rejected peer is not asked, even when the scanner did not answer")
 Fire(C, P.EncodeScan(house, "Zed-Realm", zedTime, 7, zedPoints)[1], "WHISPER", "Ned-Realm")
-assert(Holds(C, "Zed-Realm", zedTime) == 4, "a matching copy from anyone is stored under the scanner")
+Fire(C, P.EncodeScan(house, "Zed-Realm", zedTime, 7, zedPoints)[1], "WHISPER", "Ole-Realm")
+assert(#exC.hashJobs == 1 and Holds(C, "Zed-Realm", zedTime) == 0,
+   "a copy is stored only once its hash is checked; a second copy meanwhile is not checked again")
+H.Step(0)
+assert(Holds(C, "Zed-Realm", zedTime) == 4 and not exC.verifying["Zed-Realm~" .. zedTime .. "~7"],
+   "a matching copy from anyone is stored under the scanner")
 Fire(C, P.EncodeScan(house, "Cara-Realm", zedTime, 7, zedPoints)[1], "WHISPER", "Ned-Realm")
+H.Step(0)
 assert(Holds(C, "Cara-Realm", zedTime) == 0, "copies of one's own scans are not stored")
 Fire(C, P.EncodeInventory("Realm-Horde", "Xia-Realm",
    { { Time = zedTime, Classes = { [7] = 4 }, Hashes = { [7] = zedHash } } })[1], "GUILD", "Xia-Realm")
@@ -269,8 +284,10 @@ local kimWants = 0
 for key in pairs(exC.wants) do if key:find("^Kim%-Realm~") then kimWants = kimWants + 1 end end
 assert(kimWants == 8, "only allowed scans are asked for")
 Fire(C, P.EncodeScan(house, "Kim-Realm", dayStart + 60, 7, KimPoints(dayStart + 60))[1], "WHISPER", "Kim-Realm")
+H.Step(0)
 assert(Holds(C, "Kim-Realm", dayStart + 60) == 0, "a copy of a scan over the cap is not stored")
 Fire(C, P.EncodeScan(house, "Kim-Realm", dayStart + 300, 7, KimPoints(dayStart + 300))[1], "WHISPER", "Kim-Realm")
+H.Step(0)
 assert(Holds(C, "Kim-Realm", dayStart + 300) == 4, "a copy of an allowed scan is stored")
 local sdB = SD(B)
 for i = 1, 10 do
@@ -316,6 +333,7 @@ end
 assert(quinn == 0, "a blocked scanner's scans are not offered on")
 local before = Holds(C, "Kim-Realm", dayStart + 600)
 Fire(C, P.EncodeScan(house, "Kim-Realm", dayStart + 600, 7, KimPoints(dayStart + 600))[1], "WHISPER", "Ned-Realm")
+H.Step(0)
 assert(Holds(C, "Kim-Realm", dayStart + 600) == before and before == 0, "a blocked scanner's copy is not stored")
 local heardBefore = exC.heard["Kim-Realm~" .. (dayStart + 3600)]
 Fire(C, P.EncodeInventory(house, "Kim-Realm", { { Time = dayStart + 3600, Classes = { [7] = 4 },
@@ -404,6 +422,57 @@ purgeDialog.OnCancel()
 B.SlashCmdList.AUCTIONITE("enable Blocklist.Players")
 assert(not PurgeOn(), "setting off after the test")
 H.ignored = {}
+
+-- hashing runs in a queue, about 4 ms and at most 200 records per frame; an own scan is announced once hashed
+local exQ = EX(A)
+local tQ = Now() - 20
+for i = 101, 550 do
+   SD(A):AddLocal(nil, tostring(i), { Time = tQ, MinPrice = i, MedianPrice = i, Quantity = 1, Auctions = 1 })
+end
+if exQ.announceTimer then
+   exQ.announceTimer:Cancel()
+   exQ.announceTimer = nil
+end
+local hashKey = tQ .. "~7~450"
+local tQ36 = SD(A).ToB36(tQ) .. ","
+local function Announced()
+   for _, item in ipairs(exQ.control) do if item.Text:find(tQ36, 1, true) then return item.Text end end
+   for _, m in ipairs(log) do if m.from == "Alice" and m.text:find(tQ36, 1, true) then return m.text end end
+end
+exQ:Announce()
+assert(exQ.hashingOwn[hashKey] and #exQ.hashJobs == 1 and not Announced(),
+   "an own scan is left out of the inventory until it is hashed")
+local steps = 0
+repeat
+   H.Step(0)
+   steps = steps + 1
+until not exQ.hashingOwn[hashKey] or steps > 10
+assert(steps == 3, "450 records take three frames at 200 per frame")
+local qHash = P.ScanHash(house, "Alice-Realm", tQ, 7, SD(A):GetScanPoints(nil, nil, tQ, 7))
+assert(exQ.hashes[hashKey] == qHash and exQ.announceTimer, "the queued hash is right; the inventory is announced again")
+H.Step(0)
+assert(Announced() and Announced():find(qHash, 1, true), "the own scan is announced with its hash")
+local fakeClock, realClock = 0, A.debugprofilestop
+A.debugprofilestop = function() fakeClock = fakeClock + 1 return fakeClock end
+exQ.hashes[hashKey] = nil
+exQ:OwnHash(tQ, 7, 450)
+H.Step(0)
+local hashedInFrame = exQ.hashJobs[1].Next - 1
+A.debugprofilestop = realClock
+assert(hashedInFrame > 0 and hashedInFrame < 10, "a frame stops at the time budget")
+A.SlashCmdList.AUCTIONITE("sync off")
+assert(#exQ.hashJobs == 0 and not next(exQ.hashingOwn) and not exQ.hashTimer, "turning Sync off empties the queue")
+A.SlashCmdList.AUCTIONITE("sync on")
+assert(exQ:OwnHash(tQ, 7, 450) == nil and exQ:OwnHash(tQ, 7, 450) == nil and #exQ.hashJobs == 1,
+   "hashing is queued again after Sync is back on, once per scan class")
+exQ:OwnHash(tQ, 7, 449)
+steps = 0
+repeat
+   H.Step(0)
+   steps = steps + 1
+until not next(exQ.hashingOwn) or steps > 10
+assert(exQ.hashes[hashKey] == qHash and steps == 5,
+   "the queue runs again after Sync is back on; two jobs of 450 records share one frame step of 200")
 
 local function Timers(ex) local n = 0 for _ in pairs(ex.timers) do n = n + 1 end return n end
 local exA = EX(A)

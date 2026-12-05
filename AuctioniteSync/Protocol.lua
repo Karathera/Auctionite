@@ -89,14 +89,28 @@ end
 
 -- Checksum of one scan in one item class: SHA-256 over the house, scanner, Time, class and every record sorted by
 -- item key, truncated to HashBytes, in base 64. points must be sorted by ItemKey (ScanData:GetScanPoints).
-function P.ScanHash(houseKey, scanner, time, class, points)
+-- A scan hash fed one record at a time, so hashing can be spread over frames: :Add(point) in item key order,
+-- then :Final() for the hash.
+function P.NewScanHash(houseKey, scanner, time, class)
    local ToB36 = ScanData().ToB36
    local hasher = ns.SHA256.New()
    hasher:Update(concat({ houseKey, scanner, ToB36(time), ToB36(class) }, "~") .. "~")
-   for i, point in ipairs(points) do
-      hasher:Update((i > 1 and ";" or "") .. P.EncodeRecord(point))
+   local separator = ""
+   local scanHash = {}
+   function scanHash:Add(point)
+      hasher:Update(separator .. P.EncodeRecord(point))
+      separator = ";"
    end
-   return P.Base64(hasher:Final():sub(1, P.HashBytes))
+   function scanHash:Final()
+      return P.Base64(hasher:Final():sub(1, P.HashBytes))
+   end
+   return scanHash
+end
+
+function P.ScanHash(houseKey, scanner, time, class, points)
+   local scanHash = P.NewScanHash(houseKey, scanner, time, class)
+   for _, point in ipairs(points) do scanHash:Add(point) end
+   return scanHash:Final()
 end
 
 local function ScanHeader(messageType, houseKey, ...)
