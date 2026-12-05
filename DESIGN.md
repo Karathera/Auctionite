@@ -429,10 +429,9 @@ ScanData owns `AuctioniteDB`. Scan and Stats will be `Scan.lua` and `Stats.lua` 
 - **Time series:** scan data is a time series per item and source. Each scan adds one point (`Time`, `MinPrice`, `MedianPrice`, `Quantity`, `Auctions`; `ScanData.PointFields`); a point never changes and is identified by item, source and `Time`. A series is stored as parallel arrays, one per field. Why: a scan is a snapshot in time, history is what Charts and Stats need, and immutable points let Sync ask for only what it is missing. Parallel arrays need one Lua table per field instead of one per point, so a long history takes far less memory and saved-file space. The median resists one underpriced or absurd listing; quantity and listings show how deep the market is.
 - **Retention:** a setting (`AuctioniteCFG.Auctions.ScanData.Retention`). `Tiered`, the default, keeps every point for `RawDays` (7), then the last point of each day up to `DailyDays` (90), then the last point of each week; `All` keeps every point. Thinning keeps real points, never averages, and a point the rule would drop at once is not stored. Reads take a timeframe (`ScanData:GetPoints(houseKey, itemKey, from, to)`) so callers never copy a whole series unless they ask for it. Why: saved variables load at every login, and as an unverified estimate 20,000 items scanned daily for 90 days is about 144 MB in memory; keeping real points means what remains is exact. `All` is there for players who want every scan and accept the size.
 - **Packed history:** points older than a day are sealed into one string per series (`Packed`), newest point first: the first record is the newest packed point as it is, each later record the next older point as base-36 differences (newer minus older), a difference of 0 written as nothing (`snlhds,2j1s,2kz8,6,5;1uo0,-5eg,-83o,2,2`). Points of the last day stay in the arrays. The seal age is a constant, not a setting, and does not change retention: packed points past `RawDays` are thinned to daily at the next weekly re-thin. Sealing puts the new points in front and rewrites only the old first record as differences; the rest of the string is kept. `Prune` seals at every login and re-thins packed points (unpack, thin, seal) once a week or after a retention change; a point not newer than the newest packed point unpacks its series until the next `Prune`. `GetPoints` decodes from the newest packed point and stops at the start of the timeframe, and the newest point is always in the arrays. Why: measured on the real Forever dump (7,206 items, 111 points each, projected), arrays take 75.5 MB; packing past `RawDays` took 32.0 MB, most of it the raw week still in arrays, and packing past a day 19.0 MB (packed text 8.6 MB). Adding a point stays a table insert, and a day in the arrays keeps late points of today (a second scan, a relayed point) from unpacking the series. Stats reads a recent timeframe of every item, so the newest points come first: on that data the last 7 days of every item read in 0.40 s of Lua, against 1.0 s when blocks were oldest first; the whole history of every item takes 1.4 s. Callers that read every item batch it over frames. Re-thinning decodes and encodes every block (2.9 s of Lua on that data, spread over frames), so it runs weekly; meanwhile at most a week of daily points waits to become weekly. In game on Forever, with 7,000 generated series of 111 points: arrays 103 to 108 MB of total Lua memory; packing past `RawDays` 34.7 MB, packing past a day newest first 18.3 MB. With the current layout the first `Prune` took 3.3 s of CPU over 789 frames and a re-thin 4.7 s over 1,095 frames, peak frame 7.3 ms, with no stutter, and memory did not grow across re-thins. WoW reads `tonumber(s, 36)` only up to 2^32 - 1 (checked in game on Forever), so values are parsed six digits at a time.
-- **Provenance:** each house keeps the player's own scans in `Local[itemKey]` and received points in `Remote[itemKey][sender]`. Scan writes only `Local` (`AddLocal`), Sync writes only `Remote` (`AddRemote`), and Stats reads both. Why: local scans must never be overwritten by received data, and keeping each sender apart lets Stats weight remote data lower and reject a sender whose prices are off.
-- **Newest view:** for now Sync sends and checksums only the newest point per item across `Local` and every sender (`GetNewestAll`), ordered by `IsNewer` alone; history crosses Sync once delta sync by category exists (redesign step 5 decision 4). Why: if local points were preferred, two peers would never compute the same view and their checksums would never match.
-- **Sender** is the peer a record came from. The protocol does not carry who scanned it, so a point relayed through two peers is stored under each of them: in `tests/test_sync.lua` a peer with no scans of its own keeps about 1.5 copies per item after three peers converge. Capping senders and their age is open for Sync.
-- **Old data:** `AuctioniteDB` version 1 (one entry per item, no sender) is dropped on load, and data under a bare realm key is no longer read. Saved variables get real migrations from 1.0 on.
+- **Provenance:** each house keeps the player's own scans in `Local[itemKey]` and received points in `Remote[itemKey][scanner]`, where the scanner is the character that scanned them, not the peer that relayed them. Scan writes only `Local` (`AddLocal`), Sync writes only `Remote` (`AddRemote`), and Stats reads both. Why: local scans must never be overwritten by received data, and keeping each scanner apart lets Stats weight remote data lower and reject a scanner whose prices are off.
+- **Scans:** the points of one source (`Local` or one scanner) that share a `Time` are one scan. ScanData indexes them per item class (`GetScanIndex`, `GetScans`, `GetScanPoints`) for the points younger than `RawDays`, built on first use and updated by `AddLocal` and `AddRemote`. The item class comes from `GetItemInfoInstant`, which reads the client's item database without a server query; an item the client does not know is class -1. Why: Sync lists, asks for and checks whole scans per class, and points younger than `RawDays` are never thinned, so every copy of such a scan holds the same points.
+- **Old data:** `AuctioniteDB` version 1 (one entry per item, no sender) is dropped on load, and data under a bare realm key is no longer read. `Remote` series written by 0.4.3 and older are keyed by the peer the points came from, not the scanner; they stay until thinned. Saved variables get real migrations from 1.0 on.
 
 ```mermaid
 flowchart TD
@@ -447,7 +446,7 @@ flowchart TD
     Item["AH:GetItemHouseKey<br/>an item's house"]:::core --> Commodity{"Retail commodity"}:::decision
     Commodity -->|"yes"| Region["region - Commodity"]:::fixed
     Commodity -->|"no"| Key
-    Key --> SD[("AuctioniteDB.ScanData[houseKey]<br/>Local, Remote[sender]: time series")]:::core
+    Key --> SD[("AuctioniteDB.ScanData[houseKey]<br/>Local, Remote[scanner]: time series")]:::core
     Region --> SD
     Home --> Sync(["Sync.Exchange"]):::toggle
     Home -.->|"before the first open"| Key
@@ -474,29 +473,45 @@ AuctioniteConfig was merged into the core, so settings exist from login without 
 
 ## 10. AuctioniteSync
 
-Peer-to-peer sync of AuctioniteAuctions' scan data over addon messages, with no server. Load-on-demand right after AuctioniteAuctions, because the data lives there. It is the starting point for the Sync feature.
+Peer-to-peer sync of AuctioniteAuctions' scan data over addon messages, with no server. Load-on-demand right after AuctioniteAuctions, because the data lives there.
 
-- **Merge rule:** a received point is stored under its sender (`ScanData:AddRemote`) and never replaces a local scan. What Sync sends and checksums is the newest view across `Local` and every sender; each entry is a last-writer-wins register there, so entries can arrive in any order, any number of times, and every peer converges. Entries more than 5 minutes in the future are dropped.
-- **Finding differences cheaply:** item keys hash into 256 leaves in 16 buckets; a leaf checksum is the sum of its entry hashes mod 2^32, so it does not depend on order and updates incrementally.
+- **The unit is a scan.** Sync exchanges whole scans (ScanData's scans: one scanner, one `Time`), one item class at a time, never single points. A received point is stored under its scanner (`ScanData:AddRemote`) and never replaces a local scan. Why: a scan is what a scanner produces and never changes once its points are older than the scan, so any peer holding a copy can serve it, a peer can tell what it is missing by listing scans, and a whole copy can be checked against one hash.
+- **Window:** scans from the last `WindowDays` (7), never further back than ScanData's `RawDays`. Older history stays local. Why: past `RawDays` points are thinned, so two copies of one old scan would differ and could not be checked.
+- **Inventory:** each peer announces on GUILD and PARTY/RAID the scans it holds in the window: its own with a point count and hash per item class, and those of other scanners with counts only. It announces 15 to 45 s after enabling, every `AnnounceInterval` (900 s), 60 s after a scan of its own and 30 s after its group grows.
+- **Trust comes from the scanner's hash.** A copy is stored only if it hashes like the scanner announced: SHA-256 over house, scanner, time, class and the records sorted by item key, of which 16 bytes are sent. Hashes count only from an inventory the scanner sent itself, whose sender the server stamps (believed, not checked in game). A scan whose scanner was not heard this session is not accepted. Why: any peer may pass a scan on, so data keeps flowing while its scanner is offline, but no peer can change a scan or announce one in another player's name. The hash does not catch a scanner who reports false prices in its own scan; that is for Stats (corroboration across scanners). No client API has a hash function (`C_EncodingUtil` offers compression, base 64, hex, CBOR and JSON), so SHA-256 is written in Lua on the `bit` library, and the same digest comes out whether `bit` returns signed or unsigned numbers. 16 bytes are enough against forgery of scan data and keep inventory messages short. Its speed in game is not measured yet.
+- **Asking:** 5 s after an inventory and every 30 s, a peer asks for each missing scan and class with a Want on the channel the holder announced on, naming one holder: the scanner first, else another peer holding the same number of points (only a whole copy can match the hash). A want not answered in 120 s goes to another holder. A peer that alone sent a copy that failed its hash is not asked again this session.
+- **Sending:** a holder collects the wants addressed to it for 3 s. A scan two or more peers want goes out once on the channel, so everyone who wants it reads it there; a scan one peer wants is whispered. Why: in a guild, many peers miss the same new scan, and one broadcast costs what one whisper does.
+- **Filters:** `Classes` (such as `"2,4.1"`: class 2, subclass 1 of class 4; empty for every class) and `MinItemLevel`. The class decides what is asked for; subclass and item level only narrow what is stored. An item whose level the client does not know yet is kept. Why: the hash covers a whole class, so a copy must arrive whole to be checked. A filtered copy is not a whole copy, so its holder is never asked for it.
+- **Caps:** a scanner on the player's ignore list (`C_FriendList.IsIgnored`) is skipped and messages from ignored peers are dropped; a scan with more points than 1.5 times the item keys seen in the house (at least 50,000, a guess not measured on Retail) is skipped; per scanner and server day only the newest `MaxScansPerDay` (8) scans count. Scans outside the caps are not asked for, not stored and not offered on, and `Prune` removes ignored scanners' points. Why: a guild member could otherwise fill everyone's saved variables and the message throttle with made-up scans; the ignore list is the player's own judgement, from the game. Battle.net blocks are not used because they need a Battle.net account ID, which a character name does not give.
 
 ```mermaid
 sequenceDiagram
-    participant A as Peer A
+    participant A as Scanner A
+    participant G as Guild channel
     participant B as Peer B
-    A->>B: H (GUILD, PARTY or RAID): 16 bucket sums
-    Note over B: compares bucket sums, opens a session with A
-    B->>A: L (whisper): leaf sums of each differing bucket
-    Note over A: trusts L within 120 s of its Hello, compares leaf sums
-    A->>B: R (whisper): the differing leaves
-    A->>B: D (whisper): A's entries of those leaves
-    B->>A: D (whisper): B's entries of the requested leaves
-    Note over A,B: each entry merges last-writer-wins, so both converge
+    participant C as Peer C
+    participant D as Peer D
+    A->>G: I: A's scans, count and hash per class
+    G-->>B: inventory
+    G-->>C: inventory
+    B->>G: W to A: scan, classes
+    C->>G: W to A: scan, classes
+    Note over A: two peers want the scan within 3 s
+    A->>G: S: the scan's points, class by class
+    G-->>B: points
+    G-->>C: points
+    Note over B,C: a whole copy that hashes like A announced is stored under A
+    Note over A: A logs off
+    B->>G: I: scans B holds, counts only
+    Note over D: heard A's hashes before A logged off;<br/>its want to A got no answer in 120 s
+    D->>G: W to B: A's scan
+    B->>D: S (whisper): A's scan
+    Note over D: checked against A's hash, stored under A
 ```
-- **Protocol:** prefix `AuctioniteSync`; text messages `<code><version>~<houseKey>~<payload>` with `H` (Hello, broadcast on GUILD and PARTY/RAID), `L`, `R`, `D` (whispered). A `D` record is the item key and the point's fields in `ScanData.PointFields` order, comma-separated; a record with a missing, extra or empty field is dropped. Protocol version 2 since points have five fields. `~` because `|` is the chat escape character; numbers in base 36.
+- **Protocol:** prefix `AuctioniteSync`; text messages `<code>3~<houseKey>~` followed by `~`-separated fields: `I` inventory (`scanner~time,class:count:hash,...`), `W` want (`holder~scanner~time,class,...`) and `S` scan (`scanner~time~class~itemKey,MinPrice,MedianPrice,Quantity,Auctions;...`, records without a time). Numbers are ScanData's base 36, exact above 2^32; `~` because `|` is the chat escape character. Version 3; version 2 (newest point per item, leaf checksums) is not understood any more, so 0.4.3 peers do not sync with later ones.
 - **One house:** Sync exchanges the player's home house (`AH:GetHomeHouseKey()`) and ignores messages and updates for any other house. A neutral house the player visits is scanned but not synced. Why: peers of one faction share one data set, and the home house is known from login, before any Auction House opens.
-- **Throttling:** token bucket (burst 8, 1 message per second), control before data, transfers encoded when they reach the front and capped (`MaxQueue`). Sending pauses in combat, in instances and during chat messaging lockdown.
-- **Trust:** whispers are accepted only from peers with an open session; at most `MaxSessions`. A guild or group member can still send false prices with plausible timestamps.
-- **Measured** in `tests/test_sync.lua`: three peers starting with 1,500, 1,000 and 0 entries converge in about 21 minutes; at rest the cost is one Hello per `AnnounceInterval`.
+- **Throttling:** token bucket (burst 8, 1 message per second), inventories and wants before scan transfers, transfers encoded when they reach the front and capped (`MaxQueue`). Sending pauses in combat, in instances and during chat messaging lockdown.
+- **Measured** in `tests/test_sync.lua`: three peers with two scans of 300 items each all hold both after 70 s and 52 messages. On Forever dump data protocol 2 fit about 9 records per message (24 bytes each), about 800 messages and 13 minutes per scan; protocol 3 records carry no time, so a scan takes fewer messages (estimated about 600 and 10 minutes from the record and header sizes, not measured).
 
 ## 11. AuctioniteCharts
 
@@ -564,11 +579,13 @@ The starting point for the Charts feature.
 | `Auctions.AH` chose the Modern backend whenever `C_AuctionHouse` existed; AuctionFrame required `C_AuctionHouse`. | The backend follows the game type from `WOW_PROJECT_ID` (`API.Client`); AuctionFrame requires `AH.ModernAPI` (redesign step 4). |
 | Forever was assumed to report `WOW_PROJECT_ID` 1 (Mainline); it reports 18, so it got one shared house. | `GameClient.Forever`: Modern backend, faction and neutral houses (redesign step 5). |
 | Scan data and Sync were keyed by connected realm only, mixing faction and neutral houses. | Keyed by realm and house (`AH:GetHouseKey`); Sync exchanges the home house (redesign step 5). |
-| Scan data was one last-writer-wins entry per item; received data could overwrite the player's own scans. | `Local` and `Remote[itemKey][sender]` per house; Sync writes only `Remote` and exchanges the newest view (redesign step 5). |
+| Scan data was one last-writer-wins entry per item; received data could overwrite the player's own scans. | `Local` and `Remote[itemKey][sender]` per house; Sync writes only `Remote` (redesign step 5). |
 | One record per item and source (`Time`, `Price`, `Quantity`). | A time series per item and source in parallel arrays, points `Time`, `MinPrice`, `MedianPrice`, `Quantity`, `Auctions`; Sync protocol version 2 (redesign step 5). |
 | Scan history was kept as arrays only, 99 bytes per point (75.5 MB projected for Forever). | Points older than a day packed into one delta base-36 string per series, newest first, 19.0 MB on the same data (redesign step 5). |
 | Retail commodities would have been kept per connected realm, though they trade region-wide since patch 9.2.7. | A region commodity house key, as in `US-Commodity` (redesign step 5). |
 | The realm key was empty on Forever, which has no realms, so its house key was `-Alliance`. | The region stands in for the realm, as in `US-Alliance` (found in game, redesign step 5). |
+| Sync sent the newest point per item, found differences with 256 leaf checksums, and stored points under the peer they came from, so a relayed point was stored once per relaying peer. | Sync exchanges whole scans listed by inventory, stores them under the scanner, and accepts a copy only if it matches the scanner's SHA-256 hash; protocol version 3 (redesign step 5, decisions 4 and 5). |
+| Whispers were trusted from peers with an open session, at most `MaxSessions`. | Trust comes from the scanner's hash, with caps per scanner and day and the game's ignore list (redesign step 5, decision 5). |
 | Cata Classic was a supported client (game type 4, Interface 40402, Modern backend, split houses). | Removed, with `INFO:` comments where it was; Blizzard does not provide the client (redesign step 5). |
 | Retail-only (v0.1.0) or Forever-only (v0.2.0) code. | One codebase for Retail, Forever, TBC Anniversary, MoP Classic, Classic Era, with wrappers and an AH backend switch. |
 | v0.2.0: categories from item classes, tab from display mode, fallback template chains, many small files. | Checked against the Forever dump (see the v0.2.0 history in git). |

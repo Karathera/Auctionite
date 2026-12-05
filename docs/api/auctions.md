@@ -1923,7 +1923,7 @@ Local["15550:0:693"] = {
 | `ScanData:Prune()` | Compacts every series of every house, at most `500` series and about `4` ms per frame, re-thinning packed points if `Retention` is `Tiered` and `ThinnedAt` is missing or a week old. Called by `OnEnable` and `ApplyConfig`. Timed as `Auctions.ScanData.Prune` (all frames) and `Auctions.ScanData.PruneFrame`. |
 | `ScanData:ApplyConfig()` | Clears `ThinnedAt` and runs `Prune`, so a retention change applies to packed points at once. |
 | `ScanData:GetNewest(houseKey, itemKey)` | A copy of the newest latest point of the item across `Local` and every scanner, by `IsNewer`; `nil` if none. |
-| `ScanData:GetNewestAll(houseKey)` | A new table `itemKey -> newest point`. Local points get no preference, so every peer computes the same view; preferring local data is for Stats. |
+| `ScanData:GetNewestAll(houseKey)` | A new table `itemKey -> newest point` across `Local` and every scanner, by `IsNewer`. Local points get no preference; preferring local data is for Stats. |
 | `ScanData.ItemClass(itemKey)` | The item's class ID from `API.GetItemInfoInstant` (the client's item database, no server query), cached per item ID; `-1` when the client does not know the item. |
 | `ScanData:GetScanIndex(houseKey)` | The house's scan index `{ [source] = { [Time] = { [class] = points } } }`, where `source` is `""` for `Local` or a scanner name. Built on first use from the points younger than `RawDays`; timed as `Auctions.ScanData.BuildScanIndex`. Callers must not change it. |
 | `ScanData:IndexPoint(houseKey, scanner, itemKey, time)` | Counts a stored point in the index if the index is built (`scanner` `nil` for `Local`). Called by `AddLocal` and `AddRemote`. |
