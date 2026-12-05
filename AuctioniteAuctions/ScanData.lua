@@ -315,11 +315,30 @@ end
 -- (at most PRUNE_BATCH series and about PRUNE_BUDGET_MS each) instead of in one login hitch. Unpacking costs a
 -- full decode and encode, so packed blocks are re-thinned once a week or after a retention change, not at
 -- every login.
+-- Removes the points of scanners on the player's ignore list; returns how many series it removed.
+function ScanData:DropIgnored()
+   local dropped = 0
+   for _, house in pairs(self.db.ScanData) do
+      for itemKey, scanners in pairs(house.Remote) do
+         for scanner in pairs(scanners) do
+            if nite.Util.IsIgnored(scanner) then
+               scanners[scanner] = nil
+               dropped = dropped + 1
+            end
+         end
+         if not next(scanners) then house.Remote[itemKey] = nil end
+      end
+   end
+   if dropped > 0 then self.scanIndex = nil end
+   return dropped
+end
+
 function ScanData:Prune()
    local db = self.db
    local now = GetServerTime()
    local rethin = self.config.Retention == Enums.ScanRetention.Tiered
       and (not db.ThinnedAt or now - db.ThinnedAt >= WEEK)
+   self:DropIgnored()
    local queue = {}
    EachSeries(db, function(series) queue[#queue + 1] = series end)
    local position = 1

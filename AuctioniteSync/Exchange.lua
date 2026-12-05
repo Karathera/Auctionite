@@ -12,7 +12,7 @@ local Enums = {
 nite:AddEnums(Enums)
 
 local SyncMessage = nite.Enums.SyncMessage
-local min = math.min
+local floor, max, min = math.floor, math.max, math.min
 local random = math.random
 
 local Module = nite:RegisterModule(addonName, { description = "Peer-to-peer sync of scan data" })
@@ -29,6 +29,7 @@ local Exchange = Module:NewComponent("Exchange", {
       WindowDays       = 7,
       Classes          = "",
       MinItemLevel     = 0,
+      MaxScansPerDay   = 8,
    },
 })
 
@@ -42,6 +43,10 @@ local WANT_INTERVAL    = 30
 local WANT_TIMEOUT     = 120
 local COLLECT_DELAY    = 3
 local INCOMING_TIMEOUT = 300
+-- WARN: a scan may hold at most SCAN_POINTS_FACTOR times the item keys seen in the house, and never less than
+-- MIN_SCAN_POINTS, so a first sync is not blocked. The floor is a guess, not measured on Retail.
+local SCAN_POINTS_FACTOR = 1.5
+local MIN_SCAN_POINTS    = 50000
 
 ---------------------------------------------------------------------------
 -- Addon message API
@@ -181,6 +186,66 @@ function Exchange:KeepPoint(itemKey, class)
 end
 
 ---------------------------------------------------------------------------
+-- Caps and the ignore list
+---------------------------------------------------------------------------
+
+function Exchange:IsIgnored(name)
+   return nite.Util.IsIgnored(name)
+end
+
+-- Most points a scan may hold: item keys seen in the house times SCAN_POINTS_FACTOR, at least MIN_SCAN_POINTS.
+function Exchange:ScanPointLimit()
+   local house = self:ScanData():Get(self.houseKey)
+   local keys = 0
+   for _ in pairs(house.Local) do keys = keys + 1 end
+   for itemKey in pairs(house.Remote) do
+      if not house.Local[itemKey] then keys = keys + 1 end
+   end
+   return max(MIN_SCAN_POINTS, floor(keys * SCAN_POINTS_FACTOR))
+end
+
+-- scans: { { Key, Scanner, Time, Points } }. Returns the set of keys within the caps: no ignored scanner, no
+-- more points than ScanPointLimit, and per scanner and server day the newest MaxScansPerDay scans.
+function Exchange:WithinCaps(scans)
+   local limit, groups, order = self:ScanPointLimit(), {}, {}
+   for _, scan in ipairs(scans) do
+      if scan.Points <= limit and not self:IsIgnored(scan.Scanner) then
+         local group = scan.Scanner .. "~" .. floor(scan.Time / DAY)
+         if not groups[group] then
+            groups[group] = {}
+            order[#order + 1] = group
+         end
+         table.insert(groups[group], scan)
+      end
+   end
+   local allowed = {}
+   for _, group in ipairs(order) do
+      local list = groups[group]
+      table.sort(list, function(a, b) return a.Time > b.Time end)
+      for i = 1, min(#list, self.config.MaxScansPerDay) do allowed[list[i].Key] = true end
+   end
+   return allowed
+end
+
+local function Total(classes)
+   local n = 0
+   for _, count in pairs(classes) do n = n + count end
+   return n
+end
+
+-- The heard scans within the caps; recomputed after an inventory changed what was heard.
+function Exchange:AllowedScans()
+   if not self.allowed then
+      local scans = {}
+      for scanKey, heard in pairs(self.heard) do
+         scans[#scans + 1] = { Key = scanKey, Scanner = heard.Scanner, Time = heard.Time, Points = Total(heard.Counts) }
+      end
+      self.allowed = self:WithinCaps(scans)
+   end
+   return self.allowed
+end
+
+---------------------------------------------------------------------------
 -- Send queue
 ---------------------------------------------------------------------------
 
@@ -294,15 +359,23 @@ function Exchange:OwnHash(time, class, count)
    return hash
 end
 
--- Own scans with their hashes, then the scans held of each other scanner without hashes.
+-- Own scans with their hashes, then the scans held of each other scanner within the caps, without hashes. Those
+-- are the scans OnWant serves for others (Exchange.relayable).
 function Exchange:BuildInventory()
-   local own, held, scanners = {}, {}, {}
+   local own, others, held, scanners = {}, {}, {}, {}
    for _, scan in ipairs(self:ScanData():GetScans(self.houseKey, self:WindowStart())) do
       if not scan.Scanner then
          scan.Hashes = {}
          for class, count in pairs(scan.Classes) do scan.Hashes[class] = self:OwnHash(scan.Time, class, count) end
          own[#own + 1] = scan
       elseif scan.Scanner ~= self.playerName then
+         scan.Key, scan.Points = ScanKey(scan.Scanner, scan.Time), Total(scan.Classes)
+         others[#others + 1] = scan
+      end
+   end
+   self.relayable = self:WithinCaps(others)
+   for _, scan in ipairs(others) do
+      if self.relayable[scan.Key] then
          if not held[scan.Scanner] then
             held[scan.Scanner] = {}
             scanners[#scanners + 1] = scan.Scanner
@@ -401,11 +474,17 @@ function Exchange:WantMissing()
    for key, incoming in pairs(self.incoming) do
       if now - incoming.Since > INCOMING_TIMEOUT then self.incoming[key] = nil end
    end
-   local asks, order = {}, {}
    for scanKey, heard in pairs(self.heard) do
       if heard.Time < from then
          self.heard[scanKey], self.holders[scanKey] = nil, nil
-      else
+      end
+   end
+   -- WARN: recomputed every run, so a change to the ignore list applies within WANT_INTERVAL.
+   self.allowed = nil
+   local allowed = self:AllowedScans()
+   local asks, order = {}, {}
+   for scanKey, heard in pairs(self.heard) do
+      if allowed[scanKey] then
          for class, count in pairs(heard.Counts) do
             local classKey = ClassKey(scanKey, class)
             if self:WantsClass(class) and self.complete[classKey] ~= count
@@ -469,6 +548,7 @@ function Exchange:OnInventory(peer, message, channel)
             for class, hash in pairs(scan.Hashes) do
                heard.Counts[class], heard.Hashes[class] = scan.Classes[class], hash
             end
+            self.allowed = nil
          end
          local holders = self.holders[scanKey] or {}
          self.holders[scanKey] = holders
@@ -486,7 +566,7 @@ function Exchange:OnWant(peer, message, channel)
    local isLocal = message.Scanner == self.playerName
    local from = self:WindowStart()
    for _, want in ipairs(message.Wants) do
-      if want.Time >= from then
+      if want.Time >= from and (isLocal or (self.relayable or {})[ScanKey(message.Scanner, want.Time)]) then
          local scanKey = ScanKey(message.Scanner, want.Time)
          local request = self.requests[scanKey]
          if not request then
@@ -540,7 +620,7 @@ function Exchange:OnScan(peer, message)
    local classKey = ClassKey(scanKey, message.Class)
    local heard = self.heard[scanKey]
    local count = heard and heard.Counts[message.Class]
-   if not count or self.complete[classKey] == count
+   if not count or self.complete[classKey] == count or not self:AllowedScans()[scanKey]
       or not self:WantsClass(message.Class) then
       return
    end
@@ -597,7 +677,7 @@ function Exchange:CHAT_MSG_ADDON(prefix, text, channel, sender)
    if prefix ~= P.Prefix then return end
 
    local peer = FullName(sender)
-   if peer == self.playerName then return end
+   if peer == self.playerName or self:IsIgnored(peer) then return end
    if channel ~= "WHISPER" then
       local setting = BroadcastSetting[channel]
       if not setting or not self.config[setting] then return end

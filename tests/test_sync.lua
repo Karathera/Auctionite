@@ -236,6 +236,86 @@ assert(RunUntil(200, function() return Holds(C, "Alice-Realm", t6) == 3 end), "C
 assert(Holds(B, "Alice-Realm", t6) == 0, "Bob's one-day window leaves it out")
 B.SlashCmdList.AUCTIONITE("config Sync.Exchange.WindowDays 7")
 
+-- caps: per scanner and server day the newest MaxScansPerDay scans, and no scan larger than the point limit
+local dayStart = Now() - Now() % 86400 - 86400
+local function KimPoints(t)
+   local points = {}
+   for i, point in ipairs(zedPoints) do
+      points[i] = { ItemKey = point.ItemKey, Time = t, MinPrice = point.MinPrice, MedianPrice = 71, Quantity = 1,
+         Auctions = 1 }
+   end
+   return points
+end
+local capScans = {}
+for i = 1, 10 do
+   local t = dayStart + i * 60
+   local hash = P.ScanHash(house, "Kim-Realm", t, 7, KimPoints(t))
+   capScans[i] = { Time = t, Classes = { [7] = 4 }, Hashes = { [7] = hash } }
+end
+capScans[11] = { Time = dayStart + 86400 + 60, Classes = { [7] = 60000 }, Hashes = { [7] = zedHash } }
+for _, text in ipairs(P.EncodeInventory(house, "Kim-Realm", capScans)) do Fire(C, text, "GUILD", "Kim-Realm") end
+assert(exC:ScanPointLimit() == 50000, "the point limit has a floor for a house with few item keys")
+local allowedKim = {}
+for key in pairs(exC:AllowedScans()) do
+   if key:find("^Kim%-Realm~") then allowedKim[#allowedKim + 1] = tonumber(key:match("~(%d+)$")) end
+end
+table.sort(allowedKim)
+assert(#allowedKim == 8 and allowedKim[1] == dayStart + 3 * 60 and allowedKim[8] == dayStart + 10 * 60,
+   "the eight newest scans of one day are allowed; a scan over the point limit is not")
+exC:WantMissing()
+local kimWants = 0
+for key in pairs(exC.wants) do if key:find("^Kim%-Realm~") then kimWants = kimWants + 1 end end
+assert(kimWants == 8, "only allowed scans are asked for")
+Fire(C, P.EncodeScan(house, "Kim-Realm", dayStart + 60, 7, KimPoints(dayStart + 60))[1], "WHISPER", "Kim-Realm")
+assert(Holds(C, "Kim-Realm", dayStart + 60) == 0, "a copy of a scan over the cap is not stored")
+Fire(C, P.EncodeScan(house, "Kim-Realm", dayStart + 300, 7, KimPoints(dayStart + 300))[1], "WHISPER", "Kim-Realm")
+assert(Holds(C, "Kim-Realm", dayStart + 300) == 4, "a copy of an allowed scan is stored")
+local sdB = SD(B)
+for i = 1, 10 do
+   for k = 1, 2 do
+      sdB:AddRemote(nil, tostring(800 + k), "Quinn-Realm", Pt(dayStart + i * 60, 5))
+   end
+end
+local quinn = 0
+for _, text in ipairs(EX(B):BuildInventory()) do
+   local m = P.Decode(text)
+   if m.Scanner == "Quinn-Realm" then quinn = quinn + #m.Scans end
+end
+assert(quinn == 8, "held scans over the cap are not offered on")
+assert(EX(B).relayable["Quinn-Realm~" .. (dayStart + 600)] and not EX(B).relayable["Quinn-Realm~" .. (dayStart + 60)])
+local wantCount = #EX(B).data
+Fire(B, P.EncodeWant(house, "Bob-Realm", "Quinn-Realm", { { Time = dayStart + 60 } })[1], "GUILD", "Cara-Realm")
+H.Run(5)
+assert(#EX(B).data == wantCount and Messages("S", "Quinn-Realm", dayStart + 60, "WHISPER") == 0,
+   "a scan over the cap is not served")
+
+-- the ignore list: an ignored scanner is never asked, accepted or offered on, and Prune drops its scans
+assert(B.Auctionite.Util.IsIgnored("Zed-Realm") == false, "nobody ignored yet")
+H.ignored["Quinn"] = true
+assert(B.Auctionite.Util.IsIgnored("Quinn-Realm") and not B.Auctionite.Util.IsIgnored("Quinn-Other"),
+   "a same-realm player on the list by short name")
+H.ignored["Kim-Realm"] = true
+exC:WantMissing()
+assert(not exC:AllowedScans()["Kim-Realm~" .. (dayStart + 600)], "an ignored scanner's scans are not allowed")
+quinn = 0
+for _, text in ipairs(EX(B):BuildInventory()) do
+   if P.Decode(text).Scanner == "Quinn-Realm" then quinn = quinn + 1 end
+end
+assert(quinn == 0, "an ignored scanner's scans are not offered on")
+local before = Holds(C, "Kim-Realm", dayStart + 600)
+Fire(C, P.EncodeScan(house, "Kim-Realm", dayStart + 600, 7, KimPoints(dayStart + 600))[1], "WHISPER", "Ned-Realm")
+assert(Holds(C, "Kim-Realm", dayStart + 600) == before and before == 0, "an ignored scanner's copy is not stored")
+local heardBefore = exC.heard["Kim-Realm~" .. (dayStart + 3600)]
+Fire(C, P.EncodeInventory(house, "Kim-Realm", { { Time = dayStart + 3600, Classes = { [7] = 4 },
+   Hashes = { [7] = zedHash } } })[1], "GUILD", "Kim-Realm")
+assert(not heardBefore and not exC.heard["Kim-Realm~" .. (dayStart + 3600)],
+   "messages from an ignored peer are dropped")
+assert(SD(B):Get().Remote["801"]["Quinn-Realm"], "Bob still holds Quinn's points")
+assert(SD(B):DropIgnored() == 2 and not SD(B):Get().Remote["801"] and not SD(B):Get().Remote["802"],
+   "Prune drops an ignored scanner's points")
+for _, scan in ipairs(SD(B):GetScans(nil)) do assert(scan.Scanner ~= "Quinn-Realm", "the index forgets Quinn") end
+H.ignored = {}
+
 local function Timers(ex) local n = 0 for _ in pairs(ex.timers) do n = n + 1 end return n end
 local exA = EX(A)
 H.Run(120)
