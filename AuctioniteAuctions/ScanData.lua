@@ -172,11 +172,14 @@ function ScanData:Prune()
    local queue = {}
    EachSeries(self.db, function(series) queue[#queue + 1] = series end)
    local position = 1
+   local total = nite:StartTimer("Auctions.ScanData.Prune")
    local function Step()
+      local frame = nite:StartTimer("Auctions.ScanData.PruneFrame")
       local last = math.min(position + PRUNE_BATCH - 1, #queue)
       for i = position, last do self:Thin(queue[i]) end
       position = last + 1
-      if position <= #queue then self:After(0, Step) end
+      frame:Stop()
+      if position <= #queue then self:After(0, Step) else total:Stop() end
    end
    Step()
 end

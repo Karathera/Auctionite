@@ -55,7 +55,8 @@ Defined in `Auctionite/Core.lua`. The core is not a module: it has no entry in `
 | `ComponentOrder` | `Component[]` | Every component, in dependency order after initialization. |
 | `Available` | `table<string, ModuleInfo>` | Installed modules found by `ScanModules`, loaded or not ([2.5](#25-loading-modules)). |
 | `Config` | `table?` | `AuctioniteCFG`; `Config.Auctionite` holds the core's settings, `Config[Module][Component]` a component's. |
-| `Defaults` | `table` | Core settings defaults: `ShowLoginMessage = true`, `LogLevel = Info`, `ModuleLoadPolicy = OnAuctionHouseShow`. |
+| `Defaults` | `table` | Core settings defaults: `ShowLoginMessage = true`, `Debug = false`, `LogLevel = Info`, `ModuleLoadPolicy = OnAuctionHouseShow`. |
+| `Perf` | `table<string, table>` | Timings by label, recorded in debug mode: `{ Count, TotalMs, LastMs, PeakMs }`. |
 | `Migrations` | `table<number, function>` | `AuctioniteCFG` upgrade steps by from-version (empty in version 1). |
 | `State` | `table` | Runtime state shared between modules, never saved ([State](#state)). `State.Auctionite.LoggedIn` is `true` from `PLAYER_LOGIN`. |
 
@@ -74,6 +75,7 @@ Blizzard functions that differ between clients, resolved once at load ([design](
 | Wrapper | Resolves to | Notes |
 |---|---|---|
 | `API.GetAddOnMetadata`, `API.GetNumAddOns`, `API.GetAddOnInfo`, `API.IsAddOnLoadOnDemand`, `API.LoadAddOn` | `C_AddOns.*`, else the legacy globals | |
+| `API.UpdateAddOnMemoryUsage`, `API.GetAddOnMemoryUsage` | the globals | `GetAddOnMemoryUsage(addon)` returns KB after an update; the update walks every addon and can hitch. |
 | `API.IsAddOnLoaded(name)` | `IsAddOnLoaded` | Returns a single boolean (first return value). |
 | `API.DoesAddOnExist(name)` | `C_AddOns.DoesAddOnExist`, else `GetAddOnInfo(name) ~= nil` | |
 | `API.IsAddOnDisabled(name)` | `GetAddOnEnableState` | Handles the `(name, character)` vs `(character, name)` argument order. |
@@ -106,8 +108,12 @@ print(nite:GetEnumKey(nite.Enums.LogLevel, 3))  --> Warning
 |---|---|
 | `Auctionite.SafeCall(fn, ...)` | Calls `fn(...)` in `pcall`; reports errors through `geterrorhandler()`. Returns `true` when `fn` did not error. |
 | `Auctionite:Print(...)` | Chat output with the `Auctionite:` prefix. |
-| `Auctionite:Log(level, ...)` | Prints `[Level] ...` when `level` (`Enums.LogLevel`) is at least `Config.Auctionite.LogLevel`. |
+| `Auctionite:Log(level, ...)` | Prints `[Level] ...` when `level` (`Enums.LogLevel`) is at least `Config.Auctionite.LogLevel`, or at least `Debug` in debug mode. |
 | `Auctionite:Debug(...)`, `:Warn(...)`, `:Error(...)` | `Log` at `Debug`, `Warning`, `Error`. |
+| `Auctionite:IsDebug()` | Whether debug mode is on (`Config.Auctionite.Debug`). |
+| `Auctionite:ApplyDebug(on)` | Enables or disables every toggleable component named `Debug`. Runs when `Auctionite.Debug` changes (`ConfigChanged`), and with `true` when a module loads in debug mode, so a `Debug` component enabled on its own is not switched off at login. |
+| `Auctionite:StartTimer(label)` | A timer started now (`debugprofilestop`). `timer:Stop()` returns the elapsed milliseconds and, in debug mode, adds them to `Auctionite.Perf[label]`. Labels are `Module.Component.Section`. |
+| `Auctionite:AddTiming(label, ms)` | Adds one measurement to `Auctionite.Perf[label]`; does nothing outside debug mode. |
 
 ```lua
 Auctionite:Warn("price looks wrong:", 12345)
@@ -228,7 +234,11 @@ print(loaded, nite:GetEnumKey(nite.Enums.ModuleState, state))
 | `Auctionite:RegisterCommand(name, handler, help, owner?)` | Adds `/auctionite <name>` (and `/nite <name>`); `handler(arg)` receives the rest of the line. With a component as `owner`, the command works only while that component is enabled; with a module as `owner` it always works. `help` lists it under the owner's module, or under Core without an owner. A name can be registered once; a second registration asserts. |
 | `Auctionite:RunCommand(name, arg)` | Runs a command as if typed. If no loaded module has it but a load-on-demand module lists it in `X-Auctionite-Commands`, that module is loaded first. If the command's owner component is off, prints `<Component> is off (/nite enable <Component>)` instead. Returns `false` if no such command exists. |
 
-The core's own commands: `help`, `modules`, `config` ([2.6](#26-settings-and-nite-config)), `load <Module>`, `enable`/`disable`/`toggle <Component | Module.Component>`. Each module appends its own when it loads (see the module sections).
+The core's own commands: `help`, `modules`, `config` ([2.6](#26-settings-and-nite-config)), `load <Module>`, `enable`/`disable`/`toggle <Component | Module.Component | debug>`, `perf [reset]`. Each module appends its own when it loads (see the module sections).
+
+- `enable`/`disable`/`toggle` with `Module.Component` loads a load-on-demand module that is not loaded yet, then switches the component. A bare component name cannot tell which module to load, so for an unknown name the message lists the modules not loaded yet.
+- `enable debug`, `disable debug`, `toggle debug` switch debug mode (`Auctionite.Debug`, the same as `/nite config Auctionite.Debug true`): `Debug` log messages are shown, timers are recorded, and every module's `Debug` component is switched with it. `debug` is a keyword, so the Auctions component is reached as `Auctions.Debug`.
+- `perf` prints every recorded timing (count, total, last, peak) and the memory of the core and each loaded module; `perf reset` clears the timings.
 
 - `help` lists commands grouped by module, Core first. A command whose component is off ends with `(off: /nite enable <Component>)`; a module that is not loaded yet lists its toc commands under `<Module> (not loaded)`.
 - `modules` lists every module with its state and each component as `+ on`, `- off`, `x unsupported (reason)` or `! error (reason)` (sky blue, orange, grey, vermillion), with `(always on)` for components that are not toggleable. A command whose component is unsupported shows `(unsupported on this client)` in `help`.
@@ -613,7 +623,7 @@ Each saved variable has a positive integer `version` (currently `1`) and migrati
 | Key | Contents |
 |---|---|
 | `version` | `1` |
-| `Auctionite` | Core settings: `ShowLoginMessage`, `LogLevel`, `ModuleLoadPolicy`. |
+| `Auctionite` | Core settings: `ShowLoginMessage`, `Debug`, `LogLevel`, `ModuleLoadPolicy`. |
 | `Frame` | `Widgets = {}`, `Gallery = { Enabled }`, `Window = { Point, X, Y }` |
 | `Auctions` | `AH = {}`, `AuctionFrame = { HideBlizzardContent, Layout = { Left, Right, Top, Bottom }, Enabled }`, `Tabs = { Enabled }`, `Debug = { Enabled }`, `ScanData = { Retention, RawDays, DailyDays }` |
 | `Charts` | `Chart = { FontSize }` |

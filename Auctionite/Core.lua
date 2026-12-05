@@ -71,6 +71,8 @@ API.GetNumAddOns        = AddOns.GetNumAddOns
 API.GetAddOnInfo        = AddOns.GetAddOnInfo
 API.IsAddOnLoadOnDemand = AddOns.IsAddOnLoadOnDemand
 API.LoadAddOn           = AddOns.LoadAddOn
+API.UpdateAddOnMemoryUsage = UpdateAddOnMemoryUsage
+API.GetAddOnMemoryUsage    = GetAddOnMemoryUsage
 
 -- WARN: newer clients return loadedOrLoading, loaded; only the first value is used.
 function API.IsAddOnLoaded(name)
@@ -231,15 +233,55 @@ function nite:Print(...)
    print(CHAT_PREFIX .. strjoin(" ", tostringall(...)))
 end
 
+function nite:IsDebug()
+   local config = self.Config and self.Config[addonName]
+   return config ~= nil and config.Debug == true
+end
+
+-- WARN: debug mode shows Debug messages whatever LogLevel says.
 function nite:Log(level, ...)
    local config = self.Config and self.Config[addonName]
-   if level < (config and config.LogLevel or Enums.LogLevel.Info) then return end
+   local threshold = self:IsDebug() and Enums.LogLevel.Debug or (config and config.LogLevel or Enums.LogLevel.Info)
+   if level < threshold then return end
    self:Print("[" .. (self:GetEnumKey(Enums.LogLevel, level) or "?") .. "]", ...)
 end
 
 function nite:Debug(...) self:Log(Enums.LogLevel.Debug, ...) end
 function nite:Warn(...)  self:Log(Enums.LogLevel.Warning, ...) end
 function nite:Error(...) self:Log(Enums.LogLevel.Error, ...) end
+
+---------------------------------------------------------------------------
+-- Performance timers: always measure, recorded in nite.Perf only in debug mode
+---------------------------------------------------------------------------
+
+nite.Perf = {}
+
+local Timer = {}
+Timer.__index = Timer
+
+function nite:StartTimer(label)
+   return setmetatable({ label = label, start = debugprofilestop() }, Timer)
+end
+
+-- Returns the elapsed milliseconds.
+function Timer:Stop()
+   local ms = debugprofilestop() - self.start
+   nite:AddTiming(self.label, ms)
+   return ms
+end
+
+function nite:AddTiming(label, ms)
+   if not self:IsDebug() then return end
+   local entry = self.Perf[label]
+   if not entry then
+      entry = { Count = 0, TotalMs = 0, LastMs = 0, PeakMs = 0 }
+      self.Perf[label] = entry
+   end
+   entry.Count = entry.Count + 1
+   entry.TotalMs = entry.TotalMs + ms
+   entry.LastMs = ms
+   if ms > entry.PeakMs then entry.PeakMs = ms end
+end
 
 ---------------------------------------------------------------------------
 -- Saved variables
@@ -257,6 +299,7 @@ local CFG_VERSION = 1
 
 nite.Defaults = {
    ShowLoginMessage = true,
+   Debug            = false,
    LogLevel         = Enums.LogLevel.Info,
    ModuleLoadPolicy = Enums.ModuleLoadPolicy.OnAuctionHouseShow,
 }
@@ -1172,6 +1215,37 @@ end
 
 nite:RegisterCommand("help", PrintHelp, "list commands")
 nite:RegisterCommand("modules", ListModules, "list modules and their components")
+
+-- WARN: UpdateAddOnMemoryUsage walks every addon's memory and can hitch, so it runs only on /nite perf.
+nite:RegisterCommand("perf", function(arg)
+   if (arg or ""):lower() == "reset" then
+      wipe(nite.Perf)
+      return nite:Print("timings cleared")
+   end
+   local labels = {}
+   for label in pairs(nite.Perf) do labels[#labels + 1] = label end
+   table.sort(labels)
+   if #labels == 0 then
+      nite:Print("no timings" .. (nite:IsDebug() and "" or "; they are recorded in debug mode (/nite enable debug)"))
+   end
+   for _, label in ipairs(labels) do
+      local e = nite.Perf[label]
+      nite:Print(string.format("%s  %d x  total %.1f ms  last %.1f ms  peak %.1f ms", label, e.Count, e.TotalMs,
+         e.LastMs, e.PeakMs))
+   end
+   if API.UpdateAddOnMemoryUsage and API.GetAddOnMemoryUsage then
+      API.UpdateAddOnMemoryUsage()
+      local parts = { string.format("%s %.1f MB", addonName, API.GetAddOnMemoryUsage(addonName) / 1024) }
+      local names = {}
+      for name, info in pairs(nite.Available) do if info.Loaded then names[#names + 1] = name end end
+      table.sort(names)
+      for _, name in ipairs(names) do
+         local addon = nite.Available[name].AddOn
+         parts[#parts + 1] = string.format("%s %.1f MB", name, API.GetAddOnMemoryUsage(addon) / 1024)
+      end
+      nite:Print("memory:", table.concat(parts, ", "))
+   end
+end, "perf [reset] (timings recorded in debug mode, and memory per module)")
 nite:RegisterCommand("load", function(arg)
    nite:ScanModules()
    local target
@@ -1185,15 +1259,73 @@ nite:RegisterCommand("load", function(arg)
    nite:Print(info.AddOn, ok and "loaded" or ("not loaded: " .. tostring(nite:GetEnumKey(Enums.ModuleState, state))))
 end, "load <Module> (loads a load-on-demand module now)")
 
+-- WARN: debug mode switches every toggleable component named Debug. A module loading later only gets its Debug
+-- component switched on, so a Debug component enabled on its own is not switched off at login.
+function nite:ApplyDebug(on)
+   for _, component in ipairs(self.ComponentOrder) do
+      if component.name == "Debug" and component.toggleable and component.isEnabled ~= on then
+         if on then self:EnableComponent(component) else self:DisableComponent(component) end
+      end
+   end
+end
+
+nite:RegisterMessage("ConfigChanged", function(path, value)
+   if path == addonName .. ".Debug" then nite:ApplyDebug(value) end
+end)
+nite:RegisterMessage("ModuleLoaded", function()
+   if nite:IsDebug() then nite:ApplyDebug(true) end
+end)
+
+local function UnloadedModules()
+   local names = {}
+   for name, info in pairs(nite.Available) do
+      if not info.Loaded then names[#names + 1] = name end
+   end
+   table.sort(names)
+   return names
+end
+
+-- WARN: components exist only once their module has loaded, so Module.Component loads a load-on-demand module
+-- first; a bare name cannot tell which module to load.
+local function ResolveComponent(arg)
+   local component, why = nite:FindComponent(arg)
+   if component then return component end
+   local moduleName = arg:match("^([^%.]+)%.[^%.]+$")
+   local target
+   for name, info in pairs(nite.Available) do
+      if moduleName and name:lower() == moduleName:lower() and not info.Loaded then target = name end
+   end
+   if target then
+      local ok, state = nite:LoadModule(target)
+      if not ok then
+         local stateName = tostring(nite:GetEnumKey(Enums.ModuleState, state))
+         return nil, nite.Available[target].AddOn .. " not loaded: " .. stateName
+      end
+      return nite:FindComponent(arg)
+   end
+   local unloaded = UnloadedModules()
+   if not why and #unloaded > 0 then
+      why = "unknown. Not loaded yet: " .. table.concat(unloaded, ", ") .. ". Use Module.Component, as in "
+         .. unloaded[1] .. "." .. arg
+   end
+   return nil, why
+end
+
 for _, verb in ipairs({ "enable", "disable", "toggle" }) do
    nite:RegisterCommand(verb, function(arg)
-      local component, why = nite:FindComponent(arg)
+      if arg:lower() == "debug" then
+         local on = (verb == "enable") or (verb == "toggle" and not nite:IsDebug())
+         nite:SetConfig(addonName .. ".Debug", on)
+         return nite:Print("debug mode", on and "on" or "off")
+      end
+      nite:ScanModules()
+      local component, why = ResolveComponent(arg)
       if not component then return nite:Print("component '" .. arg .. "': " .. (why or "unknown")) end
       local enable = (verb == "enable") or (verb == "toggle" and not component.isEnabled)
       local ok, reason
       if enable then ok, reason = nite:EnableComponent(component) else ok, reason = nite:DisableComponent(component) end
       nite:Print(component.fullName .. ": " .. (ok and (enable and "enabled" or "disabled") or reason))
-   end, verb .. " <Component | Module.Component>")
+   end, verb .. " <Component | Module.Component | debug> (debug: debug mode for the core and every module)")
 end
 
 SLASH_AUCTIONITE1 = "/auctionite"

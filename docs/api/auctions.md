@@ -1822,7 +1822,7 @@ Depends on `AuctionFrame`; **disabled by default**. Enabling it tints the three 
 - `/nite dump` saves every auction of the open house to `AuctioniteDebugDB`, for measuring scan data size. It calls `AH:ReplicateItems`, waits until `REPLICATE_ITEM_LIST_UPDATE` has not fired for 2 seconds, then reads 1000 auctions per frame. With no event after 60 seconds (the request may be throttled) it stops. Needs the Modern backend and the open Auction House. The file is written on `/reload` or logout.
 - `/nite dump list` lists the saved dumps; `/nite dump clear` removes them.
 
-`AuctioniteDebugDB` (`version` 1): `{ Dumps = { { House, Time, Client, Total, NoLink, Auctions = { "itemKey,count,buyout", ... } } } }`. `itemKey` comes from the item link (`AH.ItemKeyFromLink`, so item ID and suffix only) or is the bare item ID when the link has not loaded (`NoLink` counts those). Owner and bidder names are not saved.
+`AuctioniteDebugDB` (`version` 1): `{ Dumps = { { House, Time, Client, Total, NoLink, Events, Perf, Auctions = { "itemKey,count,buyout", ... } } } }`. `Perf` holds the dump's own measurements: `WaitMs` (request to first event), `EventsMs` (first event to reading), `ReadMs`, `Frames`, `PeakFrameMs` and `MemoryKB` (AuctioniteAuctions after the read). A second chat line prints them. In debug mode the phases are also recorded as `Auctions.Debug.Dump.Wait`, `.Events`, `.Read` and `.ReadFrame`. `itemKey` comes from the item link (`AH.ItemKeyFromLink`, so item ID and suffix only) or is the bare item ID when the link has not loaded (`NoLink` counts those). Owner and bidder names are not saved.
 
 #### `Debug:SetTint(shown)`
 
@@ -1904,7 +1904,7 @@ Local["15550:0:693"] = {
 | `ScanData.SliceSeries(series, from?, to?)` | The same for a series table; `series` may be `nil`. |
 | `ScanData.ThinSeries(series, now, rawDays, dailyDays)` | Applies the tiered rule to `series` in place and returns how many points it removed. |
 | `ScanData:Thin(series)` | `ThinSeries` with the settings and `GetServerTime()`; does nothing with `Retention = All`. |
-| `ScanData:Prune()` | Thins every series of every house, `500` per frame. Called by `OnEnable`. |
+| `ScanData:Prune()` | Thins every series of every house, `500` per frame. Called by `OnEnable`. Timed as `Auctions.ScanData.Prune` (all frames) and `Auctions.ScanData.PruneFrame`. |
 | `ScanData:GetNewest(houseKey, itemKey)` | A copy of the newest latest point of the item across `Local` and every sender, by `IsNewer`; `nil` if none. |
 | `ScanData:GetNewestAll(houseKey)` | A new table `itemKey -> newest point`. Local points get no preference, so every peer computes the same view; preferring local data is for Stats. |
 | `ScanData:NotifyUpdated(houseKey, count, source?)` | Sends `ScanDataUpdated` once per batch. |

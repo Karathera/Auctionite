@@ -106,8 +106,10 @@ end
 
 function Exchange:GetIndex()
    if not self.index or self.indexDirty then
+      local timer = nite:StartTimer("Sync.Exchange.BuildIndex")
       self.view = self:ScanData():GetNewestAll(self.houseKey)
       self.index = P.BuildIndex(self.view)
+      timer:Stop()
       self.indexDirty = false
    end
    return self.index
@@ -192,7 +194,9 @@ function Exchange:NextMessage()
       else
          if not job.Messages then
             local index = self:GetIndex()
+            local timer = nite:StartTimer("Sync.Exchange.EncodeData")
             job.Messages = P.EncodeData(self.houseKey, job.Leaf, self.view, index.members[job.Leaf])
+            timer:Stop()
             job.Next = 1
          end
          local text = job.Messages[job.Next]
@@ -336,6 +340,7 @@ function Exchange:OnData(peer, message)
    self:OpenSession(peer)
 
    local index = self:GetIndex()
+   local timer = nite:StartTimer("Sync.Exchange.OnData")
    local limit = GetServerTime() + MAX_FUTURE_SKEW
    local changed = 0
    for _, e in ipairs(message.Entries) do
@@ -349,6 +354,7 @@ function Exchange:OnData(peer, message)
          end
       end
    end
+   timer:Stop()
 
    if changed > 0 then
       self.stats.Merged = self.stats.Merged + changed
