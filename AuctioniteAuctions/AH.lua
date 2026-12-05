@@ -27,9 +27,9 @@ AH.Backend = modern and Enums.AuctionHouseBackend.Modern or Enums.AuctionHouseBa
 -- WARN: nil on the Legacy backend, so components that need the Modern API name it in requires.
 AH.ModernAPI = modern and C_AuctionHouse or nil
 
--- WARN: which clients split the Auction House by faction is not in the dumps. Classic Era, TBC Anniversary and
--- Forever have Alliance, Horde and neutral houses (player guides); Mists Classic is assumed to, as the original
--- expansion did. Retail has been cross-faction since Warlords of Draenor. Verify in game.
+-- WARN: which clients split the Auction House by faction is not in the dumps. TBC Anniversary and Forever have
+-- Alliance, Horde and neutral houses (checked in game); Classic Era has them too (player guides). Mists Classic is
+-- assumed to, as the original expansion did; verify in game. Retail has been cross-faction since Warlords of Draenor.
 -- INFO: Cata Classic was listed here too (assumed split); restore it with Cata support.
 local SPLIT_CLIENTS = { [GameClient.Vanilla] = true, [GameClient.TBC] = true, [GameClient.Forever] = true,
                         [GameClient.Mists] = true }
@@ -37,8 +37,8 @@ AH.SplitHouses = SPLIT_CLIENTS[client] == true
 
 local HOUSE_BY_FACTION = { Alliance = Enums.AuctionHouse.Alliance, Horde = Enums.AuctionHouse.Horde }
 
--- WARN: a goblin auctioneer is expected to have no Alliance or Horde faction, which makes its house Neutral.
--- Verify in game what UnitFactionGroup("npc") returns there.
+-- WARN: UnitFactionGroup("npc") returns nil for a goblin auctioneer (checked in game on TBC Anniversary and
+-- Forever), so any auctioneer without the Alliance or Horde faction is the neutral house.
 local function FactionHouse(unit)
    return HOUSE_BY_FACTION[(UnitFactionGroup(unit))] or Enums.AuctionHouse.Neutral
 end
