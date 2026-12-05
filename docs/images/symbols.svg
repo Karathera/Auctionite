@@ -1,0 +1,61 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+    <!-- Module symbols for the bottom right quarter of icon.svg. tools/build-icon.sh replaces #SYMBOL below with
+         one symbol id per module and lays the result over the base icon. The symbols use the moon's gradient from
+         icon.svg. -->
+    <defs>
+        <filter id="outline" x="-20%" y="-20%" width="140%" height="140%">
+            <feMorphology in="SourceAlpha" operator="dilate" radius="4"/>
+            <feMerge>
+                <feMergeNode/>
+                <feMergeNode in="SourceGraphic"/>
+            </feMerge>
+        </filter>
+        <!-- userSpaceOnUse so thin strokes, whose bounding box can be zero wide, still get the gradient. -->
+        <radialGradient id="moonlight" gradientUnits="userSpaceOnUse" cx="-12" cy="-12" r="56">
+            <stop offset="0" stop-color="#fffbe6"/>
+            <stop offset="1" stop-color="#f2d27a"/>
+        </radialGradient>
+
+        <!-- Each symbol fits a circle of radius 34 around 0,0. -->
+        <!-- Auctions: a magnifier, for searching and scanning the Auction House. -->
+        <g id="auctions" fill="none" stroke="url(#moonlight)" stroke-linecap="round">
+            <circle cx="-7" cy="-7" r="17" stroke-width="9"/>
+            <line x1="6" y1="6" x2="25" y2="25" stroke-width="12"/>
+        </g>
+        <!-- Blocklist: the prohibition sign. -->
+        <g id="blocklist" fill="none" stroke="url(#moonlight)" stroke-width="9">
+            <circle r="28"/>
+            <line x1="-19.8" y1="-19.8" x2="19.8" y2="19.8"/>
+        </g>
+        <!-- Charts: a bar chart on a baseline. -->
+        <g id="charts" fill="url(#moonlight)">
+            <rect x="-27" y="4" width="13" height="22" rx="2"/>
+            <rect x="-7" y="-10" width="13" height="36" rx="2"/>
+            <rect x="13" y="-26" width="13" height="52" rx="2"/>
+            <rect x="-32" y="28" width="64" height="5" rx="2"/>
+        </g>
+        <!-- Frame: an application window with a title bar. -->
+        <g id="frame">
+            <rect x="-28" y="-24" width="56" height="48" rx="6" fill="none" stroke="url(#moonlight)"
+                  stroke-width="6"/>
+            <rect x="-28" y="-24" width="56" height="15" rx="5" fill="url(#moonlight)"/>
+            <rect x="-28" y="-14" width="56" height="5" fill="url(#moonlight)"/>
+        </g>
+        <!-- Sync: two arrows chasing each other in a circle. -->
+        <g id="sync">
+            <g fill="none" stroke="url(#moonlight)" stroke-width="9">
+                <path d="M-20.3,-5.4 A21,21 0 0 1 17.6,-11.4"/>
+                <path d="M20.3,5.4 A21,21 0 0 1 -17.6,11.4"/>
+            </g>
+            <g fill="url(#moonlight)">
+                <path d="M28.2,4.9 L28.5,-18.5 L6.7,-4.4 Z"/>
+                <path d="M-28.2,-4.9 L-28.5,18.5 L-6.7,4.4 Z"/>
+            </g>
+        </g>
+    </defs>
+
+    <!-- A thin black outline keeps the symbol apart from the gavel and lake beneath it. -->
+    <g filter="url(#outline)">
+        <use href="#SYMBOL" transform="translate(188,188) scale(1.25)"/>
+    </g>
+</svg>
