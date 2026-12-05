@@ -8,7 +8,7 @@ Load-on-demand; loads right after AuctioniteAuctions (`## Dependencies: Auctioni
 
 ### 1.1 Component Exchange (`Auctionite.Module.Sync.Exchange`)
 
-Toggleable (on); depends on `Auctions.ScanData`. Settings (`AuctioniteCFG.Sync.Exchange`): `Guild = true`, `Group = true`, `AnnounceInterval = 900`, `MaxQueue = 2000` (queued scan transfers), `WindowDays = 7` (how far back scans are fetched; never past `ScanData` `RawDays`), `Classes = ""` (item classes to fetch, such as `"2,4.1"` for class 2 and subclass 1 of class 4; empty fetches every class), `MinItemLevel = 0`, plus `Enabled`. Subclass and item level narrow what is stored, never what is requested, because a copy is checked against the hash of the whole class; an item whose level the client does not know yet is kept.
+Toggleable (on); depends on `Auctions.ScanData`. Settings (`AuctioniteCFG.Sync.Exchange`): `Guild = true`, `Group = true`, `AnnounceInterval = 900`, `MaxQueue = 2000` (queued scan transfers), `WindowDays = 7` (how far back scans are fetched; never past `ScanData` `RawDays`), `Classes = ""` (item classes to fetch, such as `"2,4.1"` for class 2 and subclass 1 of class 4; empty fetches every class), `MinItemLevel = 0`, `MaxScansPerDay = 8`, plus `Enabled`. Subclass and item level narrow what is stored, never what is requested, because a copy is checked against the hash of the whole class; an item whose level the client does not know yet is kept.
 
 Exchange syncs the home house (`Exchange.houseKey`, from `AH:GetHomeHouseKey()` at enable) scan by scan:
 
@@ -16,6 +16,8 @@ Exchange syncs the home house (`Exchange.houseKey`, from `AH:GetHomeHouseKey()` 
 2. `OnInventory` keeps the hashes a scanner announced itself (`Exchange.heard`) and who holds which classes (`Exchange.holders`). Scans from the future are not heard.
 3. `WantMissing` (5 s after an inventory, and every 30 s) asks one holder per missing scan and class with a Want on the channel the holder announced on: the scanner first, else another holder of a whole copy. An unanswered want goes to another holder after 120 s.
 4. `OnWant` collects the wants addressed to the player for 3 s; `SendRequested` sends a scan two or more peers want once on the channel, else whispers it.
+Caps (`WithinCaps`): a scanner on the ignore list (`Util.IsIgnored`) is skipped; a scan with more points than 1.5 times the item keys seen in the house, and at least 50,000 (a guess, not measured on Retail), is skipped; of the rest, per scanner and server day only the newest `MaxScansPerDay` scans count. Scans outside the caps are not asked for, not stored and not offered on to others. Messages from an ignored peer are dropped, and `ScanData:Prune` removes ignored scanners' points.
+
 5. `OnScan` gathers the points of a scan and class from any sender. `StoreScan` checks the whole copy against the scanner's hash, then stores the points under the scanner (`AddRemote`). A copy that does not match is dropped, and if one peer sent all of it, that peer is not asked again this session.
 
 | Member | Description |
@@ -27,6 +29,7 @@ Exchange syncs the home house (`Exchange.houseKey`, from `AH:GetHomeHouseKey()` 
 | `Exchange:WindowStart()` | Server time of the oldest scan in the window: `min(WindowDays, RawDays)` days ago. |
 | `Exchange.ParseClasses(text)` | `{ [class] = true or { [subclass] = true } }` from the `Classes` setting, or `nil` for every class. |
 | `Exchange:WantsClass(class)`, `Exchange:KeepPoint(itemKey, class)` | The class filter for requests, and the subclass and item-level filter for storing. |
+| `Exchange:WithinCaps(scans)`, `Exchange:AllowedScans()`, `Exchange:ScanPointLimit()` | The caps: `scans` are `{ Key, Scanner, Time, Points }` and the result is the set of keys within them; `AllowedScans` applies them to the heard scans (recomputed after an inventory and every `WantMissing`). `Exchange.relayable` is the set `BuildInventory` offers on and `OnWant` serves. |
 | `Exchange:PickHolder(scanKey, scanner, class, count, previous?)` | The holder to ask: the scanner first unless it was `previous`, then others with `count` points by name; peers that sent a bad copy are skipped. |
 | `Exchange:CanSend()` | `false` in combat, in an instance, or during chat messaging lockdown. |
 | `Exchange.stats` | `{ Sent, Received, Merged, Rejected }`: messages, points, points stored, copies rejected. |

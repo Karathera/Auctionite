@@ -1,7 +1,7 @@
 -- Shared mock of the WoW API for plain Lua 5.1 tests; H.NewPeer(name, opts) loads the real addon files.
 local root = ROOT or ""
 H = { clock = 0, serverClock = 1700000000, bus = {}, peers = {}, sent = 0, itemClasses = {}, itemSubclasses = {},
-   itemLevels = {} }
+   itemLevels = {}, ignored = {} }
 
 -- Pure-Lua stand-in for WoW's bit library (plain Lua 5.1 has none). signed: results as signed 32-bit integers
 -- (Lua BitOp style), else unsigned; addon code must work with either.
@@ -165,6 +165,8 @@ function H.NewPeer(name, opts)
       if class == false then return nil end
       return itemID, "", "", "", 0, class or 7, H.itemSubclasses[itemID] or 0
    end
+   -- H.ignored[name]: names on the ignore list, as C_FriendList.IsIgnored is asked for them
+   env.C_FriendList = { IsIgnored = function(name) return H.ignored[name] == true end }
    env.GetItemInfo = function(itemID)
       local level = H.itemLevels[itemID]
       if level then return "item", "link", 1, level end
