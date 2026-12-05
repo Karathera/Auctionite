@@ -82,6 +82,7 @@ Blizzard functions that differ between clients, resolved once at load ([design](
 | `API.GetAutoCompleteRealms` | `C_AutoComplete.GetAutoCompleteRealms`, else the global | May be `nil`. |
 | `API.GetItemQualityColor` | `C_Item.GetItemQualityColor`, else the global | |
 | `API.GetItemInfo` | `C_Item.GetItemInfo`, else the global | Returns nothing until the client has the item data. |
+| `API.GetItemInfoInstant` | `C_Item.GetItemInfoInstant`, else the global | Reads the client's item database without a server query; returns nothing for an item the client does not know. |
 | `API.Client` | `Enums.GameClient` value from `WOW_PROJECT_ID` | `nil` for an unknown project. See [DESIGN.md](../../DESIGN.md#3-one-codebase-for-every-client). |
 
 ```lua
@@ -631,7 +632,7 @@ Each saved variable has a positive integer `version` (currently `1`) and migrati
 
 A module's group exists once the module has loaded at least once.
 
-**`AuctioniteDB`** (declared by AuctioniteAuctions, so it exists once that module has loaded): `{ version = 2, ThinnedAt?, ScanData = { [houseKey] = { Local = { [itemKey] = series }, Remote = { [itemKey] = { [sender] = series } } } } }`, a series being parallel arrays `{ Time, MinPrice, MedianPrice, Quantity, Auctions }` plus `Packed`, a string with the points older than a day ([auctions.md](auctions.md#15-component-scandata-auctionitemoduleauctionsscandata)); the house and item keys are described in [DESIGN.md](../../DESIGN.md#83-scandata-scan-and-stats).
+**`AuctioniteDB`** (declared by AuctioniteAuctions, so it exists once that module has loaded): `{ version = 2, ThinnedAt?, ScanData = { [houseKey] = { Local = { [itemKey] = series }, Remote = { [itemKey] = { [scanner] = series } } } } }`, a series being parallel arrays `{ Time, MinPrice, MedianPrice, Quantity, Auctions }` plus `Packed`, a string with the points older than a day ([auctions.md](auctions.md#15-component-scandata-auctionitemoduleauctionsscandata)); the house and item keys are described in [DESIGN.md](../../DESIGN.md#83-scandata-scan-and-stats).
 
 **`AuctioniteDebugDB`** (declared by AuctioniteAuctions, written by `/nite dump`): `{ version = 1, Dumps = { ... } }`; see [auctions.md](auctions.md#14-component-debug-auctionitemoduleauctionsdebug).
 

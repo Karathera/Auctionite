@@ -23,7 +23,7 @@ local ScanData = Auctions:NewComponent("ScanData", {
    defaults = { Retention = Enums.ScanRetention.Tiered, RawDays = 7, DailyDays = 90 },
 })
 
--- WARN: no data migrations before 1.0. Version 1 kept one newest-wins entry per item with no sender; it is dropped.
+-- WARN: no data migrations before 1.0. Version 1 kept one newest-wins entry per item with no source; it is dropped.
 ScanData.Migrations = {
    [1] = function(saved) saved.ScanData = {} end,
 }
@@ -34,7 +34,8 @@ function ScanData:OnInitialize()
 end
 
 -- Data is kept per house key (realm and house, see AH:GetHouseKey). Local holds the player's own scans and is
--- written only by AddLocal; Remote[itemKey][sender] holds received points and is written only by AddRemote.
+-- written only by AddLocal; Remote[itemKey][scanner] holds received points under the player who scanned them and
+-- is written only by AddRemote.
 function ScanData:Get(houseKey)
    houseKey = houseKey or Auctions.AH:GetHouseKey()
    local all = self.db.ScanData
@@ -296,8 +297,8 @@ end
 local function EachSeries(db, fn)
    for _, house in pairs(db.ScanData) do
       for _, series in pairs(house.Local) do fn(series) end
-      for _, senders in pairs(house.Remote) do
-         for _, series in pairs(senders) do fn(series) end
+      for _, scanners in pairs(house.Remote) do
+         for _, series in pairs(scanners) do fn(series) end
       end
    end
 end
@@ -344,6 +345,7 @@ end
 
 function ScanData:ApplyConfig()
    self.db.ThinnedAt = nil
+   self.scanIndex = nil
    self:Prune()
 end
 
@@ -371,34 +373,36 @@ end
 
 function ScanData:AddLocal(houseKey, itemKey, point)
    assert(IsPoint(point), "AddLocal: point needs a number in every field of ScanData.PointFields")
-   local own = self:Get(houseKey).Local
-   local series = own[itemKey] or NewSeries()
+   local house, key = self:Get(houseKey)
+   local series = house.Local[itemKey] or NewSeries()
    if not self:Store(series, point) then return false end
-   own[itemKey] = series
+   house.Local[itemKey] = series
+   self:IndexPoint(key, nil, itemKey, point.Time)
    return true
 end
 
 -- WARN: returns copies, so the previous newest point stays valid after the series changes.
-function ScanData:AddRemote(houseKey, itemKey, sender, point)
+function ScanData:AddRemote(houseKey, itemKey, scanner, point)
    if not IsPoint(point) then return false, false end
-   local house = self:Get(houseKey)
+   local house, key = self:Get(houseKey)
    local previous = Newest(house, itemKey)
-   local senders = house.Remote[itemKey] or {}
-   local series = senders[sender] or NewSeries()
+   local scanners = house.Remote[itemKey] or {}
+   local series = scanners[scanner] or NewSeries()
    -- WARN: a point the retention rule would drop at once is not stored, or a peer could resend it forever.
    if not self:Store(series, point) then return false, false end
-   senders[sender] = series
-   house.Remote[itemKey] = senders
+   scanners[scanner] = series
+   house.Remote[itemKey] = scanners
+   self:IndexPoint(key, scanner, itemKey, point.Time)
    local added = CopyPoint(point)
    if ScanData.IsNewer(previous, added) then return true, true, previous, added end
    return true, false
 end
 
-function ScanData:GetPoints(houseKey, itemKey, from, to, sender)
+function ScanData:GetPoints(houseKey, itemKey, from, to, scanner)
    local house = self:Get(houseKey)
    local series
-   if sender then
-      series = house.Remote[itemKey] and house.Remote[itemKey][sender]
+   if scanner then
+      series = house.Remote[itemKey] and house.Remote[itemKey][scanner]
    else
       series = house.Local[itemKey]
    end
@@ -415,13 +419,115 @@ function ScanData:GetNewestAll(houseKey)
    local house = self:Get(houseKey)
    local view = {}
    for itemKey, series in pairs(house.Local) do view[itemKey] = ScanData.GetLatest(series) end
-   for itemKey, senders in pairs(house.Remote) do
-      for _, series in pairs(senders) do
+   for itemKey, scanners in pairs(house.Remote) do
+      for _, series in pairs(scanners) do
          local latest = ScanData.GetLatest(series)
          if ScanData.IsNewer(view[itemKey], latest) then view[itemKey] = latest end
       end
    end
    return view
+end
+
+---------------------------------------------------------------------------
+-- Scans: the points of one source that share a Time are one scan
+---------------------------------------------------------------------------
+
+-- WARN: the index key of the player's own scans; a scanner name is never empty.
+local LOCAL = ""
+local itemClasses = {}
+
+-- Item class of an item key from the client's item database (no server query); -1 when the client does not
+-- know the item.
+function ScanData.ItemClass(itemKey)
+   local itemID = tonumber(itemKey:match("^%d+"))
+   local class = itemID and itemClasses[itemID]
+   if not class then
+      class = itemID and select(6, nite.API.GetItemInfoInstant(itemID)) or -1
+      if itemID then itemClasses[itemID] = class end
+   end
+   return class
+end
+
+local function Count(index, source, time, class)
+   local times = index[source]
+   if not times then times = {} index[source] = times end
+   local classes = times[time]
+   if not classes then classes = {} times[time] = classes end
+   classes[class] = (classes[class] or 0) + 1
+end
+
+-- WARN: points younger than RawDays are never thinned, so a peer that holds a scan holds all of it and every copy
+-- hashes alike. The index covers those points only; Sync's window cannot reach further.
+function ScanData:GetScanIndex(houseKey)
+   local house, key = self:Get(houseKey)
+   self.scanIndex = self.scanIndex or {}
+   local index = self.scanIndex[key]
+   if index then return index end
+   local timer = nite:StartTimer("Auctions.ScanData.BuildScanIndex")
+   index = {}
+   local from = GetServerTime() - self.config.RawDays * DAY
+   for itemKey, series in pairs(house.Local) do
+      local class = ScanData.ItemClass(itemKey)
+      for _, time in ipairs(ScanData.SliceSeries(series, from).Time) do Count(index, LOCAL, time, class) end
+   end
+   for itemKey, scanners in pairs(house.Remote) do
+      local class = ScanData.ItemClass(itemKey)
+      for scanner, series in pairs(scanners) do
+         for _, time in ipairs(ScanData.SliceSeries(series, from).Time) do Count(index, scanner, time, class) end
+      end
+   end
+   self.scanIndex[key] = index
+   timer:Stop()
+   return index
+end
+
+-- Counts a stored point in the house's scan index, if the index has been built.
+function ScanData:IndexPoint(houseKey, scanner, itemKey, time)
+   local index = self.scanIndex and self.scanIndex[houseKey]
+   if index then Count(index, scanner or LOCAL, time, ScanData.ItemClass(itemKey)) end
+end
+
+-- Scans with Time at or after from, newest first: { Scanner = name, or nil for Local, Time, Classes = { [class] =
+-- points } }.
+function ScanData:GetScans(houseKey, from)
+   local scans = {}
+   for source, times in pairs(self:GetScanIndex(houseKey)) do
+      for time, classes in pairs(times) do
+         if not from or time >= from then
+            local copy = {}
+            for class, count in pairs(classes) do copy[class] = count end
+            scans[#scans + 1] = { Scanner = source ~= LOCAL and source or nil, Time = time, Classes = copy }
+         end
+      end
+   end
+   table.sort(scans, function(a, b)
+      if a.Time ~= b.Time then return a.Time > b.Time end
+      return (a.Scanner or "") < (b.Scanner or "")
+   end)
+   return scans
+end
+
+-- The points of one scan (scanner nil for Local) in one item class (nil for all), sorted by item key; each point
+-- carries its ItemKey.
+function ScanData:GetScanPoints(houseKey, scanner, time, class)
+   local house = self:Get(houseKey)
+   local points = {}
+   local function Take(itemKey, series)
+      if not series or (class and ScanData.ItemClass(itemKey) ~= class) then return end
+      local slice = ScanData.SliceSeries(series, time, time)
+      if slice.Time[1] then
+         local point = ScanData.GetPoint(slice, 1)
+         point.ItemKey = itemKey
+         points[#points + 1] = point
+      end
+   end
+   if scanner then
+      for itemKey, scanners in pairs(house.Remote) do Take(itemKey, scanners[scanner]) end
+   else
+      for itemKey, series in pairs(house.Local) do Take(itemKey, series) end
+   end
+   table.sort(points, function(a, b) return a.ItemKey < b.ItemKey end)
+   return points
 end
 
 function ScanData:NotifyUpdated(houseKey, count, source)
