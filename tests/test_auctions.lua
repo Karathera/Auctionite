@@ -165,6 +165,11 @@ local spy = H.NewPeer("Spy2", { files = houseFiles, addons = { { name = "Auction
 assert(spy.Auctionite.Module.Auctions.AH:GetHouseKey() == "Realm-Alliance", "house read when loaded at the open AH")
 local _, forever = housePeer("Forever", { projectID = 18, realm = "", npcFaction = "Alliance", interacting = true })
 assert(forever.AH:GetHouseKey() == "US-Alliance", "Forever houses are keyed by region")
+-- version 1 scan data (one entry per item, no sender) is dropped, not migrated, before 1.0
+local oldDB = { version = 1, ScanData = { ["Realm-Shared"] = { ["2589"] = { Time = 1, Price = 2, Quantity = 3 } } } }
+local _, fresh = housePeer("Fresh", { projectID = 1, db = oldDB })
+local freshHouse = fresh.ScanData:Get("Realm-Shared")
+assert(oldDB.version == 2 and not freshHouse["2589"] and next(freshHouse.Local) == nil, "version 1 data dropped")
 local _, retail = housePeer("Shared", { projectID = 1, faction = "Horde", npcFaction = "Alliance" })
 assert(retail.AH:DetectHouse() == retail.AH:GetHomeHouse(), "one house where houses are not split")
 

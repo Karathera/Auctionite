@@ -106,7 +106,8 @@ end
 
 function Exchange:GetIndex()
    if not self.index or self.indexDirty then
-      self.index = P.BuildIndex((self:ScanData():Get(self.houseKey)))
+      self.view = self:ScanData():GetNewestAll(self.houseKey)
+      self.index = P.BuildIndex(self.view)
       self.indexDirty = false
    end
    return self.index
@@ -191,8 +192,7 @@ function Exchange:NextMessage()
       else
          if not job.Messages then
             local index = self:GetIndex()
-            local data = self:ScanData():Get(self.houseKey)
-            job.Messages = P.EncodeData(self.houseKey, job.Leaf, data, index.members[job.Leaf])
+            job.Messages = P.EncodeData(self.houseKey, job.Leaf, self.view, index.members[job.Leaf])
             job.Next = 1
          end
          local text = job.Messages[job.Next]
@@ -341,9 +341,11 @@ function Exchange:OnData(peer, message)
    for _, e in ipairs(message.Entries) do
       self.stats.Received = self.stats.Received + 1
       if e.Time <= limit then
-         local merged, previous = self:ScanData():Merge(self.houseKey, e.Key, e.Time, e.Price, e.Quantity)
-         if merged then
-            changed = changed + 1
+         local stored, newest, previous, record =
+            self:ScanData():MergeRemote(self.houseKey, e.Key, peer, e.Time, e.Price, e.Quantity)
+         if stored then changed = changed + 1 end
+         if newest then
+            self.view[e.Key] = record
             index:Update(e.Key, previous, e.Time, e.Price, e.Quantity)
          end
       end
