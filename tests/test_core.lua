@@ -161,6 +161,17 @@ for projectID, client in pairs({ [1] = GameClient.Mainline, [2] = GameClient.Van
       { files = files, addons = {}, cfg = { version = 1 }, projectID = projectID })
    assert(peer.Auctionite.API.Client == (client or nil), "project " .. projectID)
 end
+-- realm key: the first of the connected realms; the region where there is no realm (Forever)
+for _, case in ipairs({
+   { realm = "Realm", key = "Realm" },
+   { realm = "Zeta", realms = { "Alpha Beta", "Zeta" }, key = "AlphaBeta" },
+   { realm = "", key = "US" },
+   { realm = "", region = "EU", key = "EU" },
+}) do
+   local peer = H.NewPeer("R" .. case.key, { files = files, addons = {}, cfg = { version = 1 }, realm = case.realm,
+      realms = case.realms, region = case.region })
+   assert(peer.Auctionite.Util.GetRealmKey() == case.key, "realm key " .. case.key)
+end
 local unset = H.NewPeer("Pnil", { files = files, addons = {}, cfg = { version = 1 }, projectID = false })
 assert(unset.Auctionite.API.Client == nil, "no WOW_PROJECT_ID")
 

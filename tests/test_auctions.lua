@@ -163,6 +163,8 @@ assert(other.AH:GetHouseKey() == "Realm-Horde")
 local spy = H.NewPeer("Spy2", { files = houseFiles, addons = { { name = "AuctioniteAuctions", module = "1" } },
    cfg = { version = 1 }, projectID = 2, faction = "Horde", npcFaction = "Alliance", interacting = true })
 assert(spy.Auctionite.Module.Auctions.AH:GetHouseKey() == "Realm-Alliance", "house read when loaded at the open AH")
+local _, forever = housePeer("Forever", { projectID = 18, realm = "", npcFaction = "Alliance", interacting = true })
+assert(forever.AH:GetHouseKey() == "US-Alliance", "Forever houses are keyed by region")
 local _, retail = housePeer("Shared", { projectID = 1, faction = "Horde", npcFaction = "Alliance" })
 assert(retail.AH:DetectHouse() == retail.AH:GetHomeHouse(), "one house where houses are not split")
 

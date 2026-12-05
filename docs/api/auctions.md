@@ -132,7 +132,7 @@ print(AH:IsOpen())
 
 #### House key
 
-`AH.SplitHouses` is `true` on clients whose Auction Houses are split by faction (`Enums.GameClient` `Vanilla`, `TBC`, `Forever`, `Mists`; Mists **verify in game**). A house key is `Util.GetRealmKey()` and the house name, as in `Firemaw-Horde` or `Draenor-Shared`. Design: [DESIGN.md](../../DESIGN.md#83-scandata-scan-and-stats).
+`AH.SplitHouses` is `true` on clients whose Auction Houses are split by faction (`Enums.GameClient` `Vanilla`, `TBC`, `Forever`, `Mists`; Mists **verify in game**). A house key is `Util.GetRealmKey()` and the house name, as in `Firemaw-Horde`, `Draenor-Shared` or, on Forever, `US-Alliance`. Design: [DESIGN.md](../../DESIGN.md#83-scandata-scan-and-stats).
 
 | Member | Returns |
 |---|---|

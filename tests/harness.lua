@@ -109,9 +109,12 @@ function H.NewPeer(name, opts)
    env.print = function(...) local s = table.concat({ env.tostringall(...) }, " ") table.insert(env.printed, s) if opts.verbose then print(name .. ":", s) end end
    env.GetTime = function() return H.clock end
    env.GetServerTime = function() return H.serverClock + math.floor(H.clock) end
-   env.GetNormalizedRealmName = function() return "Realm" end
-   env.GetRealmName = function() return "Realm" end
-   env.GetAutoCompleteRealms = function() return {} end
+   -- opts.realm: the realm name (default Realm, "" on Forever); opts.realms: connected realms; opts.region
+   local realm = opts.realm or "Realm"
+   env.GetNormalizedRealmName = function() return (realm:gsub("[%s%-]", "")) end
+   env.GetRealmName = function() return realm end
+   env.GetAutoCompleteRealms = function() return opts.realms or {} end
+   env.GetCurrentRegionName = function() return opts.region or "US" end
    -- opts.faction: the player's faction (default Alliance); opts.npcFaction: the auctioneer's, nil for a goblin
    env.UnitFactionGroup = function(unit)
       if unit == "player" then return opts.faction or "Alliance", opts.faction or "Alliance" end

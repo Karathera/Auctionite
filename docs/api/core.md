@@ -362,7 +362,7 @@ search("a"); search("ab")  -- prints once: search ab
 
 `Auctionite.Util.NextFrameName(prefix)` returns a unique frame name `"Auctionite" .. prefix .. n` (one counter for every module); every frame Auctionite creates is named with it or with a fixed name, except the Auction House overlay.
 
-`Auctionite.Util.GetRealmKey()` returns the key of the player's connected-realm group: the alphabetically first realm of `GetNormalizedRealmName()` and `API.GetAutoCompleteRealms()`, without spaces or hyphens. `Auctions.AH:MakeHouseKey` adds the house to it to key scan data and Sync.
+`Auctionite.Util.GetRealmKey()` returns the key of the player's connected-realm group: the alphabetically first realm of `GetNormalizedRealmName()` and `API.GetAutoCompleteRealms()`, without spaces or hyphens. On a client without realms (Forever: empty realm name, realm ID 0) it returns the region from `GetCurrentRegionName()`, such as `US`. `Auctions.AH:MakeHouseKey` adds the house to it to key scan data and Sync.
 
 ```lua
 print(Auctionite.Util.GetRealmKey())
