@@ -18,7 +18,7 @@ Auctionite:AddEnums(Enums)
 local P = {}
 ns.Protocol = P
 
-P.Version         = 1
+P.Version         = 2
 -- WARN: addon message prefixes are limited to 16 characters; 255 bytes is the per-message limit.
 P.Prefix          = "AuctioniteSync"
 P.MaxLength       = 255
@@ -67,11 +67,17 @@ function P.LeafOf(itemKey)
    return KeyHash(itemKey) % P.Leaves
 end
 
-function P.EntryHash(itemKey, time, price, quantity)
+-- WARN: the wire format and hashes follow ScanData.PointFields in order; a change there changes the protocol and
+-- needs a new P.Version.
+local function PointFields()
+   return Auctionite.Module.Auctions.ScanData.PointFields
+end
+
+function P.EntryHash(itemKey, point)
    local h = KeyHash(itemKey)
-   h = (h * 1000003 + time % MOD) % MOD
-   h = (h * 1000003 + price % MOD) % MOD
-   h = (h * 1000003 + quantity % MOD) % MOD
+   for _, field in ipairs(PointFields()) do
+      h = (h * 1000003 + point[field] % MOD) % MOD
+   end
    return h
 end
 
@@ -113,27 +119,27 @@ function P.BuildIndex(data)
    end
    for itemKey, e in pairs(data) do
       if P.IsValidKey(itemKey) then
-         index:Add(itemKey, e.Time, e.Price, e.Quantity)
+         index:Add(itemKey, e)
       end
    end
    return index
 end
 
-function Index:Add(itemKey, time, price, quantity)
+function Index:Add(itemKey, point)
    local leaf = P.LeafOf(itemKey)
-   self.sums[leaf] = (self.sums[leaf] + P.EntryHash(itemKey, time, price, quantity)) % MOD
+   self.sums[leaf] = (self.sums[leaf] + P.EntryHash(itemKey, point)) % MOD
    self.members[leaf][itemKey] = true
    self.count = self.count + 1
 end
 
-function Index:Update(itemKey, previous, time, price, quantity)
+function Index:Update(itemKey, previous, point)
    if previous then
       local leaf = P.LeafOf(itemKey)
-      local old = P.EntryHash(itemKey, previous.Time, previous.Price, previous.Quantity)
-      local new = P.EntryHash(itemKey, time, price, quantity)
+      local old = P.EntryHash(itemKey, previous)
+      local new = P.EntryHash(itemKey, point)
       self.sums[leaf] = (self.sums[leaf] - old + new) % MOD
    else
-      self:Add(itemKey, time, price, quantity)
+      self:Add(itemKey, point)
    end
 end
 
@@ -223,7 +229,9 @@ function P.EncodeData(houseKey, leaf, data, members)
    local messages, parts, length = {}, {}, 0
    for _, itemKey in ipairs(keys) do
       local e = data[itemKey]
-      local record = itemKey .. "," .. P.ToBase36(e.Time) .. "," .. P.ToBase36(e.Price) .. "," .. P.ToBase36(e.Quantity)
+      local values = { itemKey }
+      for _, field in ipairs(PointFields()) do values[#values + 1] = P.ToBase36(e[field]) end
+      local record = concat(values, ",")
       local added = #record + (#parts > 0 and 1 or 0)
       if length + added > budget and #parts > 0 then
          messages[#messages + 1] = header .. concat(parts, ";")
@@ -288,12 +296,19 @@ function P.Decode(text)
       if not leaf then return nil end
       message.Leaf = tonumber(leaf, 16)
       message.Entries = {}
+      local fields = PointFields()
       for record in records:gmatch("[^;]+") do
-         local itemKey, t, p, q = record:match("^([^,]+),(%w+),(%w+),(%w+)$")
-         t, p, q = P.FromBase36(t), P.FromBase36(p), P.FromBase36(q)
-         if P.IsValidKey(itemKey) and t and p and q and P.LeafOf(itemKey) == message.Leaf then
-            message.Entries[#message.Entries + 1] = { Key = itemKey, Time = t, Price = p, Quantity = q }
+         local values = {}
+         for value in (record .. ","):gmatch("([^,]*),") do values[#values + 1] = value end
+         local itemKey = values[1]
+         local entry = { Key = itemKey }
+         local ok = #values == #fields + 1 and P.IsValidKey(itemKey) and P.LeafOf(itemKey) == message.Leaf
+         for i, field in ipairs(fields) do
+            local n = ok and values[i + 1]:find("^%w+$") and P.FromBase36(values[i + 1])
+            if not n then ok = false break end
+            entry[field] = n
          end
+         if ok then message.Entries[#message.Entries + 1] = entry end
       end
    end
    return message

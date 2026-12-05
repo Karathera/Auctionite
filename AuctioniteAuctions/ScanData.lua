@@ -20,7 +20,7 @@ function ScanData:OnInitialize()
 end
 
 -- Data is kept per house key (realm and house, see AH:GetHouseKey). Local holds the player's own scans and is
--- written only by SetLocal; Remote[itemKey][sender] holds received records and is written only by MergeRemote.
+-- written only by AddLocal; Remote[itemKey][sender] holds received points and is written only by AddRemote.
 function ScanData:Get(houseKey)
    houseKey = houseKey or Auctions.AH:GetHouseKey()
    local all = self.db.ScanData
@@ -32,59 +32,118 @@ function ScanData:Get(houseKey)
    return house, houseKey
 end
 
-function ScanData.IsNewer(current, time, price, quantity)
-   if not current then return true end
-   if time ~= current.Time then return time > current.Time end
-   if price ~= current.Price then return price > current.Price end
-   return quantity > current.Quantity
+---------------------------------------------------------------------------
+-- Series: one array per field, the same index in each is one point
+---------------------------------------------------------------------------
+
+ScanData.PointFields = { "Time", "MinPrice", "MedianPrice", "Quantity", "Auctions" }
+local FIELDS = ScanData.PointFields
+
+local function NewSeries()
+   local series = {}
+   for _, field in ipairs(FIELDS) do series[field] = {} end
+   return series
 end
 
-function ScanData:SetLocal(houseKey, itemKey, time, price, quantity)
-   local record = { Time = time, Price = price, Quantity = quantity }
-   self:Get(houseKey).Local[itemKey] = record
-   return record
+local function IsPoint(point)
+   if type(point) ~= "table" then return false end
+   for _, field in ipairs(FIELDS) do
+      if type(point[field]) ~= "number" then return false end
+   end
+   return true
+end
+
+local function CopyPoint(point)
+   local copy = {}
+   for _, field in ipairs(FIELDS) do copy[field] = point[field] end
+   return copy
+end
+
+function ScanData.GetPoint(series, i)
+   if not series or not series.Time[i] then return nil end
+   local point = {}
+   for _, field in ipairs(FIELDS) do point[field] = series[field][i] end
+   return point
+end
+
+function ScanData.GetLatest(series)
+   return series and ScanData.GetPoint(series, #series.Time)
+end
+
+-- WARN: a series stays in time order with one point per time, so a point received twice is stored once and an
+-- older point received later goes into its place in the history.
+local function Insert(series, point)
+   local times = series.Time
+   local i = #times
+   while i > 0 and times[i] > point.Time do i = i - 1 end
+   if i > 0 and times[i] == point.Time then return false end
+   for _, field in ipairs(FIELDS) do table.insert(series[field], i + 1, point[field]) end
+   return true
+end
+
+-- Last-writer-wins order of points: newer Time, then the first field that differs, larger wins.
+function ScanData.IsNewer(current, point)
+   if not current then return true end
+   for _, field in ipairs(FIELDS) do
+      if point[field] ~= current[field] then return point[field] > current[field] end
+   end
+   return false
 end
 
 local function Newest(house, itemKey)
-   local best = house.Local[itemKey]
-   for _, record in pairs(house.Remote[itemKey] or {}) do
-      if ScanData.IsNewer(best, record.Time, record.Price, record.Quantity) then best = record end
+   local best = ScanData.GetLatest(house.Local[itemKey])
+   for _, series in pairs(house.Remote[itemKey] or {}) do
+      local latest = ScanData.GetLatest(series)
+      if ScanData.IsNewer(best, latest) then best = latest end
    end
    return best
+end
+
+---------------------------------------------------------------------------
+-- Writing and reading
+---------------------------------------------------------------------------
+
+function ScanData:AddLocal(houseKey, itemKey, point)
+   assert(IsPoint(point), "AddLocal: point needs a number in every field of ScanData.PointFields")
+   local own = self:Get(houseKey).Local
+   local series = own[itemKey] or NewSeries()
+   if not Insert(series, point) then return false end
+   own[itemKey] = series
+   return true
+end
+
+-- WARN: returns copies, so the previous newest point stays valid after the series changes.
+function ScanData:AddRemote(houseKey, itemKey, sender, point)
+   if not IsPoint(point) then return false, false end
+   local house = self:Get(houseKey)
+   local previous = Newest(house, itemKey)
+   local senders = house.Remote[itemKey] or {}
+   local series = senders[sender] or NewSeries()
+   if not Insert(series, point) then return false, false end
+   senders[sender] = series
+   house.Remote[itemKey] = senders
+   local added = CopyPoint(point)
+   if ScanData.IsNewer(previous, added) then return true, true, previous, added end
+   return true, false
 end
 
 function ScanData:GetNewest(houseKey, itemKey)
    return Newest(self:Get(houseKey), itemKey)
 end
 
--- WARN: the newest view picks by time alone, never Local first, so every peer computes the same view and Sync
--- converges. Preferring local data is for Stats.
+-- WARN: the newest view orders points by IsNewer alone, never Local first, so every peer computes the same view
+-- and Sync converges. Preferring local data is for Stats.
 function ScanData:GetNewestAll(houseKey)
    local house = self:Get(houseKey)
    local view = {}
-   for itemKey, record in pairs(house.Local) do view[itemKey] = record end
+   for itemKey, series in pairs(house.Local) do view[itemKey] = ScanData.GetLatest(series) end
    for itemKey, senders in pairs(house.Remote) do
-      for _, record in pairs(senders) do
-         if ScanData.IsNewer(view[itemKey], record.Time, record.Price, record.Quantity) then view[itemKey] = record end
+      for _, series in pairs(senders) do
+         local latest = ScanData.GetLatest(series)
+         if ScanData.IsNewer(view[itemKey], latest) then view[itemKey] = latest end
       end
    end
    return view
-end
-
--- WARN: records are replaced, never changed in place, so the returned previous newest record stays valid.
-function ScanData:MergeRemote(houseKey, itemKey, sender, time, price, quantity)
-   local house = self:Get(houseKey)
-   local senders = house.Remote[itemKey]
-   if not ScanData.IsNewer(senders and senders[sender], time, price, quantity) then return false, false end
-   local previous = Newest(house, itemKey)
-   if not senders then
-      senders = {}
-      house.Remote[itemKey] = senders
-   end
-   local record = { Time = time, Price = price, Quantity = quantity }
-   senders[sender] = record
-   if ScanData.IsNewer(previous, time, price, quantity) then return true, true, previous, record end
-   return true, false
 end
 
 function ScanData:NotifyUpdated(houseKey, count, source)

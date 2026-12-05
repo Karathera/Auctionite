@@ -341,12 +341,11 @@ function Exchange:OnData(peer, message)
    for _, e in ipairs(message.Entries) do
       self.stats.Received = self.stats.Received + 1
       if e.Time <= limit then
-         local stored, newest, previous, record =
-            self:ScanData():MergeRemote(self.houseKey, e.Key, peer, e.Time, e.Price, e.Quantity)
+         local stored, newest, previous, point = self:ScanData():AddRemote(self.houseKey, e.Key, peer, e)
          if stored then changed = changed + 1 end
          if newest then
-            self.view[e.Key] = record
-            index:Update(e.Key, previous, e.Time, e.Price, e.Quantity)
+            self.view[e.Key] = point
+            index:Update(e.Key, previous, point)
          end
       end
    end

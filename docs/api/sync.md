@@ -16,8 +16,8 @@ Toggleable (on); depends on `Auctions.ScanData`. Settings (`AuctioniteCFG.Sync.E
 | `Exchange:ScheduleAnnounce(delay)` | Announces after `delay` seconds; repeated calls merge. Does nothing while Exchange is disabled. |
 | `Exchange:PrintStatus()` | `/nite sync`. |
 | `Exchange:ScanData()` | `Auctionite.Module.Auctions.ScanData`. |
-| `Exchange:GetIndex()` | Checksum index of the home house's newest view (`Exchange.houseKey`, from `AH:GetHomeHouseKey()` at enable). Rebuilds `Exchange.view` (`ScanData:GetNewestAll`), the records Sync sends, when the index is stale. |
-| `Exchange.view` | `itemKey -> newest record` of the home house; Sync's own merges update it. |
+| `Exchange:GetIndex()` | Checksum index of the home house's newest view (`Exchange.houseKey`, from `AH:GetHomeHouseKey()` at enable). Rebuilds `Exchange.view` (`ScanData:GetNewestAll`), the points Sync sends, when the index is stale. |
+| `Exchange.view` | `itemKey -> newest point` of the home house; Sync's own merges update it. Sync sends only these latest points, not the history. |
 | `Exchange:CanSend()` | `false` in combat, in an instance, or during chat messaging lockdown. |
 | `Exchange.stats` | `{ Sent, Received, Merged }`. |
 | `Exchange.sessions`, `.control`, `.data`, `.pending`; `OnHello`, `OnLeaves`, `OnRequest`, `OnData`, `Pump`, `Enqueue`, `EnqueueData`, `OpenSession`, `HasSession`, `ActiveSessions`, `NextMessage` | Internal. |
