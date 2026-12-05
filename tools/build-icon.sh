@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Renders docs/images/icon.svg to Auctionite/Icon.tga, the toc IconTexture, and one variant per module with its
 # symbol from docs/images/symbols.svg in the bottom right quarter (<Module>/Icon.tga). WoW loads only power-of-two
-# TGA sizes, so each icon is 64x64, 32-bit with alpha for the rounded corners, uncompressed.
+# TGA sizes, so each icon is 64x64, 32-bit with alpha for the rounded corners, uncompressed. Auctionite/Icon.png is
+# the full 256x256 render of the core icon, lossless, for use outside the game.
 # Needs rsvg-convert (librsvg) and ImageMagick 7.
 set -euo pipefail
 
@@ -16,6 +17,8 @@ to_tga() { magick "$1" -resize 64x64 -type TrueColorAlpha -compress none "$2"; e
 
 rsvg-convert -w 256 -h 256 "$icon" -o "$tmp/base.png"
 to_tga "$tmp/base.png" "$ROOT/Auctionite/Icon.tga"
+magick "$tmp/base.png" -define png:color-type=6 -define png:bit-depth=8 -strip "$ROOT/Auctionite/Icon.png"
+echo "built $ROOT/Auctionite/Icon.png"
 
 # Every module folder (Auctionite<Name>/ with a toc of the same name) needs a symbol with id <name> in symbols.svg.
 for dir in "$ROOT"/Auctionite?*/; do
