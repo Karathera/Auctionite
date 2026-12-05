@@ -469,6 +469,48 @@ sealed = 0
 for _, s in pairs(budgeted["Budget-Shared"].Local) do if s.Packed then sealed = sealed + 1 end end
 assert(sealed == 10, "the rest in later frames")
 
+-- scans: the points of one source that share a Time are one scan, counted per item class
+H.itemClasses[101], H.itemClasses[102], H.itemClasses[103], H.itemClasses[104] = 0, 0, 7, false
+local scanPeer, scanModule = housePeer("Scans", { projectID = 1 })
+local SD3 = scanModule.ScanData
+local t1, t2 = now - 3600, now - 60
+local function ScanPt(t, price)
+   return { Time = t, MinPrice = price, MedianPrice = price + 1, Quantity = 2, Auctions = 1 }
+end
+assert(SD3.ItemClass("101") == 0 and SD3.ItemClass("103:0:5") == 7 and SD3.ItemClass("104") == -1,
+   "item class from the client's item database, -1 when unknown")
+SD3:AddLocal(nil, "101", ScanPt(t1, 10))
+SD3:AddLocal(nil, "102", ScanPt(t1, 20))
+SD3:AddLocal(nil, "103:0:5", ScanPt(t1, 30))
+SD3:AddRemote(nil, "101", "Bob-Realm", ScanPt(t1, 11))
+SD3:AddRemote(nil, "102", "Bob-Realm", ScanPt(t1, 21))
+SD3:AddLocal(nil, "101", ScanPt(now - 8 * DAY, 9))
+local scans = SD3:GetScans(nil)
+assert(#scans == 2 and scans[1].Time == t1 and scans[1].Scanner == nil and scans[2].Scanner == "Bob-Realm",
+   "one scan per source and Time, Local first; points older than RawDays are not indexed")
+assert(scans[1].Classes[0] == 2 and scans[1].Classes[7] == 1 and scans[2].Classes[0] == 2, "points per item class")
+SD3:AddLocal(nil, "101", ScanPt(t2, 12))
+SD3:AddRemote(nil, "104", "Bob-Realm", ScanPt(t1, 40))
+scans = SD3:GetScans(nil)
+assert(#scans == 3 and scans[1].Time == t2 and scans[1].Classes[0] == 1 and scans[3].Classes[-1] == 1,
+   "points added after the index is built are counted")
+scans[1].Classes[0] = 99
+assert(SD3:GetScans(nil)[1].Classes[0] == 1, "GetScans returns copies")
+assert(#SD3:GetScans(nil, t2) == 1, "from bounds the scans")
+local points = SD3:GetScanPoints(nil, nil, t1, 0)
+assert(#points == 2 and points[1].ItemKey == "101" and points[1].MinPrice == 10 and points[2].ItemKey == "102",
+   "a scan's points in one class, sorted by item key")
+points = SD3:GetScanPoints(nil, "Bob-Realm", t1)
+assert(#points == 3 and points[1].MinPrice == 11 and points[3].ItemKey == "104", "a scanner's scan, every class")
+local scanHouse = SD3:Get()
+SD.SealSeries(scanHouse.Local["101"], now - 600)
+assert(SD3:GetScanPoints(nil, nil, t1, 0)[1].MinPrice == 10, "scan points are read from packed series too")
+SD3:SetConfig("RawDays", 10)
+scans = SD3:GetScans(nil)
+assert(#scans == 4 and scans[4].Time == now - 8 * DAY, "a retention change rebuilds the index from packed points")
+SD3:SetConfig("RawDays", 7)
+H.itemClasses = {}
+
 -- item key strings: one shape on every client, trailing zeros dropped
 local K = Auctions.AH
 assert(K.ItemKeyToString({ itemID = 2589, itemLevel = 0, itemSuffix = 0, battlePetSpeciesID = 0 }) == "2589")

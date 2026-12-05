@@ -1,6 +1,6 @@
 -- Shared mock of the WoW API for plain Lua 5.1 tests; H.NewPeer(name, opts) loads the real addon files.
 local root = ROOT or ""
-H = { clock = 0, serverClock = 1700000000, bus = {}, peers = {}, sent = 0 }
+H = { clock = 0, serverClock = 1700000000, bus = {}, peers = {}, sent = 0, itemClasses = {} }
 
 local function deepcopy(t) local r = {} for k, v in pairs(t) do r[k] = type(v) == "table" and deepcopy(v) or v end return r end
 
@@ -114,6 +114,12 @@ function H.NewPeer(name, opts)
    env.UpdateAddOnMemoryUsage = function() env.memoryUpdated = (env.memoryUpdated or 0) + 1 end
    env.GetAddOnMemoryUsage = function(addon) return addon == "AuctioniteAuctions" and 2048 or 512 end
    env.GetServerTime = function() return H.serverClock + math.floor(H.clock) end
+   -- H.itemClasses[itemID]: the item class GetItemInfoInstant reports (default 7, Tradegoods); false for unknown
+   env.GetItemInfoInstant = function(itemID)
+      local class = H.itemClasses[itemID]
+      if class == false then return nil end
+      return itemID, "", "", "", 0, class or 7, 0
+   end
    -- opts.realm: the realm name (default Realm, "" on Forever); opts.realms: connected realms; opts.region
    local realm = opts.realm or "Realm"
    env.GetNormalizedRealmName = function() return (realm:gsub("[%s%-]", "")) end

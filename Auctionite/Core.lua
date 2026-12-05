@@ -100,6 +100,7 @@ API.GetAutoCompleteRealms = (C_AutoComplete and C_AutoComplete.GetAutoCompleteRe
 
 API.GetItemQualityColor = (C_Item and C_Item.GetItemQualityColor) or _G.GetItemQualityColor
 API.GetItemInfo = (C_Item and C_Item.GetItemInfo) or _G.GetItemInfo
+API.GetItemInfoInstant = (C_Item and C_Item.GetItemInfoInstant) or _G.GetItemInfoInstant
 
 -- WARN: the game type is read from WOW_PROJECT_ID, not from which APIs exist: a client can carry part of a
 -- namespace it does not use. The numbers are the WOW_PROJECT_* values in the Blizzard dumps; literals because
