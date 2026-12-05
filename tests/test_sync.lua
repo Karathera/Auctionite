@@ -108,6 +108,24 @@ for _, label in ipairs({ "Sync.Exchange.HashScan", "Sync.Exchange.EncodeScan", "
    assert(A.Auctionite.Perf[label] and A.Auctionite.Perf[label].Count > 0, "debug mode times " .. label)
 end
 assert(next(B.Auctionite.Perf) == nil, "no timings recorded outside debug mode")
+-- debug mode logs Sync's actions to chat, one line each
+-- counts the Sync lines that start with text, or that hold it anywhere
+local function Logged(env, text, anywhere)
+   local n = 0
+   for _, line in ipairs(env.printed) do
+      local start = line:find("[Debug] Sync: ", 1, true)
+      if start and line:find(anywhere and text or "[Debug] Sync: " .. text, start, true) then n = n + 1 end
+   end
+   return n
+end
+for _, text in ipairs({ "announcing ", "hashing own scan Alice-Realm ", "hashed own scan Alice-Realm ",
+                        "inventory from Bob-Realm on GUILD: 1 scans by them", "asking Bob-Realm for Bob-Realm ",
+                        "Bob-Realm wants Alice-Realm ", "sending Alice-Realm ", "sent Alice-Realm ",
+                        "receiving Bob-Realm ", "checking the hash of Bob-Realm ", "checked Bob-Realm ",
+                        "stored 300 of 300 points of Bob-Realm " }) do
+   assert(Logged(A, text) > 0, "debug mode logs: " .. text)
+end
+assert(Logged(B, "") == 0, "no Sync lines outside debug mode")
 assert(EX(A).stats.Merged == 300 and EX(C).stats.Merged == 600, "stored points are counted")
 -- a reload forgets which copies passed their hash; the scan index still shows them held
 for _, env in ipairs({ A, B, C }) do env.wipe(EX(env).complete) end
@@ -143,6 +161,7 @@ table.remove(bobSeries.Quantity, 1) table.remove(bobSeries.Auctions, 1)
 SD(A):ApplyConfig()
 
 -- relay: Cara heard Alice's hash, Alice went away, so Cara takes Bob's copy
+C.SlashCmdList.AUCTIONITE("enable debug")
 C.SlashCmdList.AUCTIONITE("sync off")
 local t3 = Now() - 10
 Scan(A, Range(1, 120), t3, 900)
@@ -156,6 +175,8 @@ A.SlashCmdList.AUCTIONITE("sync off")
 EX(B):Announce()
 assert(RunUntil(400, function() return Holds(C, "Alice-Realm", t3) == 120 end), "Cara took the scan from Bob")
 assert(Messages("W", "Bob-Realm~Alice-Realm", t3, "GUILD") > 0, "after Alice did not answer, Cara asked Bob")
+assert(Logged(C, "asking Bob-Realm for Alice-Realm ") > 0 and Logged(C, ", no answer from Alice-Realm", true) > 0,
+   "asking another holder is logged")
 A.SlashCmdList.AUCTIONITE("sync on")
 
 -- only the scanner's own hash lets a copy in; a bad copy is dropped and its sender not asked again
@@ -192,6 +213,9 @@ assert(exC.verifying["Zed-Realm~" .. zedTime .. "~7"] == 4 and exC.stats.Rejecte
 H.Step(0)
 assert(Holds(C, "Zed-Realm", zedTime) == 0 and exC.stats.Rejected == 1 and exC.rejected["Mallory-Realm"],
    "a copy that does not match the scanner's hash is rejected")
+assert(Logged(C, "rejected a copy of Zed-Realm ") == 1
+   and Logged(C, "hash does not match, Mallory-Realm is not asked again this session", true) == 1,
+   "a rejection is logged")
 assert(exC:PickHolder("Zed-Realm~" .. zedTime, "Zed-Realm", 7, 4) == "Zed-Realm"
    and exC:PickHolder("Zed-Realm~" .. zedTime, "Zed-Realm", 7, 4, "Zed-Realm") == "Zed-Realm",
    "the rejected peer is not asked, even when the scanner did not answer")
@@ -303,10 +327,15 @@ end
 assert(quinn == 8, "held scans over the cap are not offered on")
 assert(EX(B).relayable["Quinn-Realm~" .. (dayStart + 600)] and not EX(B).relayable["Quinn-Realm~" .. (dayStart + 60)])
 local wantCount = #EX(B).data
+B.SlashCmdList.AUCTIONITE("enable debug")
 Fire(B, P.EncodeWant(house, "Bob-Realm", "Quinn-Realm", { { Time = dayStart + 60 } })[1], "GUILD", "Cara-Realm")
 H.Run(5)
 assert(#EX(B).data == wantCount and Messages("S", "Quinn-Realm", dayStart + 60, "WHISPER") == 0,
    "a scan over the cap is not served")
+assert(Logged(B, "Cara-Realm wants Quinn-Realm ") == 1
+   and Logged(B, "not served: outside the window or the caps", true) == 1,
+   "a want that is not served is logged")
+B.SlashCmdList.AUCTIONITE("disable debug")
 
 -- Blocklist: a blocked scanner is cut off from Sync; stored data is purged only with the setting on and a yes
 local blB = B.Auctionite.Module.Blocklist and B.Auctionite.Module.Blocklist.Players
@@ -340,6 +369,9 @@ Fire(C, P.EncodeInventory(house, "Kim-Realm", { { Time = dayStart + 3600, Classe
    Hashes = { [7] = zedHash } } })[1], "GUILD", "Kim-Realm")
 assert(not heardBefore and not exC.heard["Kim-Realm~" .. (dayStart + 3600)],
    "messages from a blocked peer are dropped")
+Fire(C, P.EncodeInventory(house, "Kim-Realm", { { Time = dayStart + 3600, Classes = { [7] = 4 },
+   Hashes = { [7] = zedHash } } })[1], "GUILD", "Kim-Realm")
+assert(Logged(C, "ignoring messages from Kim-Realm (blocked)") == 1, "a blocked peer is logged once")
 B.SlashCmdList.AUCTIONITE("disable Blocklist.Players")
 assert(not blB.isEnabled and not EX(B):IsBlocked("Quinn-Realm"), "with Blocklist off, no one is blocked")
 B.SlashCmdList.AUCTIONITE("enable Blocklist.Players")
@@ -447,11 +479,43 @@ repeat
    H.Step(0)
    steps = steps + 1
 until not exQ.hashingOwn[hashKey] or steps > 10
-assert(steps == 3, "450 records take three frames at 200 per frame")
+assert(steps == 3 and Logged(A, "hashing own scan Alice-Realm ") > 0 and Logged(A, "class 7 (450 points)", true) == 1
+   and Logged(A, " over 3 frames", true) == 1, "450 records take three frames at 200 per frame, logged")
 local qHash = P.ScanHash(house, "Alice-Realm", tQ, 7, SD(A):GetScanPoints(nil, nil, tQ, 7))
 assert(exQ.hashes[hashKey] == qHash and exQ.announceTimer, "the queued hash is right; the inventory is announced again")
 H.Step(0)
 assert(Announced() and Announced():find(qHash, 1, true), "the own scan is announced with its hash")
+assert(Logged(A, "announcing ") > 1 and Logged(A, "own scans wait for their hashes", true) > 0,
+   "an announce logs the own scans still waiting for hashes")
+A.InCombatLockdown = function() return true end
+exQ:Announce()
+H.Run(1)
+assert(#exQ.control > 0 and Logged(A, "sending paused: in combat") == 1, "a pause is logged once")
+A.InCombatLockdown = function() return false end
+H.Run(1)
+assert(Logged(A, "sending resumed") == 1, "resuming is logged")
+assert(RunUntil(600, function() return #exQ.control == 0 and #exQ.data == 0 end), "the send queue drains")
+A.InCombatLockdown = function() return true end
+H.Run(1)
+A.InCombatLockdown = function() return false end
+assert(Logged(A, "sending paused") == 1, "a pause with nothing to send is not logged")
+A.SlashCmdList.AUCTIONITE("config Sync.Exchange.MaxQueue 0")
+exQ:EnqueueScan("Alice-Realm", true, tQ, 7, "GUILD")
+assert(Logged(A, "queue full (MaxQueue 0), not sending Alice-Realm ") == 1, "a full queue is logged")
+A.SlashCmdList.AUCTIONITE("config reset Sync.Exchange")
+H.sendResult = 3
+exQ:Enqueue("x", "GUILD")
+H.Run(10)
+assert(Logged(A, "dropped a message on GUILD after 5 throttled tries") == 1,
+   "a message dropped after throttling is logged")
+H.sendResult = "error"
+exQ:Enqueue("x", "GUILD")
+H.Run(1)
+H.sendResult = nil
+assert(Logged(A, "send failed on GUILD") >= 1, "a failed send is logged")
+exQ.incoming["Zed-Realm~1~7"] = { Points = {}, N = 1, Count = 4, Peers = {}, Since = -1000 }
+exQ:WantMissing()
+assert(Logged(A, "gave up on an incomplete copy Zed-Realm~1~7 (1 of 4 points)") == 1, "a timed-out copy is logged")
 local fakeClock, realClock = 0, A.debugprofilestop
 A.debugprofilestop = function() fakeClock = fakeClock + 1 return fakeClock end
 exQ.hashes[hashKey] = nil

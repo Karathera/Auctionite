@@ -114,6 +114,7 @@ Exchange.hashes   = {}
 Exchange.hashJobs   = {}
 Exchange.hashingOwn = {}
 Exchange.verifying  = {}
+Exchange.blockedLogged = {}
 Exchange.tokens   = BURST
 Exchange.stats    = { Sent = 0, Received = 0, Merged = 0, Rejected = 0 }
 
@@ -135,6 +136,15 @@ end
 
 local function ScanKey(scanner, time)
    return scanner .. "~" .. time
+end
+
+-- WARN: debug lines are one per action, never one per message; one Forever scan is about 600 messages.
+local function Log(text, ...)
+   nite:Debug("Sync: " .. text:format(...))
+end
+
+local function ScanName(scanner, time)
+   return scanner .. " " .. date("%m-%d %H:%M", time)
 end
 
 local function ClassKey(scanKey, class)
@@ -271,7 +281,11 @@ end
 -- WARN: messages are encoded when the job reaches the front of the queue, so they carry current data.
 function Exchange:EnqueueScan(scanner, isLocal, time, class, channel, target)
    local key = table.concat({ scanner, time, class, channel, target or "" }, "~")
-   if self.pending[key] or #self.data >= self.config.MaxQueue then return end
+   if self.pending[key] then return end
+   if #self.data >= self.config.MaxQueue then
+      return Log("queue full (MaxQueue %d), not sending %s class %s", self.config.MaxQueue, ScanName(scanner, time),
+         class)
+   end
    self.pending[key] = true
    self.data[#self.data + 1] = { Scanner = scanner, Local = isLocal, Time = time, Class = class, Channel = channel,
       Target = target, Key = key, Retries = 0 }
@@ -279,9 +293,9 @@ end
 
 -- WARN: newer clients restrict addon communication in instances and during chat lockdown; sends wait.
 function Exchange:CanSend()
-   if InCombatLockdown() then return false end
-   if IsInInstance() then return false end
-   if InChatMessagingLockdown and InChatMessagingLockdown() then return false end
+   if InCombatLockdown() then return false, "in combat" end
+   if IsInInstance() then return false, "in an instance" end
+   if InChatMessagingLockdown and InChatMessagingLockdown() then return false, "chat messaging lockdown" end
    return true
 end
 
@@ -324,7 +338,10 @@ local function Advance(self, item)
    else
       item.Next = item.Next + 1
       item.Retries = 0
-      if item.Next > #item.Messages then DropJob(self, 1) end
+      if item.Next > #item.Messages then
+         Log("sent %s class %s in %d messages", ScanName(item.Scanner, item.Time), item.Class, #item.Messages)
+         DropJob(self, 1)
+      end
    end
 end
 
@@ -332,7 +349,19 @@ function Exchange:Pump()
    local now = Now()
    self.tokens = min(BURST, self.tokens + (now - (self.lastPump or now)) * RATE)
    self.lastPump = now
-   if not self.isEnabled or not self:CanSend() then return end
+   if not self.isEnabled then return end
+   local canSend, reason = self:CanSend()
+   if not canSend then
+      if self.pausedFor ~= reason and (self.control[1] or self.data[1]) then
+         self.pausedFor = reason
+         Log("sending paused: %s", reason)
+      end
+      return
+   end
+   if self.pausedFor then
+      self.pausedFor = nil
+      Log("sending resumed")
+   end
 
    while self.tokens >= 1 do
       local item, text, channel, target = self:NextMessage()
@@ -346,10 +375,14 @@ function Exchange:Pump()
       elseif result == Enums.SyncSendResult.Throttled then
          self.tokens = 0
          item.Retries = item.Retries + 1
-         if item.Retries > MAX_RETRIES then DropItem(self, item) end
+         if item.Retries > MAX_RETRIES then
+            Log("dropped a message on %s%s after %d throttled tries", channel, target and (" to " .. target) or "",
+               MAX_RETRIES)
+            DropItem(self, item)
+         end
          return
       else
-         nite:Debug("AuctioniteSync: send failed on", channel, target or "")
+         Log("send failed on %s%s", channel, target and (" to " .. target) or "")
          DropItem(self, item)
       end
    end
@@ -364,7 +397,8 @@ end
 ---------------------------------------------------------------------------
 
 -- Queues one scan class to hash. load() returns its points in item key order and runs when the job reaches the
--- front, so reading and sorting are spread over frames too; done(self, hash, points) runs once all are hashed.
+-- front, so reading and sorting are spread over frames too; done(self, hash, points, ms, frames) runs once all
+-- are hashed.
 function Exchange:QueueHash(label, scanHash, load, done)
    self.hashJobs[#self.hashJobs + 1] = { Label = label, ScanHash = scanHash, Load = load, Done = done, Next = 1 }
    self:ScheduleHashStep()
@@ -380,9 +414,13 @@ end
 
 function Exchange:HashStep()
    local frame = nite:StartTimer("Sync.Exchange.HashFrame")
-   local records = 0
+   local records, touched = 0, nil
    while self.hashJobs[1] and records < HASH_BATCH and frame:Elapsed() < HASH_BUDGET_MS do
       local job = self.hashJobs[1]
+      if touched ~= job then
+         touched = job
+         job.Frames = (job.Frames or 0) + 1
+      end
       if not job.Points then
          job.Timer = nite:StartTimer(job.Label)
          job.Points = job.Load()
@@ -395,8 +433,7 @@ function Exchange:HashStep()
       else
          table.remove(self.hashJobs, 1)
          local hash = job.ScanHash:Final()
-         job.Timer:Stop()
-         job.Done(self, hash, job.Points)
+         job.Done(self, hash, job.Points, job.Timer:Stop(), job.Frames)
       end
    end
    frame:Stop()
@@ -411,10 +448,12 @@ function Exchange:OwnHash(time, class, count)
    local hash = self.hashes[key]
    if hash or self.hashingOwn[key] then return hash end
    self.hashingOwn[key] = true
-   local houseKey = self.houseKey
+   local houseKey, name = self.houseKey, ScanName(self.playerName, time)
+   Log("hashing own scan %s class %s (%d points)", name, class, count)
    self:QueueHash("Sync.Exchange.HashScan", P.NewScanHash(houseKey, self.playerName, time, class),
       function() return self:ScanData():GetScanPoints(houseKey, nil, time, class) end,
-      function(_, result)
+      function(_, result, _, ms, frames)
+         Log("hashed own scan %s class %s in %.0f ms over %d frames", name, class, ms, frames)
          self.hashingOwn[key] = nil
          self.hashes[key] = result
          if not next(self.hashingOwn) then self:ScheduleAnnounce(0) end
@@ -423,9 +462,10 @@ end
 
 -- Own scans with their hashes, then the scans held of each other scanner within the caps, without hashes. Those
 -- are the scans OnWant serves for others (Exchange.relayable). An own scan is left out until every class of it
--- is hashed.
+-- is hashed. Returns the messages, then the numbers of own scans listed, own scans waiting for hashes and held
+-- scans listed.
 function Exchange:BuildInventory()
-   local own, others, held, scanners = {}, {}, {}, {}
+   local own, others, held, scanners, waiting, heldCount = {}, {}, {}, {}, 0, 0
    for _, scan in ipairs(self:ScanData():GetScans(self.houseKey, self:WindowStart())) do
       if not scan.Scanner then
          local hashes, ready = {}, true
@@ -436,6 +476,8 @@ function Exchange:BuildInventory()
          if ready then
             scan.Hashes = hashes
             own[#own + 1] = scan
+         else
+            waiting = waiting + 1
          end
       elseif scan.Scanner ~= self.playerName then
          scan.Key, scan.Points = ScanKey(scan.Scanner, scan.Time), Total(scan.Classes)
@@ -450,6 +492,7 @@ function Exchange:BuildInventory()
             scanners[#scanners + 1] = scan.Scanner
          end
          table.insert(held[scan.Scanner], scan)
+         heldCount = heldCount + 1
       end
    end
    table.sort(scanners)
@@ -459,7 +502,7 @@ function Exchange:BuildInventory()
          messages[#messages + 1] = text
       end
    end
-   return messages
+   return messages, #own, waiting, heldCount
 end
 
 function Exchange:BroadcastChannels()
@@ -480,7 +523,9 @@ function Exchange:Announce()
    if not self.isEnabled or not self.houseKey then return false end
    local channels = self:BroadcastChannels()
    if #channels == 0 then return false end
-   local messages = self:BuildInventory()
+   local messages, own, waiting, held = self:BuildInventory()
+   Log("announcing %d own and %d held scans in %d messages on %s%s", own, held, #messages, table.concat(channels, ", "),
+      waiting > 0 and (", %d own scans wait for their hashes"):format(waiting) or "")
    for _, channel in ipairs(channels) do
       for _, text in ipairs(messages) do self:Enqueue(text, channel) end
    end
@@ -541,7 +586,10 @@ function Exchange:WantMissing()
    if not self.isEnabled then return end
    local now, from = Now(), self:WindowStart()
    for key, incoming in pairs(self.incoming) do
-      if now - incoming.Since > INCOMING_TIMEOUT then self.incoming[key] = nil end
+      if now - incoming.Since > INCOMING_TIMEOUT then
+         Log("gave up on an incomplete copy %s (%d of %d points)", key, incoming.N, incoming.Count)
+         self.incoming[key] = nil
+      end
    end
    for scanKey, heard in pairs(self.heard) do
       if heard.Time < from then
@@ -567,7 +615,7 @@ function Exchange:WantMissing()
                      local ask = asks[askKey]
                      if not ask then
                         ask = { Holder = holder, Scanner = heard.Scanner, Time = heard.Time, Classes = {},
-                           Channel = self.holders[scanKey][holder].Channel }
+                           Channel = self.holders[scanKey][holder].Channel, Previous = want and want.Holder }
                         asks[askKey] = ask
                         order[#order + 1] = askKey
                      end
@@ -583,6 +631,9 @@ function Exchange:WantMissing()
       local ask = asks[askKey]
       table.sort(ask.Classes)
       local wants = { { Time = ask.Time, Classes = ask.Classes } }
+      Log("asking %s for %s classes %s on %s%s", ask.Holder, ScanName(ask.Scanner, ask.Time),
+         table.concat(ask.Classes, ","), ask.Channel,
+         ask.Previous and (", no answer from %s"):format(ask.Previous) or "")
       for _, text in ipairs(P.EncodeWant(self.houseKey, ask.Holder, ask.Scanner, wants)) do
          self:Enqueue(text, ask.Channel)
       end
@@ -604,6 +655,8 @@ local BroadcastSetting = {
 -- not heard.
 function Exchange:OnInventory(peer, message, channel)
    if message.Scanner == self.playerName then return end
+   Log("inventory from %s on %s: %d scans by %s", peer, channel, #message.Scans,
+      message.Scanner == peer and "them" or message.Scanner)
    local from, limit = self:WindowStart(), GetServerTime() + MAX_FUTURE_SKEW
    for _, scan in ipairs(message.Scans) do
       if scan.Time >= from and scan.Time <= limit then
@@ -635,7 +688,11 @@ function Exchange:OnWant(peer, message, channel)
    local isLocal = message.Scanner == self.playerName
    local from = self:WindowStart()
    for _, want in ipairs(message.Wants) do
-      if want.Time >= from and (isLocal or (self.relayable or {})[ScanKey(message.Scanner, want.Time)]) then
+      local wanted = ScanName(message.Scanner, want.Time)
+      if want.Time < from or not (isLocal or (self.relayable or {})[ScanKey(message.Scanner, want.Time)]) then
+         Log("%s wants %s, not served: outside the window or the caps", peer, wanted)
+      else
+         Log("%s wants %s classes %s", peer, wanted, want.Classes and table.concat(want.Classes, ",") or "all")
          local scanKey = ScanKey(message.Scanner, want.Time)
          local request = self.requests[scanKey]
          if not request then
@@ -675,6 +732,8 @@ function Exchange:SendRequested()
       local classes = {}
       for class in pairs(request.Classes) do classes[#classes + 1] = class end
       table.sort(classes)
+      Log("sending %s, %d classes, %s", ScanName(request.Scanner, request.Time), #classes,
+         target and ("whispered to " .. target) or ("on " .. channel))
       for _, class in ipairs(classes) do
          self:EnqueueScan(request.Scanner, request.Local, request.Time, class, channel, target)
       end
@@ -698,6 +757,7 @@ function Exchange:OnScan(peer, message)
    if not incoming or incoming.Count ~= count then
       incoming = { Points = {}, N = 0, Count = count, Peers = {}, Since = Now() }
       self.incoming[classKey] = incoming
+      Log("receiving %s class %s from %s (%d points)", ScanName(heard.Scanner, heard.Time), message.Class, peer, count)
    end
    incoming.Peers[peer] = true
    for _, point in ipairs(message.Points) do
@@ -718,6 +778,7 @@ end
 function Exchange:VerifyScan(heard, class, incoming)
    local classKey = ClassKey(ScanKey(heard.Scanner, heard.Time), class)
    self.verifying[classKey] = incoming.Count
+   Log("checking the hash of %s class %s", ScanName(heard.Scanner, heard.Time), class)
    self:QueueHash("Sync.Exchange.VerifyScan", P.NewScanHash(self.houseKey, heard.Scanner, heard.Time, class),
       function()
          local points = {}
@@ -725,8 +786,9 @@ function Exchange:VerifyScan(heard, class, incoming)
          table.sort(points, function(a, b) return a.ItemKey < b.ItemKey end)
          return points
       end,
-      function(_, hash, points)
+      function(_, hash, points, ms, frames)
          self.verifying[classKey] = nil
+         Log("checked %s class %s in %.0f ms over %d frames", ScanName(heard.Scanner, heard.Time), class, ms, frames)
          self:StoreScan(heard, class, incoming, points, hash)
       end)
 end
@@ -738,8 +800,10 @@ function Exchange:StoreScan(heard, class, incoming, points, hash)
    if hash ~= heard.Hashes[class] then
       self.stats.Rejected = self.stats.Rejected + 1
       local peer = next(incoming.Peers)
-      if peer and not next(incoming.Peers, peer) and peer ~= heard.Scanner then self.rejected[peer] = true end
-      nite:Debug("AuctioniteSync: rejected a copy of", heard.Scanner, heard.Time, class)
+      local alone = peer and not next(incoming.Peers, peer) and peer ~= heard.Scanner
+      if alone then self.rejected[peer] = true end
+      Log("rejected a copy of %s class %s: hash does not match%s", ScanName(heard.Scanner, heard.Time), class,
+         alone and (", %s is not asked again this session"):format(peer) or "")
       return
    end
    local sd, changed = self:ScanData(), 0
@@ -750,6 +814,7 @@ function Exchange:StoreScan(heard, class, incoming, points, hash)
    end
    self.complete[classKey] = incoming.Count
    self.wants[classKey] = nil
+   Log("stored %d of %d points of %s class %s", changed, #points, ScanName(heard.Scanner, heard.Time), class)
    if changed > 0 then
       self.stats.Merged = self.stats.Merged + changed
       sd:NotifyUpdated(self.houseKey, changed, addonName)
@@ -760,7 +825,14 @@ function Exchange:CHAT_MSG_ADDON(prefix, text, channel, sender)
    if prefix ~= P.Prefix then return end
 
    local peer = FullName(sender)
-   if peer == self.playerName or self:IsBlocked(peer) then return end
+   if peer == self.playerName then return end
+   if self:IsBlocked(peer) then
+      if not self.blockedLogged[peer] then
+         self.blockedLogged[peer] = true
+         Log("ignoring messages from %s (blocked)", peer)
+      end
+      return
+   end
    if channel ~= "WHISPER" then
       local setting = BroadcastSetting[channel]
       if not setting or not self.config[setting] then return end

@@ -213,6 +213,8 @@ function H.NewPeer(name, opts)
       SendAddonMessage = function(prefix, text, channel, target)
          assert(#text <= 255, "message too long: " .. #text)
          assert(not text:find("|", 1, true), "pipe in message")
+         -- H.sendResult: a result code to return instead of sending, or "error" to raise an error
+         if H.sendResult == "error" then error("send failed") elseif H.sendResult then return H.sendResult end
          H.sent = H.sent + 1
          H.bus[#H.bus + 1] = { from = name, prefix = prefix, text = text, channel = channel, target = target }
          return 0

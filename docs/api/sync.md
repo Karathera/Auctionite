@@ -20,6 +20,8 @@ Exchange syncs the home house (`Exchange.houseKey`, from `AH:GetHomeHouseKey()` 
 
 Hashing (`QueueHash`, `HashStep`): own scans and received copies are hashed in one queue, about 4 ms and at most 200 records per frame (`P.NewScanHash`); a job reads or sorts its points when it reaches the front. Turning Exchange off empties the queue.
 
+Debug log: in debug mode (`/nite enable debug`) Exchange prints one `[Debug] Sync:` line per action, never one per message: announcing (own and held scans, own scans waiting for hashes), an inventory heard, a want sent (and the holder that did not answer) or received (and whether it is served), a transfer queued, sent or dropped (queue full, throttled, failed), a copy started, checked (time and frames), stored or rejected, an incomplete copy given up, own hashes queued and done (time and frames), sending paused (combat, instance, chat messaging lockdown) and resumed, and messages from a blocked player (once per player). Scans are named by scanner and local time (`Alice-Realm 12-05 14:30`).
+
 Caps (`WithinCaps`): a scan with more points than 1.5 times the item keys seen in the house, and at least 50,000 (a guess, not measured on Retail), is skipped; of the rest, per scanner and server day only the newest `MaxScansPerDay` scans count. Scans outside the caps are not asked for, not stored and not offered on to others. With AuctioniteBlocklist loaded and its Players component on ([blocklist.md](blocklist.md)), a blocked scanner is skipped too and every message from a blocked peer is dropped, so they get no answers (broadcasts on the channel still reach them).
 
 | Member | Description |
@@ -37,7 +39,7 @@ Caps (`WithinCaps`): a scan with more points than 1.5 times the item keys seen i
 | `Exchange:CanSend()` | `false` in combat, in an instance, or during chat messaging lockdown. |
 | `Exchange.stats` | `{ Sent, Received, Merged, Rejected }`: messages, points, points stored, copies rejected. |
 | Timers | In debug mode: `Sync.Exchange.HashFrame` (the hash queue's work in one frame), `Sync.Exchange.HashScan` and `Sync.Exchange.VerifyScan` (one own scan class or one received copy, from the start of its job to its hash, across frames; own hashes are cached per scan, class and point count), `Sync.Exchange.EncodeScan` (`/nite perf`). |
-| `.heard`, `.holders`, `.wants`, `.complete`, `.incoming`, `.requests`, `.rejected`, `.control`, `.data`, `.pending`, `.hashes`, `.hashJobs`, `.hashingOwn`, `.verifying`; `OwnHash`, `QueueHash`, `ScheduleHashStep`, `HashStep`, `VerifyScan`, `StoreScan`, `BuildInventory`, `BroadcastChannels`, `HeldCount`, `ScheduleWants`, `Pump`, `Enqueue`, `EnqueueScan`, `NextMessage` | Internal. |
+| `.heard`, `.holders`, `.wants`, `.complete`, `.incoming`, `.requests`, `.rejected`, `.control`, `.data`, `.pending`, `.hashes`, `.hashJobs`, `.hashingOwn`, `.verifying`, `.blockedLogged`, `.pausedFor`; `OwnHash`, `QueueHash`, `ScheduleHashStep`, `HashStep`, `VerifyScan`, `StoreScan`, `BuildInventory`, `BroadcastChannels`, `HeldCount`, `ScheduleWants`, `Pump`, `Enqueue`, `EnqueueScan`, `NextMessage` | Internal. |
 
 | Command | Action |
 |---|---|
