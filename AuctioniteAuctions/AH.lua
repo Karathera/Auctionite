@@ -166,7 +166,7 @@ function AH.StringToItemKey(text)
 end
 
 -- WARN: for the legacy Auction House, which has no ItemKey. The link layout item:itemID:enchantID:gem1:gem2:gem3:
--- gem4:suffixID is from memory, not the dumps; verify in game. Empty fields count as 0.
+-- gem4:suffixID is not in the dumps; checked in game on TBC Anniversary. Empty fields count as 0.
 function AH.ItemKeyFromLink(link)
    local fields = link and link:match("item:([%-%d:]+)")
    if not fields then return nil end
