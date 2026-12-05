@@ -4,7 +4,7 @@ Terms, conventions, the core and the component object are in [core.md](core.md).
 
 ## 1. Module AuctioniteSync (`Auctionite.Module.Sync`)
 
-Load-on-demand; loads right after AuctioniteAuctions (`## Dependencies: Auctionite, AuctioniteAuctions`; `## X-Auctionite-LoadOn: AuctioniteAuctions`; `## X-Auctionite-Commands: sync`). Files: `Exchange.lua` (component) with its private helper library `Protocol.lua`. Behaviour and protocol: [DESIGN.md](../../DESIGN.md#10-auctionitesync).
+Load-on-demand; loads right after AuctioniteAuctions (`## Dependencies: Auctionite, AuctioniteAuctions`; `## X-Auctionite-LoadOn: AuctioniteAuctions`; `## X-Auctionite-Commands: sync`). Files: `Exchange.lua` (component) with its private helper libraries `Protocol.lua` and `SHA256.lua`. Behaviour and protocol: [DESIGN.md](../../DESIGN.md#10-auctionitesync).
 
 ### 1.1 Component Exchange (`Auctionite.Module.Sync.Exchange`)
 
@@ -35,3 +35,5 @@ if Exchange and Exchange.isEnabled then Exchange:Announce() end
 ```
 
 The protocol library (`ns.Protocol`, private to the module): `Hash`, `LeafOf`, `EntryHash`, `ToBase36`, `FromBase36`, `IsValidKey`, `BuildIndex`, `EncodeHello`, `EncodeLeaves`, `EncodeRequest`, `EncodeData`, `Decode`, `Diff`.
+
+The SHA-256 library (`ns.SHA256`, private to the module, FIPS 180-4 on WoW's `bit` library): `SHA256.New()` returns a hasher with `:Update(text)` (hashes whole 64-byte blocks, keeps the rest, returns the hasher, so a large input can be fed across frames) and `:Final()` (the 32-byte digest; the hasher cannot be used afterwards); `SHA256.Digest(text)` and `SHA256.Hex(text)` hash a whole string. Every sum is reduced mod 2^32, so the result does not depend on whether `bit` returns signed or unsigned numbers. `tests/harness.lua` provides a pure-Lua `bit` (`H.Bit(signed)`) for plain Lua 5.1.

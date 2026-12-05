@@ -12,5 +12,6 @@
 ## X-Auctionite-LoadOn: AuctioniteAuctions
 ## X-Auctionite-Commands: sync
 
+SHA256.lua
 Protocol.lua
 Exchange.lua
