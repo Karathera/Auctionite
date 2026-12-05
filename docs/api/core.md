@@ -631,7 +631,7 @@ Each saved variable has a positive integer `version` (currently `1`) and migrati
 
 A module's group exists once the module has loaded at least once.
 
-**`AuctioniteDB`** (declared by AuctioniteAuctions, so it exists once that module has loaded): `{ version = 2, ThinnedAt?, ScanData = { [houseKey] = { Local = { [itemKey] = series }, Remote = { [itemKey] = { [sender] = series } } } } }`, a series being parallel arrays `{ Time, MinPrice, MedianPrice, Quantity, Auctions }` plus `Packed`, a string with the points older than `RawDays` ([auctions.md](auctions.md#15-component-scandata-auctionitemoduleauctionsscandata)); the house and item keys are described in [DESIGN.md](../../DESIGN.md#83-scandata-scan-and-stats).
+**`AuctioniteDB`** (declared by AuctioniteAuctions, so it exists once that module has loaded): `{ version = 2, ThinnedAt?, ScanData = { [houseKey] = { Local = { [itemKey] = series }, Remote = { [itemKey] = { [sender] = series } } } } }`, a series being parallel arrays `{ Time, MinPrice, MedianPrice, Quantity, Auctions }` plus `Packed`, a string with the points older than a day ([auctions.md](auctions.md#15-component-scandata-auctionitemoduleauctionsscandata)); the house and item keys are described in [DESIGN.md](../../DESIGN.md#83-scandata-scan-and-stats).
 
 **`AuctioniteDebugDB`** (declared by AuctioniteAuctions, written by `/nite dump`): `{ version = 1, Dumps = { ... } }`; see [auctions.md](auctions.md#14-component-debug-auctionitemoduleauctionsdebug).
 

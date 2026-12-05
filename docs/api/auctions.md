@@ -1871,7 +1871,7 @@ Data layout per house: `AuctioniteDB.ScanData[houseKey] = { Local = { [itemKey] 
 
 A series is a time series in parallel arrays, one per field of `ScanData.PointFields`; the same index in every array is one point. Points are kept in time order with one point per `Time`, and a point never changes once stored.
 
-Points older than `RawDays` are sealed by `Prune` into `series.Packed`, one string per series: points separated by `;`, each point its fields in `PointFields` order separated by `,`, each field the base-36 difference from the point before (from 0 for the first point), negative with a leading `-`, and 0 written as nothing. While `Packed` exists, the first array point is the same point as the last packed one, so the newest point is always in the arrays and sealing only appends. `AuctioniteDB.ThinnedAt` is the server time of the last `Prune` that re-thinned packed points; it is cleared when a retention setting changes.
+Points older than a day are sealed by `Prune` into `series.Packed`, one string per series: points separated by `;`, each point its fields in `PointFields` order separated by `,`, each field the base-36 difference from the point before (from 0 for the first point), negative with a leading `-`, and 0 written as nothing. While `Packed` exists, the first array point is the same point as the last packed one, so the newest point is always in the arrays and sealing only appends. `AuctioniteDB.ThinnedAt` is the server time of the last `Prune` that re-thinned packed points; it is cleared when a retention setting changes.
 
 | Field | Meaning |
 |---|---|
@@ -1883,8 +1883,8 @@ Points older than `RawDays` are sealed by `Prune` into `series.Packed`, one stri
 
 ```lua
 Local["15550:0:693"] = {
-    Packed      = "snjmps,2og8,2t2w,4,3;1uo0,-5eg,-83o,2,2",   -- two points older than RawDays
-    Time        = { 1732686400, 1733200000, 1733300000 },     -- the first is the last packed point
+    Packed      = "snjmps,2og8,2t2w,4,3;1uo0,-5eg,-83o,2,2",   -- two points older than a day
+    Time        = { 1732686400, 1733250000, 1733300000 },     -- the first is the last packed point
     MinPrice    = { 118000, 118000, 121000 },
     MedianPrice = { 120500, 122000, 122000 },
     Quantity    = { 6, 9, 7 },
@@ -1905,13 +1905,13 @@ Local["15550:0:693"] = {
 | `ScanData:AddLocal(houseKey, itemKey, point)` | Adds the player's own point to `Local`. Errors if a field is missing or not a number. Returns `false` if the series already has a point at that `Time`, or if the retention rule drops the point at once. |
 | `ScanData:AddRemote(houseKey, itemKey, sender, point)` | Adds a received point to `Remote[itemKey][sender]` at its place in time order. Returns `stored` (`false` for a point already held, one missing a field, or one the retention rule drops at once), `newest` (it is now the newest point of the item), and when `newest`, copies of the previous newest point (or `nil`) and the new one. |
 | `ScanData:GetPoints(houseKey, itemKey, from?, to?, sender?)` | A new series with the item's points whose `Time` is within `[from, to]` (a missing bound is open): `Local` without `sender`, else `Remote[itemKey][sender]`. Empty arrays if there are none. |
-| `ScanData.SliceSeries(series, from?, to?)` | The same for a series table; `series` may be `nil`. Decodes packed points only when the timeframe reaches them, and stops at `to`. |
+| `ScanData.SliceSeries(series, from?, to?)` | The same for a series table; `series` may be `nil`. Decodes packed points only when the timeframe reaches them, from the oldest packed point, and stops at `to`. |
 | `ScanData.ThinSeries(series, now, rawDays, dailyDays)` | Applies the tiered rule to `series` in place and returns how many points it removed. |
 | `ScanData:Thin(series)` | `ThinSeries` with the settings and `GetServerTime()`; does nothing with `Retention = All`. |
 | `ScanData.SealSeries(series, before)` | Packs the array points with `Time` before `before` into `series.Packed`, keeping the last of them in the arrays; returns how many it packed. Needs at least two such points, so a lone point is not stored twice. |
 | `ScanData.UnpackSeries(series)` | Moves every packed point back into the arrays and removes `Packed`. |
 | `ScanData.ToB36(n)`, `ScanData.FromB36(text)` | The packed number format: base 36, `-` for negative, `""` for 0. `FromB36` reads values above 2^32 correctly where `tonumber(s, 36)` is 32 bits. |
-| `ScanData:Compact(series, rethin)` | Unpacks first if `rethin`, thins, then seals the points older than `RawDays`. |
+| `ScanData:Compact(series, rethin)` | Unpacks first if `rethin`, thins, then seals the points older than a day. |
 | `ScanData:Prune()` | Compacts every series of every house, at most `500` series and about `4` ms per frame, re-thinning packed points if `Retention` is `Tiered` and `ThinnedAt` is missing or a week old. Called by `OnEnable` and `ApplyConfig`. Timed as `Auctions.ScanData.Prune` (all frames) and `Auctions.ScanData.PruneFrame`. |
 | `ScanData:ApplyConfig()` | Clears `ThinnedAt` and runs `Prune`, so a retention change applies to packed points at once. |
 | `ScanData:GetNewest(houseKey, itemKey)` | A copy of the newest latest point of the item across `Local` and every sender, by `IsNewer`; `nil` if none. |
