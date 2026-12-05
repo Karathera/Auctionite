@@ -36,4 +36,14 @@ if Exchange and Exchange.isEnabled then Exchange:Announce() end
 
 The protocol library (`ns.Protocol`, private to the module): `Hash`, `LeafOf`, `EntryHash`, `ToBase36`, `FromBase36`, `IsValidKey`, `BuildIndex`, `EncodeHello`, `EncodeLeaves`, `EncodeRequest`, `EncodeData`, `Decode`, `Diff`.
 
+Version 3 messages (`P.ScanVersion = 3`), for the scan exchange; Exchange still sends version 2. Every message is `<code>3~<houseKey>~` followed by `~`-separated fields; numbers are `ScanData.ToB36` (0 written as nothing, `-` for negative), and names may hold anything but control characters and `~ ; , :` (`P.IsValidName`).
+
+| Message | Format | Decoded fields |
+|---|---|---|
+| Inventory `I` | `scanner~time,class:count:hash,...;time,...` | `Scanner`, `Scans = { { Time, Classes = { [class] = points }, Hashes = { [class] = hash } } }`. Hashes are empty when a peer lists a scan it holds; only the scanner sends them. A scan with more classes than fit one message continues in the next with its time repeated. |
+| Want `W` | `holder~scanner~time,class,...;time` | `Holder`, `Scanner`, `Wants = { { Time, Classes } }`; `Classes` is `nil` for every class. |
+| Scan `S` | `scanner~time~class~itemKey,MinPrice,MedianPrice,Quantity,Auctions;...` | `Scanner`, `Time`, `Class`, `Points` (each with `ItemKey` and `Time`). Records carry no time; malformed records are dropped. |
+
+`P.ScanHash(houseKey, scanner, time, class, points)` is the checksum of one scan in one item class: SHA-256 over `houseKey~scanner~time~class~` and the records joined by `;`, sorted by item key, truncated to `P.HashBytes` (16) and written in base 64 without padding (`P.Base64`, 22 characters). `P.EncodeRecord(point)` gives one record; `P.EncodeInventory`, `P.EncodeWant` and `P.EncodeScan` return lists of messages of at most `P.MaxLength` bytes. A malformed message decodes to `nil`.
+
 The SHA-256 library (`ns.SHA256`, private to the module, FIPS 180-4 on WoW's `bit` library): `SHA256.New()` returns a hasher with `:Update(text)` (hashes whole 64-byte blocks, keeps the rest, returns the hasher, so a large input can be fed across frames) and `:Final()` (the 32-byte digest; the hasher cannot be used afterwards); `SHA256.Digest(text)` and `SHA256.Hex(text)` hash a whole string. Every sum is reduced mod 2^32, so the result does not depend on whether `bit` returns signed or unsigned numbers. `tests/harness.lua` provides a pure-Lua `bit` (`H.Bit(signed)`) for plain Lua 5.1.
