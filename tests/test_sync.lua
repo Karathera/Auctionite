@@ -6,7 +6,7 @@ local files = {
    AuctioniteFrame = { "AuctioniteFrame/Widgets.lua", "AuctioniteFrame/Gallery.lua", "AuctioniteFrame/Window.lua" },
    AuctioniteAuctions = { "AuctioniteAuctions/AH.lua", "AuctioniteAuctions/AuctionFrame.lua", "AuctioniteAuctions/Tabs.lua", "AuctioniteAuctions/Debug.lua",
                           "AuctioniteAuctions/ScanData.lua" },
-   AuctioniteSync = { "AuctioniteSync/Protocol.lua", "AuctioniteSync/Exchange.lua" },
+   AuctioniteSync = { "AuctioniteSync/SHA256.lua", "AuctioniteSync/Protocol.lua", "AuctioniteSync/Exchange.lua" },
 }
 local addons = {
    { name = "AuctioniteFrame", module = "1", lod = true, commands = "show, gallery" },
@@ -198,4 +198,43 @@ E.FireEvent("AUCTION_HOUSE_SHOW")
 H.Step(0)
 local exE = E.Auctionite.Module.Sync.Exchange
 assert(E.Auctionite.Module.Auctions.AH:GetHouseKey() == "Realm-Neutral" and exE.houseKey == "Realm-Horde")
+-- SHA-256: FIPS 180-4 test vectors and padding boundaries, with signed and unsigned bit results
+local function LoadSHA(bitlib)
+   local ns, env = {}, setmetatable({ bit = bitlib }, { __index = _G })
+   local chunk = assert(loadfile(ROOT .. "AuctioniteSync/SHA256.lua"))
+   setfenv(chunk, env)
+   chunk("AuctioniteSync", ns)
+   return ns.SHA256
+end
+local vectors = {
+   { "", "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855" },
+   { "abc", "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad" },
+   { "abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq",
+     "248d6a61d20638b8e5c026930c3e6039a33ce45964ff2167f6ecedd419db06c1" },
+   { "abcdefghbcdefghicdefghijdefghijkefghijklfghijklmghijklmnhijklmnoijklmnopjklmnopqklmnopqrlmnopqrsmnopqrstnopqrstu",
+     "cf5b16a778af8380036ce59e7b0492370b249b11e8f07a51afac45037afee9d1" },
+   { ("a"):rep(55), "9f4390f8d30c2dd92ec9f095b65e2b9ae9b0a925a5258e241c9f1e910f734318" },
+   { ("a"):rep(56), "b35439a4ac6f0948b6d6f9e3c6af0f5f590ce20f1bde7090ef7970686ec6738a" },
+   { ("a"):rep(63), "7d3e74a05d7db15bce4ad9ec0658ea98e3f06eeecf16b4c6fff2da457ddc2f34" },
+   { ("a"):rep(64), "ffe054fe7ae0cb6dc65c3af9b61d5209f439851db43d0ba5997337df154668eb" },
+   { ("a"):rep(65), "635361c48bb9eab14198e76ea8ab7f1a41685d6ad62aa9146d301d4f17eb0ae0" },
+   { ("a"):rep(119), "31eba51c313a5c08226adf18d4a359cfdfd8d2e816b13f4af952f7ea6584dcfb" },
+   { ("a"):rep(120), "2f3d335432c70b580af0e8e1b3674a7c020d683aa5f73aaaedfdc55af904c21c" },
+   { ("a"):rep(1000), "41edece42d63e8d9bf515a9ba6932e1c20cbc9f5a5d134645adb5db1b9737ea3" },
+}
+local allBytes = {}
+for i = 0, 255 do allBytes[#allBytes + 1] = string.char(i) end
+allBytes = table.concat(allBytes)
+vectors[#vectors + 1] = { allBytes, "40aff2e9d2d8922e47afd4648e6967497158785fbd1da870e7110266bf944880" }
+for _, signed in ipairs({ true, false }) do
+   local SHA = LoadSHA(H.Bit(signed))
+   for _, v in ipairs(vectors) do
+      assert(SHA.Hex(v[1]) == v[2], ("SHA-256 of %d bytes, signed bit %s"):format(#v[1], tostring(signed)))
+   end
+   local hasher = SHA.New()
+   for i = 1, #allBytes, 37 do hasher:Update(allBytes:sub(i, i + 36)) end
+   assert(hasher:Final() == SHA.Digest(allBytes) and #SHA.Digest("") == 32, "input split across Update calls")
+end
+assert(A.Auctionite.Module.Sync, "SHA256.lua loads with the module")
+
 print("sync tests passed")

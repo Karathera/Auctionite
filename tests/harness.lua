@@ -2,6 +2,45 @@
 local root = ROOT or ""
 H = { clock = 0, serverClock = 1700000000, bus = {}, peers = {}, sent = 0, itemClasses = {} }
 
+-- Pure-Lua stand-in for WoW's bit library (plain Lua 5.1 has none). signed: results as signed 32-bit integers
+-- (Lua BitOp style), else unsigned; addon code must work with either.
+function H.Bit(signed)
+   local MOD = 4294967296
+   local AND, XOR = {}, {}
+   for a = 0, 255 do
+      AND[a], XOR[a] = {}, {}
+      for b = 0, 255 do
+         local r, x, bitv = 0, 0, 1
+         for _ = 1, 8 do
+            local p, q = a % (bitv * 2) >= bitv, b % (bitv * 2) >= bitv
+            if p and q then r = r + bitv end
+            if p ~= q then x = x + bitv end
+            bitv = bitv * 2
+         end
+         AND[a][b], XOR[a][b] = r, x
+      end
+   end
+   local function out(v) v = v % MOD if signed and v >= 2147483648 then v = v - MOD end return v end
+   local function op(t, a, b)
+      a, b = a % MOD, b % MOD
+      local r, m = 0, 1
+      for _ = 1, 4 do
+         r = r + t[a % 256][b % 256] * m
+         a, b, m = math.floor(a / 256), math.floor(b / 256), m * 256
+      end
+      return r
+   end
+   local B = {}
+   function B.band(a, b) return out(op(AND, a, b)) end
+   function B.bxor(a, b) return out(op(XOR, a, b)) end
+   function B.bor(a, b) a, b = a % MOD, b % MOD return out(a + b - op(AND, a, b)) end
+   function B.bnot(a) return out(MOD - 1 - a % MOD) end
+   function B.rshift(a, n) return out(math.floor((a % MOD) / 2 ^ n)) end
+   function B.lshift(a, n) return out((a % MOD) * 2 ^ n) end
+   return B
+end
+H.bit = H.Bit(true)
+
 local function deepcopy(t) local r = {} for k, v in pairs(t) do r[k] = type(v) == "table" and deepcopy(v) or v end return r end
 
 -- addons: list of { name=, lod=, enabled=, loadOn= }
@@ -9,6 +48,7 @@ function H.NewPeer(name, opts)
    opts = opts or {}
    local env = setmetatable({}, { __index = _G })
    env._G = env
+   env.bit = H.bit
    local frames, timers = {}, {}
    env.timers = timers
    local noop = function() end
