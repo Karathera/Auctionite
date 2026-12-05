@@ -173,6 +173,94 @@ assert(oldDB.version == 2 and not freshHouse["2589"] and next(freshHouse.Local) 
 local _, retail = housePeer("Shared", { projectID = 1, faction = "Horde", npcFaction = "Alliance" })
 assert(retail.AH:DetectHouse() == retail.AH:GetHomeHouse(), "one house where houses are not split")
 
+-- retention: tiered keeps every point for RawDays, then the last real point per day, then per week
+local DAY = 86400
+local now = horde.GetServerTime()
+local SD = shop.ScanData
+local function Pt(t, price)
+   return { Time = t, MinPrice = price or t % 1000, MedianPrice = 1, Quantity = 1, Auctions = 1 }
+end
+local function SeriesOf(times)
+   local series = { Time = {}, MinPrice = {}, MedianPrice = {}, Quantity = {}, Auctions = {} }
+   for _, t in ipairs(times) do
+      for field, v in pairs(Pt(t)) do table.insert(series[field], v) end
+   end
+   return series
+end
+local dayStart = math.floor(now / DAY) * DAY
+local d10, d11 = dayStart - 10 * DAY, dayStart - 11 * DAY
+local w = math.floor((now - 120 * DAY) / (7 * DAY)) * 7 * DAY
+local series = SeriesOf({ w + 1, w + 2, w + 7 * DAY + 1, d11 + 5, d10 + 1, d10 + 2, d10 + 3, now - DAY, now - 10, now })
+local removed = SD.ThinSeries(series, now, 7, 90)
+local expected = { w + 2, w + 7 * DAY + 1, d11 + 5, d10 + 3, now - DAY, now - 10, now }
+assert(removed == 3 and #series.Time == #expected, "tiered thinning removed " .. removed)
+for i, t in ipairs(expected) do
+   assert(series.Time[i] == t and series.MinPrice[i] == t % 1000, "kept point " .. i .. " is the real point")
+end
+assert(SD.ThinSeries(series, now, 7, 90) == 0, "thinning twice changes nothing")
+local noon = dayStart + DAY / 2
+local edge = SeriesOf({ noon - 7 * DAY - 5, noon - 7 * DAY + 5 })
+assert(SD.ThinSeries(edge, noon, 7, 90) == 1 and edge.Time[1] == noon - 7 * DAY + 5,
+   "a day still covered by a raw point keeps only that point")
+assert(SD.config.Retention == horde.Auctionite.Enums.ScanRetention.Tiered and SD.config.RawDays == 7
+   and SD.config.DailyDays == 90, "retention defaults")
+assert(SD:AddLocal(nil, "777", Pt(now - 100 * DAY)), "a lone old point is kept")
+assert(SD:AddLocal(nil, "777", Pt(now - 100 * DAY + 60)), "the later point of the week replaces it")
+assert(#SD:Get().Local["777"].Time == 1 and SD:Get().Local["777"].Time[1] == now - 100 * DAY + 60, "one per week")
+assert(not SD:AddLocal(nil, "777", Pt(now - 100 * DAY + 30)), "a point thinned at once is not stored")
+local stored = SD:AddRemote(nil, "777", "Bob-Realm", Pt(now - 100 * DAY))
+assert(stored, "a lone old remote point is kept")
+stored = SD:AddRemote(nil, "777", "Bob-Realm", Pt(now - 100 * DAY + 60))
+assert(stored and not SD:AddRemote(nil, "777", "Bob-Realm", Pt(now - 100 * DAY + 30)),
+   "a remote point thinned at once is not stored, so a resend is refused again")
+SD.config.Retention = horde.Auctionite.Enums.ScanRetention.All
+assert(SD:AddLocal(nil, "777", Pt(now - 100 * DAY + 30)) and #SD:Get().Local["777"].Time == 2, "All keeps every point")
+SD.config.Retention = horde.Auctionite.Enums.ScanRetention.Tiered
+local w2 = math.floor((now - 20 * DAY) / (7 * DAY)) * 7 * DAY
+SD.config.RawDays = 60
+assert(SD:Thin(SeriesOf({ d10 + 1, d10 + 2 })) == 0, "RawDays is read from the settings")
+SD.config.RawDays = 7
+assert(SD:Thin(SeriesOf({ w2 + 1, w2 + DAY + 1 })) == 0, "two days of one week stay daily within DailyDays")
+SD.config.DailyDays = 7
+assert(SD:Thin(SeriesOf({ w2 + 1, w2 + DAY + 1 })) == 1, "DailyDays is read from the settings")
+SD.config.DailyDays = 90
+
+-- timeframe reads
+local rangeHouse = SD:Get("Range-Shared")
+rangeHouse.Local["1"] = SeriesOf({ 100, 200, 300, 400 })
+rangeHouse.Remote["1"] = { ["Bob-Realm"] = SeriesOf({ 150, 250 }) }
+local slice = SD:GetPoints("Range-Shared", "1", 200, 300)
+assert(#slice.Time == 2 and slice.Time[1] == 200 and slice.Time[2] == 300 and slice.MinPrice[2] == 300,
+   "from and to are inclusive")
+assert(#SD:GetPoints("Range-Shared", "1", 250).Time == 2 and #SD:GetPoints("Range-Shared", "1", nil, 250).Time == 2,
+   "a missing bound is open")
+assert(#SD:GetPoints("Range-Shared", "1").Time == 4 and #SD:GetPoints("Range-Shared", "1", 500).Time == 0,
+   "whole and empty")
+slice = SD:GetPoints("Range-Shared", "1", 200, nil, "Bob-Realm")
+assert(#slice.Time == 1 and slice.Time[1] == 250, "a sender's series")
+assert(#SD:GetPoints("Range-Shared", "2").Time == 0, "an unknown item gives an empty series")
+slice.Time[1] = 0
+assert(rangeHouse.Remote["1"]["Bob-Realm"].Time[2] == 250, "a slice is a copy")
+
+-- pruning at enable thins every series, a batch per frame
+local oldTimes = {}
+for i = 1, 6 do oldTimes[i] = d10 + i end
+local houses = { ["Old-Shared"] = { Local = {}, Remote = {} } }
+for i = 1, 700 do houses["Old-Shared"].Local[tostring(i)] = SeriesOf(oldTimes) end
+houses["Old-Shared"].Remote["1"] = { ["Bob-Realm"] = SeriesOf(oldTimes) }
+local pruneDB = { version = 2, ScanData = houses }
+local pruner, pruned = housePeer("Pruner", { projectID = 1, db = pruneDB })
+local thinned = 0
+for _, s in pairs(houses["Old-Shared"].Local) do if #s.Time == 1 then thinned = thinned + 1 end end
+assert(thinned > 0 and thinned < 700, "the first batch is thinned at once, the rest later: " .. thinned)
+H.Run(1)
+thinned = 0
+for _, s in pairs(houses["Old-Shared"].Local) do
+   if #s.Time == 1 and s.Time[1] == d10 + 6 then thinned = thinned + 1 end
+end
+assert(thinned == 700 and #houses["Old-Shared"].Remote["1"]["Bob-Realm"].Time == 1, "every series pruned")
+assert(pruned.ScanData == pruner.Auctionite.Module.Auctions.ScanData)
+
 -- item key strings: one shape on every client, trailing zeros dropped
 local K = Auctions.AH
 assert(K.ItemKeyToString({ itemID = 2589, itemLevel = 0, itemSuffix = 0, battlePetSpeciesID = 0 }) == "2589")

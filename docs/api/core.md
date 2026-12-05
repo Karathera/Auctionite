@@ -592,6 +592,7 @@ Enums are added with `Auctionite:AddEnums` when their file loads, so a module's 
 | `AuctionDuration` | `Short` 1, `Medium` 2, `Long` 3 (also `AH.Duration`) | `AuctioniteAuctions/AH.lua` |
 | `AuctionHouseBackend` | `Modern` 1, `Legacy` 2 | `AuctioniteAuctions/AH.lua` |
 | `AuctionHouse` | `Shared` 1, `Alliance` 2, `Horde` 3, `Neutral` 4 | `AuctioniteAuctions/AH.lua` |
+| `ScanRetention` | `Tiered` 1, `All` 2 | `AuctioniteAuctions/ScanData.lua` |
 | `ChartStyle` | `Line` 0, `Scatter` 1, `Bar` 2 | `AuctioniteCharts/Chart.lua` |
 | `SyncMessage` | `Hello` 1, `Leaves` 2, `Request` 3, `Data` 4 | `AuctioniteSync/Protocol.lua` |
 | `SyncSendResult` | `Sent` 0, `Throttled` 1, `Failed` 2 | `AuctioniteSync/Exchange.lua` |
@@ -614,7 +615,7 @@ Each saved variable has a positive integer `version` (currently `1`) and migrati
 | `version` | `1` |
 | `Auctionite` | Core settings: `ShowLoginMessage`, `LogLevel`, `ModuleLoadPolicy`. |
 | `Frame` | `Widgets = {}`, `Gallery = { Enabled }`, `Window = { Point, X, Y }` |
-| `Auctions` | `AH = {}`, `AuctionFrame = { HideBlizzardContent, Layout = { Left, Right, Top, Bottom }, Enabled }`, `Tabs = { Enabled }`, `Debug = { Enabled }`, `ScanData = {}` |
+| `Auctions` | `AH = {}`, `AuctionFrame = { HideBlizzardContent, Layout = { Left, Right, Top, Bottom }, Enabled }`, `Tabs = { Enabled }`, `Debug = { Enabled }`, `ScanData = { Retention, RawDays, DailyDays }` |
 | `Charts` | `Chart = { FontSize }` |
 | `Sync` | `Exchange = { Guild, Group, AnnounceInterval, MaxSessions, MaxQueue, Enabled }` |
 

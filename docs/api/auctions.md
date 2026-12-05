@@ -1830,6 +1830,8 @@ Debug:OnDisable()
 
 Defined in `AuctioniteAuctions/ScanData.lua`. Depends on `AH`. Not toggleable. Owns `AuctioniteDB` (`version` 2), initialized in `OnInitialize` with `Auctionite:InitSavedVariable`. The planned Scan and Stats components will build on it.
 
+Settings (`AuctioniteCFG.Auctions.ScanData`): `Retention = Enums.ScanRetention.Tiered`, `RawDays = 7`, `DailyDays = 90`. With `Tiered`, every point younger than `RawDays` is kept; older points are thinned to the last point of each day up to `DailyDays`, then to the last point of each week. Only real scanned points are kept, never averages. With `All`, no point is removed. A series is thinned when a point is added to it, and every series once at enable, `500` series per frame.
+
 Data layout per house: `AuctioniteDB.ScanData[houseKey] = { Local = { [itemKey] = series }, Remote = { [itemKey] = { [sender] = series } } }`, where `itemKey` is an `AH.ItemKeyToString` string and `sender` a full character name (`Name-Realm`). `Local` holds the player's own scans and is written only by `AddLocal`; `Remote` holds received points and is written only by `AddRemote`, so received data never replaces a local scan.
 
 A series is a time series in parallel arrays, one per field of `ScanData.PointFields`; the same index in every array is one point. Points are kept in time order with one point per `Time`, and a point never changes once stored.
@@ -1861,8 +1863,13 @@ Local["15550:0:693"] = {
 | `ScanData.GetPoint(series, i)` | Point `i` of a series as a table with every field, or `nil`. |
 | `ScanData.GetLatest(series)` | The series' last point, or `nil`. |
 | `ScanData.IsNewer(current, point)` | Last-writer-wins order: `true` if `current` is `nil`, else the first field of `PointFields` that differs decides, larger wins (newer `Time` first). |
-| `ScanData:AddLocal(houseKey, itemKey, point)` | Adds the player's own point to `Local`. Errors if a field is missing or not a number. Returns `false` if the series already has a point at that `Time`. |
-| `ScanData:AddRemote(houseKey, itemKey, sender, point)` | Adds a received point to `Remote[itemKey][sender]` at its place in time order. Returns `stored` (`false` for a point already held or one missing a field), `newest` (it is now the newest point of the item), and when `newest`, copies of the previous newest point (or `nil`) and the new one. |
+| `ScanData:AddLocal(houseKey, itemKey, point)` | Adds the player's own point to `Local`. Errors if a field is missing or not a number. Returns `false` if the series already has a point at that `Time`, or if the retention rule drops the point at once. |
+| `ScanData:AddRemote(houseKey, itemKey, sender, point)` | Adds a received point to `Remote[itemKey][sender]` at its place in time order. Returns `stored` (`false` for a point already held, one missing a field, or one the retention rule drops at once), `newest` (it is now the newest point of the item), and when `newest`, copies of the previous newest point (or `nil`) and the new one. |
+| `ScanData:GetPoints(houseKey, itemKey, from?, to?, sender?)` | A new series with the item's points whose `Time` is within `[from, to]` (a missing bound is open): `Local` without `sender`, else `Remote[itemKey][sender]`. Empty arrays if there are none. |
+| `ScanData.SliceSeries(series, from?, to?)` | The same for a series table; `series` may be `nil`. |
+| `ScanData.ThinSeries(series, now, rawDays, dailyDays)` | Applies the tiered rule to `series` in place and returns how many points it removed. |
+| `ScanData:Thin(series)` | `ThinSeries` with the settings and `GetServerTime()`; does nothing with `Retention = All`. |
+| `ScanData:Prune()` | Thins every series of every house, `500` per frame. Called by `OnEnable`. |
 | `ScanData:GetNewest(houseKey, itemKey)` | A copy of the newest latest point of the item across `Local` and every sender, by `IsNewer`; `nil` if none. |
 | `ScanData:GetNewestAll(houseKey)` | A new table `itemKey -> newest point`. Local points get no preference, so every peer computes the same view; preferring local data is for Stats. |
 | `ScanData:NotifyUpdated(houseKey, count, source?)` | Sends `ScanDataUpdated` once per batch. |
