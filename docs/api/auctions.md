@@ -268,6 +268,8 @@ print(AH.StringToItemKey("15210:0:1185").itemSuffix)  --> 1185
 
 Builds an `ItemKey` from an item link for the legacy Auction House, which has no `ItemKey`: `itemID` from field 1 and `itemSuffix` from field 7 of `item:itemID:enchantID:gem1:gem2:gem3:gem4:suffixID`; empty fields count as 0. The link layout was checked in game on TBC Anniversary: `item:15550::::::693:...` (Thick Scale Crown of the Tiger) gives `15550:0:693`. Stateless: call with a dot.
 
+> **WARN:** Legacy backend only. On Forever field 7 is empty and the random suffix is a bonus ID (checked in game), so every suffix of an item gives the same key; the `/nite dump` keys have that flaw. Use `AH.ItemKeyToString` on Blizzard's `ItemKey` with the Modern backend.
+
 **Returns:** `ItemKey?`: `nil` when the text has no `item:` link or the itemID is 0.
 
 ```lua
@@ -1824,7 +1826,7 @@ Depends on `AuctionFrame`; **disabled by default**. Enabling it tints the three 
 - `/nite dump` saves every auction of the open house to `AuctioniteDebugDB`, for measuring scan data size. It calls `AH:ReplicateItems`, waits until `REPLICATE_ITEM_LIST_UPDATE` has not fired for 2 seconds, then reads 1000 auctions per frame. With no event after 60 seconds (the request may be throttled) it stops. Needs the Modern backend and the open Auction House. The file is written on `/reload` or logout.
 - `/nite dump list` lists the saved dumps; `/nite dump clear` removes them.
 
-`AuctioniteDebugDB` (`version` 1): `{ Dumps = { { House, Time, Client, Total, NoLink, Events, Perf, Auctions = { "itemKey,count,buyout", ... } } } }`. `Perf` holds the dump's own measurements: `WaitMs` (request to first event), `EventsMs` (first event to reading), `ReadMs`, `Frames`, `PeakFrameMs` and `MemoryKB` (AuctioniteAuctions after the read). A second chat line prints them. In debug mode the phases are also recorded as `Auctions.Debug.Dump.Wait`, `.Events`, `.Read` and `.ReadFrame`. `itemKey` comes from the item link (`AH.ItemKeyFromLink`, so item ID and suffix only) or is the bare item ID when the link has not loaded (`NoLink` counts those). Owner and bidder names are not saved.
+`AuctioniteDebugDB` (`version` 1): `{ Dumps = { { House, Time, Client, Total, NoLink, Events, Perf, Auctions = { "itemKey,count,buyout", ... } } } }`. `Perf` holds the dump's own measurements: `WaitMs` (request to first event), `EventsMs` (first event to reading), `ReadMs`, `Frames`, `PeakFrameMs` and `MemoryKB` (AuctioniteAuctions after the read). A second chat line prints them. In debug mode the phases are also recorded as `Auctions.Debug.Dump.Wait`, `.Events`, `.Read` and `.ReadFrame`. `itemKey` comes from the item link (`AH.ItemKeyFromLink`, so item ID and suffix only; on Forever no suffix, since it is a bonus ID there) or is the bare item ID when the link has not loaded (`NoLink` counts those). Owner and bidder names are not saved.
 
 #### `Debug:SetTint(shown)`
 
