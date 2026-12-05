@@ -608,7 +608,7 @@ Enums are added with `Auctionite:AddEnums` when their file loads, so a module's 
 | `AuctionHouse` | `Shared` 1, `Alliance` 2, `Horde` 3, `Neutral` 4 | `AuctioniteAuctions/AH.lua` |
 | `ScanRetention` | `Tiered` 1, `All` 2 | `AuctioniteAuctions/ScanData.lua` |
 | `ChartStyle` | `Line` 0, `Scatter` 1, `Bar` 2 | `AuctioniteCharts/Chart.lua` |
-| `SyncMessage` | `Hello` 1, `Leaves` 2, `Request` 3, `Data` 4 | `AuctioniteSync/Protocol.lua` |
+| `SyncMessage` | `Inventory` 1, `Want` 2, `Scan` 3 | `AuctioniteSync/Protocol.lua` |
 | `SyncSendResult` | `Sent` 0, `Throttled` 1, `Failed` 2 | `AuctioniteSync/Exchange.lua` |
 
 `ModuleState`: `Unloaded` = enabled but not loaded (failed dependency or pending `/reload`); `LoadOnDemand` = enabled and loadable now; `Loading` and `Failed` are set only by the core.
