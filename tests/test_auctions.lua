@@ -351,33 +351,43 @@ local packed = SeriesOf({ d11 + 5, d10 + 3, now - 9 * DAY, now - 8 * DAY, now - 
 packed.MinPrice[2], packed.MedianPrice[3] = 2 ^ 40, 0
 local whole = SD.SliceSeries(packed)
 assert(SD.SealSeries(packed, sealFrom) == 4 and packed.Packed, "the four old points are sealed")
-assert(#packed.Time == 3 and packed.Time[1] == now - 8 * DAY, "the last packed point stays first in the arrays")
+assert(#packed.Time == 2 and packed.Time[1] == now - DAY, "packed points leave the arrays")
+assert(SD.NewestPackedTime(packed) == now - 8 * DAY, "the block starts with its newest point")
 Same(SD.SliceSeries(packed), whole, "whole read across the block")
 for _, range in ipairs({ { d10, now - 8 * DAY }, { d10 + 3, d10 + 3 }, { now - 8 * DAY, now - DAY }, { now - 2 * DAY },
-                         { nil, d10 }, { d11 + 6, now - 9 * DAY } }) do
+                         { nil, d10 }, { d11 + 6, now - 9 * DAY }, { d11 + 5, d11 + 5 } }) do
    local from, to = range[1], range[2]
    Same(SD.SliceSeries(packed, from, to), SD.SliceSeries(whole, from, to),
       "range " .. tostring(from) .. " to " .. tostring(to))
 end
+local tampered = { Packed = packed.Packed .. ";-zzzzzz,,,,", Time = packed.Time }
+for _, field in ipairs(SD.PointFields) do tampered[field] = tampered[field] or packed[field] end
+assert(#SD.SliceSeries(tampered, now - 9 * DAY).Time == 4 and #SD.SliceSeries(tampered).Time == 7,
+   "a read stops at its from time without decoding older records")
 assert(SD.GetLatest(packed).Time == now, "the latest point is never packed")
 local block = packed.Packed
-assert(SD.SealSeries(packed, now - 3600) == 1 and packed.Packed:sub(1, #block) == block and #packed.Time == 2,
-   "sealing again appends to the block")
+local older = block:match(";(.*)$")
+assert(SD.SealSeries(packed, now - 3600) == 1 and packed.Packed:sub(-#older) == older and #packed.Time == 1
+   and SD.NewestPackedTime(packed) == now - DAY, "sealing again puts the new point in front and keeps the rest")
 Same(SD.SliceSeries(packed), whole, "whole read after a second seal")
-assert(SD.SealSeries(packed, now - 3600) == 0, "nothing new to seal")
+assert(SD.SealSeries(packed, now + 3600) == 0 and #packed.Time == 1, "the newest point always stays in the arrays")
 local lone = SeriesOf({ d10 + 1, now })
-assert(SD.SealSeries(lone, sealFrom) == 0 and not lone.Packed, "a lone old point is not sealed, or it is stored twice")
+assert(SD.SealSeries(lone, sealFrom) == 1 and #lone.Time == 1 and #SD.SliceSeries(lone).Time == 2,
+   "a lone old point is packed once")
 SD.UnpackSeries(packed)
 assert(not packed.Packed, "unpacked")
 Same(packed, whole, "unpacking restores every point once")
-local thinFirst = SeriesOf({ d11 + 1, d10 + 1, now })
-SD.SealSeries(thinFirst, sealFrom)
-assert(SD:Store(thinFirst, Pt(d10 + 2)) and #thinFirst.Time == 3 and thinFirst.Time[1] == d10 + 1,
-   "thinning keeps the packed block's last point in the arrays")
+local newer = SeriesOf({ d11 + 1, d10 + 1, now })
+SD.SealSeries(newer, sealFrom)
+assert(SD:Store(newer, Pt(d10 + 2)) and newer.Packed and #newer.Time == 2 and newer.Time[1] == d10 + 2,
+   "a point newer than the block goes into the arrays without unpacking")
 local resent = SeriesOf({ d11 + 1, d10 + 1, now - 8 * DAY, now })
 SD.SealSeries(resent, sealFrom)
 assert(not SD:Store(resent, Pt(d10 + 1)) and not resent.Packed and #resent.Time == 4,
-   "a point older than the arrays unpacks the series, so a resent packed point is refused")
+   "a point older than the block's newest unpacks the series, so a resent packed point is refused")
+SD.SealSeries(resent, sealFrom)
+assert(not SD:Store(resent, Pt(now - 8 * DAY)) and #SD.SliceSeries(resent).Time == 4,
+   "the block's newest point resent is refused")
 SD.SealSeries(resent, sealFrom)
 assert(SD:Store(resent, Pt(now - 9 * DAY)) and SD.SliceSeries(resent, now - 9 * DAY, now - 9 * DAY).Time[1],
    "an older point received later goes into its place")
@@ -390,29 +400,30 @@ assert(SD:AddLocal("Pack-Shared", "5", Pt(now - 9 * DAY)) and #SD:GetPoints("Pac
 -- pruning seals old points and re-thins packed blocks once a week or after a retention change
 local w3 = math.floor((now - 50 * DAY) / (7 * DAY)) * 7 * DAY
 local function OldSeries()
-   local series = SeriesOf({ w + 1, w + DAY + 1, w3 + 1, w3 + DAY + 1, d10 + 1, now - 8 * DAY, now - DAY, now })
+   local series = SeriesOf({ w + 1, w + DAY + 1, w3 + 1, w3 + DAY + 1, d10 + 1, now - 8 * DAY, now - DAY,
+                             now - 3600, now })
    SD.SealSeries(series, sealFrom)
    return series
 end
 local week = OldSeries()
-block = week.Packed
+older = week.Packed:match(";(.*)$")
 local weekly = { ["Week-Shared"] = { Local = { ["1"] = week }, Remote = {} } }
 local weeklyDB = { version = 2, ScanData = weekly, ThinnedAt = now - DAY }
 local _, weeklyModule = housePeer("Weekly", { projectID = 1, db = weeklyDB })
 local SD2 = weeklyModule.ScanData
-assert(week.Packed:sub(1, #block) == block and #SD.SliceSeries(week).Time == 8 and weeklyDB.ThinnedAt == now - DAY,
+assert(week.Packed:sub(-#older) == older and #SD.SliceSeries(week).Time == 9 and weeklyDB.ThinnedAt == now - DAY,
    "within a week of the last re-thin, packed points are not unpacked")
-assert(#week.Time == 2 and week.Time[1] == now - DAY, "Prune seals points older than a day, not RawDays")
+assert(#week.Time == 2 and week.Time[1] == now - 3600, "Prune seals points older than a day, not RawDays")
 weeklyDB.ThinnedAt = now - 8 * DAY
 SD2:Prune()
 local times = SD.SliceSeries(week).Time
-assert(#times == 7 and times[1] == w + DAY + 1 and weeklyDB.ThinnedAt >= now,
+assert(#times == 8 and times[1] == w + DAY + 1 and weeklyDB.ThinnedAt >= now,
    "a week later, packed points are re-thinned")
-assert(week.Packed and #week.Time == 2 and week.Time[1] == now - DAY, "and sealed again, keeping only the last day")
+assert(week.Packed and #week.Time == 2 and week.Time[1] == now - 3600, "and sealed again, keeping only the last day")
 SD2:SetConfig("DailyDays", 30)
 H.Run(1)
 times = SD.SliceSeries(week).Time
-assert(#times == 6 and times[2] == w3 + DAY + 1, "a retention change re-thins packed points at once")
+assert(#times == 7 and times[2] == w3 + DAY + 1, "a retention change re-thins packed points at once")
 SD2:SetConfig("DailyDays", 90)
 week = OldSeries()
 weekly["Week-Shared"].Local["2"] = week
@@ -420,7 +431,7 @@ SD2.config.Retention = horde.Auctionite.Enums.ScanRetention.All
 weeklyDB.ThinnedAt = nil
 SD2:Prune()
 H.Run(1)
-assert(#SD.SliceSeries(week).Time == 8 and not weeklyDB.ThinnedAt, "All never re-thins")
+assert(#SD.SliceSeries(week).Time == 9 and not weeklyDB.ThinnedAt, "All never re-thins")
 weekly["Week-Shared"].Local["3"] = SeriesOf({ d10 + 1, d10 + 2, now })
 SD2:Prune()
 assert(weekly["Week-Shared"].Local["3"].Packed and #SD.SliceSeries(weekly["Week-Shared"].Local["3"]).Time == 3,

@@ -116,7 +116,7 @@ local function FirstAtOrAfter(times, time)
 end
 
 ---------------------------------------------------------------------------
--- Packed blocks: one string per series, each point the base-36 differences from the point before
+-- Packed blocks: one string per series, newest point first, each point base-36 differences from its neighbour
 ---------------------------------------------------------------------------
 
 local DIGITS = "0123456789abcdefghijklmnopqrstuvwxyz"
@@ -159,54 +159,81 @@ ScanData.ToB36, ScanData.FromB36 = ToB36, FromB36
 assert(#FIELDS == 5, "ScanData: the packed record format expects five point fields")
 local RECORD = "([^,;]*),([^,;]*),([^,;]*),([^,;]*),([^,;]*)"
 
--- Points first..last of the arrays, each as differences from the array point before (from 0 for point 1).
-local function EncodeRange(series, first, last)
+-- WARN: a block is newest first: the first record is the newest packed point as it is, each later record the
+-- next older point as differences from the record before it (newer minus older, so times stay positive). Recent
+-- timeframes, which Stats reads for every item, decode only the start of the string.
+
+-- Records for array points last down to first, the first of them absolute.
+local function EncodeNewestFirst(series, first, last)
    local records = {}
-   for i = first, last do
+   for i = last, first, -1 do
       local values = {}
       for f, field in ipairs(FIELDS) do
          local array = series[field]
-         values[f] = ToB36(array[i] - (array[i - 1] or 0))
+         values[f] = ToB36(i == last and array[i] or array[i + 1] - array[i])
       end
       records[#records + 1] = table.concat(values, ",")
    end
-   return table.concat(records, ";")
+   return records
 end
 
--- Appends the packed points with Time within [from, to] and before `before` to the arrays of out.
-local function DecodeInto(text, out, from, to, before)
-   local f1, f2, f3, f4, f5 = out[FIELDS[1]], out[FIELDS[2]], out[FIELDS[3]], out[FIELDS[4]], out[FIELDS[5]]
-   local v1, v2, v3, v4, v5 = 0, 0, 0, 0, 0
+-- Appends the packed points with Time within [from, to] to the arrays of out, oldest first.
+local function DecodeInto(text, out, from, to)
+   local t1, t2, t3, t4, t5, n = {}, {}, {}, {}, {}, 0
+   local v1, v2, v3, v4, v5
    for d1, d2, d3, d4, d5 in text:gmatch(RECORD) do
-      v1, v2, v3, v4, v5 = v1 + FromB36(d1), v2 + FromB36(d2), v3 + FromB36(d3), v4 + FromB36(d4), v5 + FromB36(d5)
-      if (to and v1 > to) or (before and v1 >= before) then break end
-      if not from or v1 >= from then
-         local n = #f1 + 1
-         f1[n], f2[n], f3[n], f4[n], f5[n] = v1, v2, v3, v4, v5
+      if v1 then
+         v1, v2, v3, v4, v5 = v1 - FromB36(d1), v2 - FromB36(d2), v3 - FromB36(d3), v4 - FromB36(d4), v5 - FromB36(d5)
+      else
+         v1, v2, v3, v4, v5 = FromB36(d1), FromB36(d2), FromB36(d3), FromB36(d4), FromB36(d5)
+      end
+      if from and v1 < from then break end
+      if not to or v1 <= to then
+         n = n + 1
+         t1[n], t2[n], t3[n], t4[n], t5[n] = v1, v2, v3, v4, v5
       end
    end
+   local f1, f2, f3, f4, f5 = out[FIELDS[1]], out[FIELDS[2]], out[FIELDS[3]], out[FIELDS[4]], out[FIELDS[5]]
+   for i = n, 1, -1 do
+      local k = #f1 + 1
+      f1[k], f2[k], f3[k], f4[k], f5[k] = t1[i], t2[i], t3[i], t4[i], t5[i]
+   end
 end
 
--- WARN: while a series has a packed block, its first array point is the block's last point, so sealing only
--- appends to the string and never decodes it. Sealing a lone point would store it twice, so it waits.
+local function NewestPackedTime(series)
+   return FromB36(series.Packed:match("^[^,;]*"))
+end
+
+-- WARN: sealing puts the new points in front and rewrites only the old first record, which becomes differences
+-- from the oldest new point; the rest of the string is kept as it is. The newest point always stays in the
+-- arrays, so reading it never decodes.
 local function Seal(series, before)
-   local last = FirstAtOrAfter(series.Time, before) - 1
-   local first = series.Packed and 2 or 1
-   if last < 2 then return 0 end
-   local text = EncodeRange(series, first, last)
-   series.Packed = series.Packed and (series.Packed .. ";" .. text) or text
-   for _, field in ipairs(FIELDS) do
-      local old, new = series[field], {}
-      for i = last, #old do new[#new + 1] = old[i] end
-      series[field] = new
+   local times = series.Time
+   local last = math.min(FirstAtOrAfter(times, before) - 1, #times - 1)
+   if last < 1 then return 0 end
+   local records = EncodeNewestFirst(series, 1, last)
+   local old = series.Packed
+   if old then
+      local first, rest = old:match("^([^;]*);?(.*)$")
+      local newest = { first:match(RECORD) }
+      local values = {}
+      for f, field in ipairs(FIELDS) do values[f] = ToB36(series[field][1] - FromB36(newest[f])) end
+      records[#records + 1] = table.concat(values, ",")
+      if rest ~= "" then records[#records + 1] = rest end
    end
-   return last - first + 1
+   series.Packed = table.concat(records, ";")
+   for _, field in ipairs(FIELDS) do
+      local array, kept = series[field], {}
+      for i = last + 1, #array do kept[#kept + 1] = array[i] end
+      series[field] = kept
+   end
+   return last
 end
 
 local function Unpack(series)
    if not series.Packed then return end
    local full = NewSeries()
-   DecodeInto(series.Packed, full, nil, nil, series.Time[1])
+   DecodeInto(series.Packed, full)
    for _, field in ipairs(FIELDS) do
       local target = full[field]
       for _, v in ipairs(series[field]) do target[#target + 1] = v end
@@ -215,14 +242,14 @@ local function Unpack(series)
    series.Packed = nil
 end
 
-ScanData.SealSeries, ScanData.UnpackSeries = Seal, Unpack
+ScanData.SealSeries, ScanData.UnpackSeries, ScanData.NewestPackedTime = Seal, Unpack, NewestPackedTime
 
 -- A new series with the points of series whose Time is within [from, to]; nil bounds are open.
 function ScanData.SliceSeries(series, from, to)
    local slice = NewSeries()
    if not series then return slice end
    local times = series.Time
-   if series.Packed and (not from or from < times[1]) then DecodeInto(series.Packed, slice, from, to, times[1]) end
+   if series.Packed and (not from or from < times[1]) then DecodeInto(series.Packed, slice, from, to) end
    local i = from and FirstAtOrAfter(times, from) or 1
    while times[i] and (not to or times[i] <= to) do
       for _, field in ipairs(FIELDS) do slice[field][#slice[field] + 1] = series[field][i] end
@@ -237,8 +264,7 @@ end
 
 -- WARN: thinning keeps real points only, never averages: outside the raw window a point stays if it is the last
 -- of its day (or week, past DailyDays) among the points after it. A day still covered by a raw point keeps only
--- that point until it ages out. Only the arrays are thinned; the first array point of a packed series is the
--- packed block's last point and stays until the block is unpacked.
+-- that point until it ages out. Only the arrays are thinned; packed points wait for the weekly re-thin.
 function ScanData.ThinSeries(series, now, rawDays, dailyDays)
    local times = series.Time
    local rawFrom, dailyFrom = now - rawDays * DAY, now - dailyDays * DAY
@@ -248,7 +274,6 @@ function ScanData.ThinSeries(series, now, rawDays, dailyDays)
       local width = t >= dailyFrom and DAY or WEEK
       local nextTime = times[i + 1]
       keep[i] = t >= rawFrom or not nextTime or math.floor(t / width) ~= math.floor(nextTime / width)
-         or (i == 1 and series.Packed ~= nil)
       if not keep[i] then removed = removed + 1 end
    end
    if removed == 0 then return 0 end
@@ -335,10 +360,10 @@ end
 -- Writing and reading
 ---------------------------------------------------------------------------
 
--- Inserts and thins; true if the point is stored. A point older than the arrays unpacks the series, which
--- stays unpacked until the next Prune.
+-- Inserts and thins; true if the point is stored. A point not newer than the newest packed point unpacks the
+-- series, which stays unpacked until the next Prune.
 function ScanData:Store(series, point)
-   if series.Packed and point.Time < series.Time[1] then Unpack(series) end
+   if series.Packed and point.Time <= NewestPackedTime(series) then Unpack(series) end
    if not Insert(series, point) then return false end
    self:Thin(series)
    return series.Time[FirstAtOrAfter(series.Time, point.Time)] == point.Time
