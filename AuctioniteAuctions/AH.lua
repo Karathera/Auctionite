@@ -5,7 +5,7 @@ local Enums = {
    -- WARN: durations are luaIndex values (1-3); the labels are the client's AUCTION_DURATION_* strings.
    AuctionDuration = { Short = 1, Medium = 2, Long = 3 },
    AuctionHouseBackend = { Modern = 1, Legacy = 2 },
-   AuctionHouse = { Shared = 1, Alliance = 2, Horde = 3, Neutral = 4 },
+   AuctionHouse = { Shared = 1, Alliance = 2, Horde = 3, Neutral = 4, Commodity = 5 },
 }
 nite:AddEnums(Enums)
 
@@ -34,6 +34,12 @@ AH.ModernAPI = modern and C_AuctionHouse or nil
 local SPLIT_CLIENTS = { [GameClient.Vanilla] = true, [GameClient.TBC] = true, [GameClient.Forever] = true,
                         [GameClient.Mists] = true }
 AH.SplitHouses = SPLIT_CLIENTS[client] == true
+
+-- WARN: Retail commodities (stackable goods) trade on one Auction House per region since patch 9.2.7 (Wowhead;
+-- verify in game), so they get a region key; gear and pets stay per connected realm. Forever is keyed by region
+-- already (Util.GetRealmKey), so only Retail has a separate commodity house.
+local REGION_COMMODITY_CLIENTS = { [GameClient.Mainline] = true }
+AH.RegionCommodities = REGION_COMMODITY_CLIENTS[client] == true
 
 local HOUSE_BY_FACTION = { Alliance = Enums.AuctionHouse.Alliance, Horde = Enums.AuctionHouse.Horde }
 
@@ -114,10 +120,26 @@ end
 function AH:GetHomeHouseKey()
    return self:MakeHouseKey(self:GetHomeHouse())
 end
+
+-- The region commodity house, as in US-Commodity; nil on clients without one.
+function AH:GetCommodityHouseKey()
+   if not self.RegionCommodities then return nil end
+   return GetCurrentRegionName() .. "-" .. nite:GetEnumKey(Enums.AuctionHouse, Enums.AuctionHouse.Commodity)
+end
+
+-- WARN: nil while the client has no data for the item, since a commodity cannot be told from gear before then;
+-- scan code waits for ITEM_KEY_ITEM_INFO_RECEIVED instead of guessing a house.
+function AH:GetItemHouseKey(itemKey)
+   if not self.RegionCommodities then return self:GetHouseKey() end
+   local commodity = self:IsCommodity(itemKey)
+   if commodity == nil then return nil end
+   return commodity and self:GetCommodityHouseKey() or self:GetHouseKey()
+end
 function AH:Close() call("CloseAuctionHouse") end
 -- WARN: false means a query now would be queued or dropped by the server throttle.
 function AH:IsReady() return call("IsThrottledMessageSystemReady") end
--- WARN: when false, Blizzard rounds deposits up to a whole silver before showing them (AuctionHouseSellFrame:UpdateDeposit).
+-- WARN: when false, Blizzard rounds deposits up to a whole silver before showing them
+-- (AuctionHouseSellFrame:UpdateDeposit).
 function AH:SupportsCopper() return call("SupportsCopperValues") end
 function AH:ShouldAutoPopulatePrice() return call("ShouldAutoPopulatePrice") end
 
@@ -204,10 +226,12 @@ function AH:GetItemKeySampleLink(itemKey)
    return call("GetItemKeySampleLink", itemKey)
 end
 
--- WARN: GetItemKeyInfo returns nil until the client has the item data (ITEM_KEY_ITEM_INFO_RECEIVED).
+-- WARN: GetItemKeyInfo returns nil until the client has the item data (ITEM_KEY_ITEM_INFO_RECEIVED); then this
+-- returns nil too, not false.
 function AH:IsCommodity(itemKey)
    local info = self:GetItemKeyInfo(itemKey)
-   return info ~= nil and info.isCommodity
+   if not info then return nil end
+   return info.isCommodity == true
 end
 
 ---------------------------------------------------------------------------
