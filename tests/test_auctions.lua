@@ -149,7 +149,7 @@ local function Printed(text)
 end
 env.SlashCmdList.AUCTIONITE("dump")
 assert(not Printed("dump requested"), "dump is off while Debug is off")
-env.SlashCmdList.AUCTIONITE("enable Debug")
+env.SlashCmdList.AUCTIONITE("enable Auctions.Debug")
 env.SlashCmdList.AUCTIONITE("dump")
 assert(replicated == 1 and Printed("dump requested"), "dump asks for the whole house")
 env.SlashCmdList.AUCTIONITE("dump")
@@ -174,6 +174,14 @@ assert(dump.Auctions[1] == "15550:0:693,1,1000" and dump.Auctions[2] == "2590,2,
 assert(dump.House == Auctions.AH:GetHouseKey() and dump.Time and dump.Client == nite.API.Client, "dump header")
 for _, text in ipairs(dump.Auctions) do assert(not text:find("Owner"), "no player names") end
 assert(Printed("dump 1 saved: 2500 auctions, 1250 without a link"), "saved message")
+local dumpPerf = dump.Perf
+assert(dump.Events == 2 and dumpPerf.Frames == 3 and dumpPerf.MemoryKB == 2048 and env.memoryUpdated == 1,
+   "the dump saves its events, frames and memory")
+assert(dumpPerf.WaitMs >= 0 and dumpPerf.EventsMs >= 1000 and dumpPerf.ReadMs >= 0 and dumpPerf.PeakFrameMs >= 0,
+   "the dump saves its phase times")
+assert(Printed("2 events over") and Printed("in 3 frames") and Printed("AuctioniteAuctions memory 2.0 MB"),
+   "the dump prints its times")
+assert(next(nite.Perf) == nil, "timings are not recorded outside debug mode")
 env.SlashCmdList.AUCTIONITE("dump list")
 assert(Printed("1 dumps"), "dump list")
 env.SlashCmdList.AUCTIONITE("dump")
@@ -185,7 +193,7 @@ assert(replicated == 2 and Printed("open the Auction House first"), "dump needs 
 env.FireEvent("AUCTION_HOUSE_SHOW")
 env.SlashCmdList.AUCTIONITE("dump clear")
 assert(#dumpDB.Dumps == 0, "dump clear")
-env.SlashCmdList.AUCTIONITE("disable Debug")
+env.SlashCmdList.AUCTIONITE("disable Auctions.Debug")
 
 -- house key: realm plus house; split clients take the house from the auctioneer's faction
 local houseFiles = { Auctionite = files.Auctionite,
@@ -193,7 +201,7 @@ local houseFiles = { Auctionite = files.Auctionite,
 local function housePeer(peerName, opts)
    opts.files = houseFiles
    opts.addons = { { name = "AuctioniteAuctions", module = "1" } }
-   opts.cfg = { version = 1 }
+   opts.cfg = opts.cfg or { version = 1 }
    local peer = H.NewPeer(peerName, opts)
    return peer, peer.Auctionite.Module.Auctions
 end
@@ -302,7 +310,8 @@ local houses = { ["Old-Shared"] = { Local = {}, Remote = {} } }
 for i = 1, 700 do houses["Old-Shared"].Local[tostring(i)] = SeriesOf(oldTimes) end
 houses["Old-Shared"].Remote["1"] = { ["Bob-Realm"] = SeriesOf(oldTimes) }
 local pruneDB = { version = 2, ScanData = houses }
-local pruner, pruned = housePeer("Pruner", { projectID = 1, db = pruneDB })
+local pruner, pruned = housePeer("Pruner", { projectID = 1, db = pruneDB,
+   cfg = { version = 1, Auctionite = { Debug = true } } })
 local thinned = 0
 for _, s in pairs(houses["Old-Shared"].Local) do if #s.Time == 1 then thinned = thinned + 1 end end
 assert(thinned > 0 and thinned < 700, "the first batch is thinned at once, the rest later: " .. thinned)
@@ -313,6 +322,9 @@ for _, s in pairs(houses["Old-Shared"].Local) do
 end
 assert(thinned == 700 and #houses["Old-Shared"].Remote["1"]["Bob-Realm"].Time == 1, "every series pruned")
 assert(pruned.ScanData == pruner.Auctionite.Module.Auctions.ScanData)
+local prunePerf = pruner.Auctionite.Perf
+assert(prunePerf["Auctions.ScanData.Prune"].Count == 1 and prunePerf["Auctions.ScanData.PruneFrame"].Count == 2,
+   "pruning is timed in total and per frame")
 
 -- item key strings: one shape on every client, trailing zeros dropped
 local K = Auctions.AH
@@ -338,3 +350,71 @@ assert(K.ItemKeyFromLink("item:7").itemSuffix == 0, "a short link has suffix 0")
 assert(linkKey("item:7") == "7" and linkKey("no link") == nil and linkKey(nil) == nil and linkKey("item::") == nil)
 
 print("auctions tests passed")
+
+-- components of a module that is not loaded yet: Module.Component loads it; a bare name explains why it is unknown
+local lodAddons = { { name = "AuctioniteAuctions", module = "1", lod = true } }
+local function LodPeer(peerName, cfg)
+   local peer = H.NewPeer(peerName, { files = files, addons = lodAddons, cfg = cfg or { version = 1 } })
+   assert(peer.Auctionite.Module.Auctions == nil, "Auctions not loaded before the Auction House opens")
+   local function Said(text)
+      for _, line in ipairs(peer.printed) do if line:find(text, 1, true) then return true end end
+   end
+   return peer, Said
+end
+local early, earlySaid = LodPeer("Early")
+early.SlashCmdList.AUCTIONITE("enable Tabs")
+assert(earlySaid("unknown. Not loaded yet: Auctions. Use Module.Component, as in Auctions.Tabs"),
+   "a bare name names the unloaded modules")
+assert(early.Auctionite.Module.Auctions == nil, "a bare name loads nothing")
+early.SlashCmdList.AUCTIONITE("enable Auctions.Debug")
+assert(early.Auctionite.Module.Auctions and early.Auctionite.Module.Auctions.Debug.isEnabled,
+   "Module.Component loads the module and enables the component")
+assert(earlySaid("Auctions.Debug: enabled"))
+
+-- debug mode: /nite enable debug switches the core and every module's Debug component, also for later loads
+local dbg, dbgSaid = LodPeer("Debugger")
+local dnite = dbg.Auctionite
+dnite:Debug("hidden")
+assert(not dbgSaid("hidden"), "debug messages hidden outside debug mode")
+dbg.SlashCmdList.AUCTIONITE("enable debug")
+assert(dbgSaid("debug mode on") and dbg.AuctioniteCFG.Auctionite.Debug == true and dnite:IsDebug(), "debug mode on")
+dnite:Debug("shown")
+assert(dbgSaid("[Debug] shown"), "debug messages shown in debug mode")
+dbg.FireEvent("AUCTION_HOUSE_SHOW")
+assert(dnite.Module.Auctions and dnite.Module.Auctions.Debug.isEnabled, "a module loading later gets its Debug on")
+dbg.SlashCmdList.AUCTIONITE("disable debug")
+assert(dbgSaid("debug mode off") and not dnite:IsDebug() and not dnite.Module.Auctions.Debug.isEnabled,
+   "debug mode off switches Debug components off")
+dbg.SlashCmdList.AUCTIONITE("toggle debug")
+assert(dnite:IsDebug() and dnite.Module.Auctions.Debug.isEnabled, "toggle debug on")
+dbg.SlashCmdList.AUCTIONITE("toggle debug")
+assert(not dnite:IsDebug() and not dnite.Module.Auctions.Debug.isEnabled, "toggle debug off")
+dbg.SlashCmdList.AUCTIONITE("config Auctionite.Debug true")
+assert(dnite.Module.Auctions.Debug.isEnabled, "/nite config Auctionite.Debug does the same")
+local own = LodPeer("Own", { version = 1, Auctions = { Debug = { Enabled = true } } })
+own.FireEvent("AUCTION_HOUSE_SHOW")
+assert(own.Auctionite.Module.Auctions.Debug.isEnabled, "a Debug component enabled on its own stays on at load")
+
+-- timers: always measured, recorded in Auctionite.Perf only in debug mode; /nite perf prints them and memory
+H.cpuMs = 0
+local timer = dnite:StartTimer("Test.Work")
+H.cpuMs = 5
+assert(timer:Stop() == 5, "Stop returns the elapsed milliseconds")
+timer = dnite:StartTimer("Test.Work")
+H.cpuMs = 8
+timer:Stop()
+local work = dnite.Perf["Test.Work"]
+assert(work.Count == 2 and work.TotalMs == 8 and work.LastMs == 3 and work.PeakMs == 5, "count, total, last, peak")
+dbg.SlashCmdList.AUCTIONITE("perf")
+assert(dbgSaid("Test.Work  2 x  total 8.0 ms  last 3.0 ms  peak 5.0 ms"), "/nite perf prints timings")
+assert(dbgSaid("memory: Auctionite 0.5 MB, Auctions 2.0 MB") and dbg.memoryUpdated == 1,
+   "/nite perf refreshes and prints memory per module")
+dbg.SlashCmdList.AUCTIONITE("perf reset")
+assert(next(dnite.Perf) == nil, "/nite perf reset clears timings")
+dbg.SlashCmdList.AUCTIONITE("disable debug")
+timer = dnite:StartTimer("Test.Off")
+H.cpuMs = 10
+assert(timer:Stop() == 2 and dnite.Perf["Test.Off"] == nil, "measured but not recorded outside debug mode")
+dbg.SlashCmdList.AUCTIONITE("perf")
+assert(dbgSaid("they are recorded in debug mode"), "/nite perf explains an empty list")
+H.cpuMs = 0

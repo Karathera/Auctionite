@@ -109,6 +109,10 @@ function H.NewPeer(name, opts)
    env.print = function(...) local s = table.concat({ env.tostringall(...) }, " ") table.insert(env.printed, s) if opts.verbose then print(name .. ":", s) end end
    env.GetTime = function() return H.clock end
    env.date = os.date
+   -- H.cpuMs: extra milliseconds a test adds to debugprofilestop to simulate work inside a timed section
+   env.debugprofilestop = function() return H.clock * 1000 + (H.cpuMs or 0) end
+   env.UpdateAddOnMemoryUsage = function() env.memoryUpdated = (env.memoryUpdated or 0) + 1 end
+   env.GetAddOnMemoryUsage = function(addon) return addon == "AuctioniteAuctions" and 2048 or 512 end
    env.GetServerTime = function() return H.serverClock + math.floor(H.clock) end
    -- opts.realm: the realm name (default Realm, "" on Forever); opts.realms: connected realms; opts.region
    local realm = opts.realm or "Realm"

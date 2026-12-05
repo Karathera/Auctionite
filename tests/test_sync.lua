@@ -26,6 +26,7 @@ local function Peer(n)
    return env
 end
 local A, B, C = Peer("Alice"), Peer("Bob"), Peer("Cara")
+A.SlashCmdList.AUCTIONITE("enable debug")
 
 -- AH state lives in Auctionite.State
 local AH = A.Auctionite.Module.Auctions.AH
@@ -64,6 +65,10 @@ for _ = 1, 60 do H.Run(60); elapsed = elapsed + 60; if Same(A, B) and Same(B, C)
 print("converged after", elapsed, "s:", Count(A), Count(B), Count(C), "messages", H.sent)
 assert(Same(A, B) and Same(B, C))
 assert(A.Auctionite.Module.Sync.Exchange:GetIndex().count == Count(A), "index counts every entry")
+for _, label in ipairs({ "Sync.Exchange.BuildIndex", "Sync.Exchange.EncodeData", "Sync.Exchange.OnData" }) do
+   assert(A.Auctionite.Perf[label] and A.Auctionite.Perf[label].Count > 0, "debug mode times " .. label)
+end
+assert(next(B.Auctionite.Perf) == nil, "no timings recorded outside debug mode")
 local e = SD(A):GetNewest(nil, "1200")
 assert(e.Time == sc - 1000 + 1200 and e.MinPrice == 500 + 1200 * 7, "newest wins")
 assert(e.MedianPrice == e.MinPrice + 3 and e.Quantity == 1200 % 20 + 1 and e.Auctions == 1200 % 5 + 1,
