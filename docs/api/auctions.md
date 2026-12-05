@@ -264,7 +264,7 @@ print(AH.StringToItemKey("15210:0:1185").itemSuffix)  --> 1185
 
 #### `AH.ItemKeyFromLink(link)`
 
-Builds an `ItemKey` from an item link for the legacy Auction House, which has no `ItemKey`: `itemID` from field 1 and `itemSuffix` from field 7 of `item:itemID:enchantID:gem1:gem2:gem3:gem4:suffixID`; empty fields count as 0. The link layout is **verify in game**. Stateless: call with a dot.
+Builds an `ItemKey` from an item link for the legacy Auction House, which has no `ItemKey`: `itemID` from field 1 and `itemSuffix` from field 7 of `item:itemID:enchantID:gem1:gem2:gem3:gem4:suffixID`; empty fields count as 0. The link layout was checked in game on TBC Anniversary: `item:15550::::::693:...` (Thick Scale Crown of the Tiger) gives `15550:0:693`. Stateless: call with a dot.
 
 **Returns:** `ItemKey?`: `nil` when the text has no `item:` link or the itemID is 0.
 
