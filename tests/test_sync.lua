@@ -237,4 +237,92 @@ for _, signed in ipairs({ true, false }) do
 end
 assert(A.Auctionite.Module.Sync, "SHA256.lua loads with the module")
 
+-- Protocol version 3: scan inventory, wants and scan data
+local P = A.namespaces.AuctioniteSync.Protocol
+local SM = A.Auctionite.Enums.SyncMessage
+local house3, scanner3 = "Realm-Shared", "Alice-Realm"
+assert(P.Base64("") == "" and P.Base64("\0\0\0") == "AAAA" and P.Base64("\255\255\255\255") == "/////w"
+   and P.Base64("Man") == "TWFu" and #P.Base64(("x"):rep(16)) == 22, "base 64 without padding")
+local scanPoints = {}
+for i = 1, 40 do
+   scanPoints[i] = { ItemKey = ("%d:0:%d"):format(1000 + i, i % 3), Time = sc, MinPrice = 5e9 + i, MedianPrice = 0,
+      Quantity = i, Auctions = 1 }
+end
+local hash = P.ScanHash(house3, scanner3, sc, 2, scanPoints)
+assert(#hash == 22 and hash == P.ScanHash(house3, scanner3, sc, 2, scanPoints), "scan hash is 22 characters")
+for _, change in ipairs({ { house3 .. "x", scanner3, sc, 2 }, { house3, "Bob-Realm", sc, 2 },
+                          { house3, scanner3, sc + 1, 2 }, { house3, scanner3, sc, 3 } }) do
+   assert(P.ScanHash(change[1], change[2], change[3], change[4], scanPoints) ~= hash, "header fields are hashed")
+end
+scanPoints[7].Quantity = 8
+assert(P.ScanHash(house3, scanner3, sc, 2, scanPoints) ~= hash, "a changed point changes the hash")
+scanPoints[7].Quantity = 7
+
+local scanMsgs = P.EncodeScan(house3, scanner3, sc, 0, scanPoints)
+assert(#scanMsgs > 1, "a scan spans several messages")
+local got = {}
+for _, text in ipairs(scanMsgs) do
+   assert(#text <= P.MaxLength, "scan message within the limit")
+   local m = P.Decode(text)
+   assert(m.Type == SM.Scan and m.Version == 3 and m.House == house3 and m.Scanner == scanner3 and m.Time == sc
+      and m.Class == 0, "scan header")
+   for _, point in ipairs(m.Points) do got[#got + 1] = point end
+end
+assert(#got == 40, "every record arrives")
+for i, point in ipairs(got) do
+   for _, field in ipairs({ "ItemKey", "Time", "MinPrice", "MedianPrice", "Quantity", "Auctions" }) do
+      assert(point[field] == scanPoints[i][field], "record round trip: " .. field)
+   end
+end
+assert(P.ScanHash(house3, scanner3, sc, 0, got) == P.ScanHash(house3, scanner3, sc, 0, scanPoints),
+   "received points hash like the sent ones")
+
+local inv = {
+   { Time = sc, Classes = { [0] = 12, [2] = 5, [-1] = 1 }, Hashes = { [0] = hash, [2] = hash, [-1] = hash } },
+   { Time = sc - 3600, Classes = { [4] = 300 } },
+}
+for c = 5, 17 do inv[1].Classes[c], inv[1].Hashes[c] = c, hash end
+local invMsgs = P.EncodeInventory(house3, scanner3, inv)
+assert(#invMsgs > 1, "an inventory spans several messages")
+local scansByTime = {}
+for _, text in ipairs(invMsgs) do
+   assert(#text <= P.MaxLength, "inventory message within the limit")
+   local m = P.Decode(text)
+   assert(m and m.Type == SM.Inventory and m.Scanner == scanner3, "inventory header")
+   for _, scan in ipairs(m.Scans) do
+      local into = scansByTime[scan.Time] or { Classes = {}, Hashes = {} }
+      scansByTime[scan.Time] = into
+      for class, count in pairs(scan.Classes) do into.Classes[class] = count end
+      for class, h in pairs(scan.Hashes) do into.Hashes[class] = h end
+   end
+end
+for class, count in pairs(inv[1].Classes) do
+   assert(scansByTime[sc].Classes[class] == count and scansByTime[sc].Hashes[class] == hash,
+      "inventory classes, counts and hashes, split across messages")
+end
+assert(scansByTime[sc - 3600].Classes[4] == 300 and next(scansByTime[sc - 3600].Hashes) == nil,
+   "a held scan is listed without hashes")
+
+local wantMsgs = P.EncodeWant(house3, "Bob-Realm", scanner3,
+   { { Time = sc, Classes = { 0, 2 } }, { Time = sc - 3600 } })
+local want = P.Decode(wantMsgs[1])
+assert(#wantMsgs == 1 and want.Type == SM.Want and want.Holder == "Bob-Realm" and want.Scanner == scanner3,
+   "want header")
+assert(want.Wants[1].Time == sc and want.Wants[1].Classes[1] == 0 and want.Wants[1].Classes[2] == 2
+   and want.Wants[2].Time == sc - 3600 and want.Wants[2].Classes == nil, "wanted scans and classes; none means all")
+
+local inv3 = "I3~" .. house3 .. "~" .. scanner3 .. "~"
+for _, bad in ipairs({ inv3 .. "1,2:3", inv3 .. "1,2:3:short", inv3 .. "-,2:3:", "I3~" .. house3 .. "~a;b~1",
+                       "W3~" .. house3 .. "~Bob~" .. scanner3 .. "~1,$",
+                       "S3~" .. house3 .. "~" .. scanner3 .. "~-~~k,1,1,1,1" }) do
+   assert(P.Decode(bad) == nil, "malformed version 3 message rejected: " .. bad)
+end
+local partial = P.Decode("S3~" .. house3 .. "~" .. scanner3 .. "~1~~5,1,1,1,1;6,1,1,1;7,z!,1,1,1;8,1,1,1,1,1")
+assert(#partial.Points == 1 and partial.Points[1].ItemKey == "5", "malformed records are dropped")
+assert(P.IsValidName("Kara Il-") and P.IsValidName("Ælfrida-Kel'Thuzad") and not P.IsValidName("a,b")
+   and not P.IsValidName(""), "names allow anything but separators")
+local v2 = P.Decode("H2~" .. house3 .. "~" .. ("0"):rep(128))
+assert(v2 and v2.Version == 2 and v2.BucketSums, "version 2 messages still decode")
+assert(P.Decode("I2~" .. house3 .. "~x").Scanner == nil, "a scan message under version 2 is not parsed")
+
 print("sync tests passed")

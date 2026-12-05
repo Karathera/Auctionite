@@ -122,8 +122,11 @@ function H.NewPeer(name, opts)
          return load(a)
       end,
    }
+   -- Each addon's private namespace, so tests can reach libraries such as Sync's Protocol.
+   env.namespaces = {}
    env.LoadFiles = function(addon)
       local ns = {}
+      env.namespaces[addon] = ns
       for _, file in ipairs(files[addon] or {}) do
          local chunk = assert(loadfile(root .. file)); setfenv(chunk, env); chunk(addon, ns)
       end
