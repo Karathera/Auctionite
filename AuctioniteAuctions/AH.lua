@@ -237,6 +237,13 @@ end
 function AH:BrowseMore() call("RequestMoreBrowseResults") end
 function AH:HasFullBrowseResults() return call("HasFullBrowseResults") end
 function AH:GetBrowseResults() return call("GetBrowseResults") end
+
+-- WARN: the replicate list is indexed from 0 (the dump types index as number, not luaIndex like other lists).
+-- Results arrive with REPLICATE_ITEM_LIST_UPDATE.
+function AH:ReplicateItems() call("ReplicateItems") end
+function AH:GetNumReplicateItems() return call("GetNumReplicateItems") end
+function AH:GetReplicateItemInfo(index) return call("GetReplicateItemInfo", index) end
+function AH:GetReplicateItemLink(index) return call("GetReplicateItemLink", index) end
 function AH:SearchFavorites(sorts) call("SearchForFavorites", sorts or defaultSorts()) end
 function AH:SearchItemKeys(itemKeys, sorts) call("SearchForItemKeys", itemKeys, sorts or defaultSorts()) end
 

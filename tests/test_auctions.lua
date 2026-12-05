@@ -134,6 +134,59 @@ assert(era.AuctionFrame.unsupported == NEEDS_MODERN and era.Tabs.unsupported, "n
 local ok, err = pcall(era.AH.IsReady, era.AH)
 assert(not ok and err:find("legacy Auction House backend", 1, true), "wrappers refuse on Legacy")
 
+-- /nite dump: every auction of the open house via ReplicateItems, read in batches, no player names kept
+local CAH = env.C_AuctionHouse
+local replicated, seen = 0, {}
+CAH.ReplicateItems = function() replicated = replicated + 1 end
+CAH.GetNumReplicateItems = function() return 2500 end
+CAH.GetReplicateItemInfo = function(i)
+   seen[i] = true
+   return "Name", 1, i % 3 + 1, 2, true, 30, "", 5, 1, 1000 + i, 0, false, nil, "Owner", "Owner-Realm", 0, 2589 + i % 2
+end
+CAH.GetReplicateItemLink = function(i) if i % 2 == 0 then return "|Hitem:15550::::::693:7:30|h[Crown]|h" end end
+local function Printed(text)
+   for _, line in ipairs(env.printed) do if line:find(text, 1, true) then return true end end
+end
+env.SlashCmdList.AUCTIONITE("dump")
+assert(not Printed("dump requested"), "dump is off while Debug is off")
+env.SlashCmdList.AUCTIONITE("enable Debug")
+env.SlashCmdList.AUCTIONITE("dump")
+assert(replicated == 1 and Printed("dump requested"), "dump asks for the whole house")
+env.SlashCmdList.AUCTIONITE("dump")
+assert(replicated == 1 and Printed("already running"), "one dump at a time")
+env.FireEvent("REPLICATE_ITEM_LIST_UPDATE")
+H.Run(1)
+env.FireEvent("REPLICATE_ITEM_LIST_UPDATE")
+H.Run(1.5)
+assert(not next(seen), "reading waits until the events settle")
+local steps = 0
+while not next(seen) and steps < 8 do H.Step(0.25) steps = steps + 1 end
+local first = 0
+for _ in pairs(seen) do first = first + 1 end
+assert(first == 1000 and not (env.AuctioniteDebugDB and env.AuctioniteDebugDB.Dumps[1]),
+   "auctions are read 1000 per frame")
+H.Run(1)
+local dumpDB = env.AuctioniteDebugDB
+local dump = dumpDB and dumpDB.Dumps[1]
+assert(dump and dump.Total == 2500 and #dump.Auctions == 2500 and dump.NoLink == 1250, "every auction read")
+assert(seen[0] and seen[2499] and not seen[2500], "the replicate list is indexed from 0")
+assert(dump.Auctions[1] == "15550:0:693,1,1000" and dump.Auctions[2] == "2590,2,1001", "item key, count, buyout")
+assert(dump.House == Auctions.AH:GetHouseKey() and dump.Time and dump.Client == nite.API.Client, "dump header")
+for _, text in ipairs(dump.Auctions) do assert(not text:find("Owner"), "no player names") end
+assert(Printed("dump 1 saved: 2500 auctions, 1250 without a link"), "saved message")
+env.SlashCmdList.AUCTIONITE("dump list")
+assert(Printed("1 dumps"), "dump list")
+env.SlashCmdList.AUCTIONITE("dump")
+H.Run(61)
+assert(replicated == 2 and #dumpDB.Dumps == 1 and Printed("no data after 60 s"), "a throttled request gives up")
+env.FireEvent("AUCTION_HOUSE_CLOSED")
+env.SlashCmdList.AUCTIONITE("dump")
+assert(replicated == 2 and Printed("open the Auction House first"), "dump needs the open Auction House")
+env.FireEvent("AUCTION_HOUSE_SHOW")
+env.SlashCmdList.AUCTIONITE("dump clear")
+assert(#dumpDB.Dumps == 0, "dump clear")
+env.SlashCmdList.AUCTIONITE("disable Debug")
+
 -- house key: realm plus house; split clients take the house from the auctioneer's faction
 local houseFiles = { Auctionite = files.Auctionite,
                      AuctioniteAuctions = { "AuctioniteAuctions/AH.lua", "AuctioniteAuctions/ScanData.lua" } }

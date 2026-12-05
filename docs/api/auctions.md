@@ -4,14 +4,14 @@ Terms, conventions, the core and the component object are in [core.md](core.md).
 
 ## 1. Module AuctioniteAuctions (`Auctionite.Module.Auctions`)
 
-Load-on-demand. `## Dependencies: Auctionite, AuctioniteFrame`; `## SavedVariables: AuctioniteDB`; `## X-Auctionite-LoadOn: AUCTION_HOUSE_SHOW, Blizzard_AuctionHouseUI`; `## X-Auctionite-Commands: layout, state`; `## X-Auctionite-Messages: Attached, TabShown, TabHidden, ScanDataUpdated`. Files (one per component): `Frames/AuctionFrame.xml`, `AH.lua`, `AuctionFrame.lua`, `Tabs.lua`, `Debug.lua`, `ScanData.lua`; Scan and Stats will add `Scan.lua` and `Stats.lua`.
+Load-on-demand. `## Dependencies: Auctionite, AuctioniteFrame`; `## SavedVariables: AuctioniteDB, AuctioniteDebugDB`; `## X-Auctionite-LoadOn: AUCTION_HOUSE_SHOW, Blizzard_AuctionHouseUI`; `## X-Auctionite-Commands: layout, state, dump`; `## X-Auctionite-Messages: Attached, TabShown, TabHidden, ScanDataUpdated`. Files (one per component): `Frames/AuctionFrame.xml`, `AH.lua`, `AuctionFrame.lua`, `Tabs.lua`, `Debug.lua`, `ScanData.lua`; Scan and Stats will add `Scan.lua` and `Stats.lua`.
 
 | Component | Toggleable | Depends on | Command |
 |---|---|---|---|
 | `AH` | no | - | - |
 | `AuctionFrame` | yes (on) | - | `/nite layout` |
 | `Tabs` | yes (on) | `AuctionFrame` | - |
-| `Debug` | yes (**off**) | `AuctionFrame` | `/nite state` |
+| `Debug` | yes (**off**) | `AuctionFrame` | `/nite state`, `/nite dump` |
 | `ScanData` | no | `AH` | - |
 
 ## 1.1 Component AH (`Auctionite.Module.Auctions.AH`)
@@ -456,6 +456,35 @@ Wraps `C_AuctionHouse.GetBrowseResults`.
 ```lua
 local AH = Auctionite.Module.Auctions.AH
 for _, result in ipairs(AH:GetBrowseResults()) do print(result.minPrice) end
+```
+
+#### `AH:ReplicateItems()`
+
+Requests every auction of the open house at once. The results arrive with `REPLICATE_ITEM_LIST_UPDATE`. Blizzard may throttle the request; how often it is allowed on each client is **verify in game**.
+
+Wraps `C_AuctionHouse.ReplicateItems`.
+
+**Returns:** `nil`
+
+#### `AH:GetNumReplicateItems()`
+
+Number of auctions in the replicate list.
+
+Wraps `C_AuctionHouse.GetNumReplicateItems`.
+
+**Returns:** `number`
+
+#### `AH:GetReplicateItemInfo(index)` / `AH:GetReplicateItemLink(index)`
+
+One auction of the replicate list: `GetReplicateItemInfo` returns `name, texture, count, qualityID, usable, level, levelType, minBid, minIncrement, buyoutPrice, bidAmount, highBidder, bidderFullName, owner, ownerFullName, saleStatus, itemID, hasAllInfo`; `GetReplicateItemLink` the item link, `nil` until the item data has loaded.
+
+> **WARN:** `index` counts from 0 to `GetNumReplicateItems() - 1`. The dump types it as `number`, not `luaIndex` as Blizzard's other lists.
+
+Wraps `C_AuctionHouse.GetReplicateItemInfo` and `C_AuctionHouse.GetReplicateItemLink`.
+
+```lua
+local AH = Auctionite.Module.Auctions.AH
+for i = 0, AH:GetNumReplicateItems() - 1 do print(AH:GetReplicateItemLink(i)) end
 ```
 
 #### `AH:SearchFavorites(sorts)`
@@ -1787,7 +1816,13 @@ Tabs:OnEnable()
 
 Defined in `AuctioniteAuctions/Debug.lua`.
 
-Depends on `AuctionFrame`; **disabled by default**. Enabling it tints the three tab containers (blue buy, green sell, orange auctions) to show their bounds. Command (while enabled): `/nite state` prints the active tab, Blizzard's selected tab and whether the Auction House is open.
+Depends on `AuctionFrame`; **disabled by default**. Enabling it tints the three tab containers (blue buy, green sell, orange auctions) to show their bounds. Commands (while enabled):
+
+- `/nite state` prints the active tab, Blizzard's selected tab and whether the Auction House is open.
+- `/nite dump` saves every auction of the open house to `AuctioniteDebugDB`, for measuring scan data size. It calls `AH:ReplicateItems`, waits until `REPLICATE_ITEM_LIST_UPDATE` has not fired for 2 seconds, then reads 1000 auctions per frame. With no event after 60 seconds (the request may be throttled) it stops. Needs the Modern backend and the open Auction House. The file is written on `/reload` or logout.
+- `/nite dump list` lists the saved dumps; `/nite dump clear` removes them.
+
+`AuctioniteDebugDB` (`version` 1): `{ Dumps = { { House, Time, Client, Total, NoLink, Auctions = { "itemKey,count,buyout", ... } } } }`. `itemKey` comes from the item link (`AH.ItemKeyFromLink`, so item ID and suffix only) or is the bare item ID when the link has not loaded (`NoLink` counts those). Owner and bidder names are not saved.
 
 #### `Debug:SetTint(shown)`
 
