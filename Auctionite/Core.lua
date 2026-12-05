@@ -209,6 +209,8 @@ function Util.GetRealmKey()
          if realm ~= "" and realm < key then key = realm end
       end
    end
+   -- WARN: Forever has no realms: the realm name is empty and the realm ID 0, so its houses are keyed by region.
+   if key == "" and GetCurrentRegionName then key = NormalizeRealm(GetCurrentRegionName()) end
    return key
 end
 
