@@ -5,7 +5,7 @@
 ## Author: Karathera
 ## X-Website: https://github.com/Karathera/Auctionite
 ## X-License: MIT
-## Version: 0.5.0
+## Version: 0.5.1
 ## SavedVariables: AuctioniteCFG
 ## IconTexture: Interface\Icons\INV_Misc_Coin_01
 

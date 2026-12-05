@@ -107,7 +107,7 @@ function H.NewPeer(name, opts)
    env.C_AddOns = {
       GetAddOnMetadata = function(n, f)
          local a = find(n)
-         if f == "Version" then return "0.5.0" end
+         if f == "Version" then return "0.5.1" end
          if not a then return nil end
          if f == "X-Auctionite-Module" then return a.module end
          if f == "X-Auctionite-LoadOn" then return a.loadOn end
