@@ -327,49 +327,62 @@ assert(not blB.isEnabled and not EX(B):IsBlocked("Quinn-Realm"), "with Blocklist
 B.SlashCmdList.AUCTIONITE("enable Blocklist.Players")
 assert(EX(B):IsBlocked("Quinn-Realm"), "Blocklist on again")
 
--- purging: off by default; on, it asks once per set of blocked players with data, and only a yes deletes
+-- purging: turning PurgeBlockedData on asks first; a yes deletes, and while on, later blocks are deleted too
+local purgeDialog = B.StaticPopupDialogs.AUCTIONITE_PURGE_BLOCKED
+local function PurgeOn() return B.AuctioniteCFG.Blocklist.Players.PurgeBlockedData end
+local function QuinnPoints() return SD(B):GetScannerPoints()["Quinn-Realm"] end
 local quinnSeries = SD(B):Get().Remote["801"]["Quinn-Realm"]
 SD(B).SealSeries(quinnSeries, Now())
-assert(quinnSeries.Packed and SD(B):GetScannerPoints()["Quinn-Realm"] == 20, "points are counted, packed ones too")
+assert(quinnSeries.Packed and QuinnPoints() == 20, "points are counted, packed ones too")
 B.FireEvent("IGNORELIST_UPDATE")
-assert(#B.popups == 0 and SD(B):Get().Remote["801"], "nothing is asked or purged while the setting is off")
+assert(#B.popups == 0 and QuinnPoints() == 20, "nothing is asked or deleted while the setting is off")
 B.SlashCmdList.AUCTIONITE("config Blocklist.Players.PurgeBlockedData on")
-local popup = B.popups[1]
-assert(#B.popups == 1 and popup[1] == "AUCTIONITE_PURGE_BLOCKED" and popup[2] == 20 and popup[3] == 1
-   and popup[4]["Quinn-Realm"] == 20, "ticking the setting asks to purge 20 points from one player")
+assert(#B.popups == 1 and B.popups[1][1] == "AUCTIONITE_PURGE_BLOCKED" and PurgeOn() and QuinnPoints() == 20,
+   "turning the setting on asks before deleting anything")
 B.FireEvent("IGNORELIST_UPDATE")
-assert(#B.popups == 1 and SD(B):Get().Remote["801"], "after no answer or a no, the same players are not asked again")
+assert(QuinnPoints() == 20, "nothing is deleted while the question is open")
+purgeDialog.OnCancel()
+assert(not PurgeOn() and QuinnPoints() == 20, "a no turns the setting off and keeps the data")
+B.SlashCmdList.AUCTIONITE("config Blocklist.Players.PurgeBlockedData on")
+B.FireEvent("PLAYER_LOGOUT")
+assert(#B.popups == 2 and not PurgeOn() and QuinnPoints() == 20, "a logout with the question open turns it off")
+B.SlashCmdList.AUCTIONITE("config Blocklist.Players.PurgeBlockedData on")
+B.SlashCmdList.AUCTIONITE("config Blocklist.Players.PurgeBlockedData off")
+assert(#B.popups == 3 and B.popupsHidden[1] == "AUCTIONITE_PURGE_BLOCKED" and not blB.asking,
+   "turning the setting off with the question open closes it")
+B.SlashCmdList.AUCTIONITE("config Blocklist.Players.PurgeBlockedData on")
 local ownBefore = 0
 for _ in pairs(SD(B):Get().Local) do ownBefore = ownBefore + 1 end
-B.StaticPopupDialogs.AUCTIONITE_PURGE_BLOCKED.OnAccept(nil, popup[4])
-assert(not SD(B):Get().Remote["801"] and not SD(B):Get().Remote["802"]
-   and not SD(B):GetScannerPoints()["Quinn-Realm"], "a yes purges the blocked scanner's points")
+purgeDialog.OnAccept()
+assert(PurgeOn() and not SD(B):Get().Remote["801"] and not SD(B):Get().Remote["802"] and not QuinnPoints(),
+   "a yes deletes the blocked scanner's points and keeps the setting on")
 local ownAfter = 0
 for _ in pairs(SD(B):Get().Local) do ownAfter = ownAfter + 1 end
-assert(ownAfter == ownBefore and ownAfter > 0, "own scans are never purged")
+assert(ownAfter == ownBefore and ownAfter > 0, "own scans are never deleted")
 for _, scan in ipairs(SD(B):GetScans(nil)) do assert(scan.Scanner ~= "Quinn-Realm", "the index forgets Quinn") end
 assert(SD(B):Get().Remote["250"]["Alice-Realm"], "other scanners' points stay")
-SD(B):AddRemote(nil, "803", "Quinn-Realm", Pt(dayStart + 60, 5))
-SD(B):AddRemote(nil, "803", "Quinn-Realm", Pt(dayStart + 120, 6))
+B.FireEvent("PLAYER_LOGOUT")
+assert(PurgeOn(), "a logout keeps a confirmed setting")
+local function AddQuinn()
+   SD(B):AddRemote(nil, "803", "Quinn-Realm", Pt(dayStart + 60, 5))
+   SD(B):AddRemote(nil, "803", "Quinn-Realm", Pt(dayStart + 120, 6))
+end
+AddQuinn()
+assert(blB:PurgeBlocked() == 2 and not QuinnPoints(), "PurgeBlocked returns the points it deleted")
+AddQuinn()
 local scanDataDB = SD(B).db
 SD(B).db = nil
-blB:CheckPurge()
-SD(B).db = scanDataDB
-assert(#B.popups == 1, "nothing is read or asked before the scan data is loaded")
 B.FireEvent("IGNORELIST_UPDATE")
-assert(#B.popups == 2 and B.popups[2][2] == 2, "new data from a blocked player asks again")
-B.SlashCmdList.AUCTIONITE("disable Blocklist.Players")
-local declined = blB.declined
-blB.declined = nil
-blB:CheckPurge()
-blB.declined = declined
-assert(#B.popups == 2, "with the component off nothing is asked")
-B.SlashCmdList.AUCTIONITE("enable Blocklist.Players")
-assert(#B.popups == 3, "turning the component on asks at once")
-B.SlashCmdList.AUCTIONITE("config Blocklist.Players.PurgeBlockedData off")
-B.SlashCmdList.AUCTIONITE("config Blocklist.Players.PurgeBlockedData on")
-assert(#B.popups == 4, "ticking the box again asks, even after a no")
--- kept for a peer that logs in with blocked data stored
+SD(B).db = scanDataDB
+assert(QuinnPoints() == 2, "nothing is read before the scan data is loaded")
+B.FireEvent("IGNORELIST_UPDATE")
+assert(#B.popups == 4 and not QuinnPoints(), "while on, data of a blocked player is deleted without asking")
+assert(B.printed[#B.printed]:find("deleted 2 price points from 1 ", 1, true), "a deletion is reported")
+local printedBefore = #B.printed
+B.FireEvent("IGNORELIST_UPDATE")
+assert(#B.printed == printedBefore, "nothing is reported when there is nothing to delete")
+AddQuinn()
+-- kept for a peer that logs in with the setting on and blocked data stored
 local function Copy(t)
    if type(t) ~= "table" then return t end
    local c = {}
@@ -377,10 +390,19 @@ local function Copy(t)
    return c
 end
 local blockedDB, blockedCFG = Copy(B.AuctioniteDB), Copy(B.AuctioniteCFG)
-assert(SD(B):DropScanner("Quinn-Realm") == 2, "DropScanner returns the points it removed")
+B.SlashCmdList.AUCTIONITE("disable Blocklist.Players")
 B.FireEvent("IGNORELIST_UPDATE")
-assert(#B.popups == 4, "nothing is asked when no blocked player has stored data")
+blB:AutoPurge()
+assert(QuinnPoints() == 2, "with the component off nothing is deleted")
+B.SlashCmdList.AUCTIONITE("enable Blocklist.Players")
+assert(#B.popups == 4 and not QuinnPoints(), "turning the component on deletes without asking")
+B.SlashCmdList.AUCTIONITE("disable Blocklist.Players")
 B.SlashCmdList.AUCTIONITE("config Blocklist.Players.PurgeBlockedData off")
+B.SlashCmdList.AUCTIONITE("config Blocklist.Players.PurgeBlockedData on")
+assert(#B.popups == 5, "turning the setting on asks while the component is off")
+purgeDialog.OnCancel()
+B.SlashCmdList.AUCTIONITE("enable Blocklist.Players")
+assert(not PurgeOn(), "setting off after the test")
 H.ignored = {}
 
 local function Timers(ex) local n = 0 for _ in pairs(ex.timers) do n = n + 1 end return n end
@@ -420,12 +442,14 @@ H.Step(0)
 H.ignored["Quinn"] = true
 assert(not F.Auctionite.Module.Blocklist and F.Auctionite.Module.Sync.Exchange.isEnabled
    and F.Auctionite.Module.Sync.Exchange:IsBlocked("Quinn-Realm") == false, "Sync works without Blocklist")
--- a player who logs in with blocked data stored is asked once AuctioniteAuctions has loaded
+-- a player who logs in with the setting on and blocked data stored
 local G = H.NewPeer("Gil", { files = files, addons = addons, db = blockedDB, cfg = blockedCFG })
-assert(#G.popups == 0 and not G.Auctionite.Module.Auctions, "nothing is asked before the scan data is loaded")
+assert(not G.Auctionite.Module.Auctions and G.AuctioniteCFG.Blocklist.Players.PurgeBlockedData)
 G.FireEvent("AUCTION_HOUSE_SHOW")
 H.Step(0)
-assert(#G.popups == 1 and G.popups[1][2] == 2, "asked once AuctioniteAuctions has loaded")
+local gilScanData = G.Auctionite.Module.Auctions.ScanData
+assert(#G.popups == 0 and gilScanData:GetScannerPoints()["Alice-Realm"]
+   and not gilScanData:GetScannerPoints()["Quinn-Realm"], "with the setting on, deleted once Auctions has loaded")
 H.ignored = {}
 -- SHA-256: FIPS 180-4 test vectors and padding boundaries, with signed and unsigned bit results
 local function LoadSHA(bitlib)

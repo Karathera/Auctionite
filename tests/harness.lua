@@ -155,6 +155,9 @@ function H.NewPeer(name, opts)
    -- env.popups: every StaticPopup_Show call as { which, text_arg1, text_arg2, data }
    env.popups = {}
    env.StaticPopup_Show = function(which, a1, a2, data) env.popups[#env.popups + 1] = { which, a1, a2, data } end
+   -- env.popupsHidden: every StaticPopup_Hide call's which
+   env.popupsHidden = {}
+   env.StaticPopup_Hide = function(which) env.popupsHidden[#env.popupsHidden + 1] = which end
    env.YES, env.NO = "Yes", "No"
    env.UISpecialFrames = {}
    env.printed = {}

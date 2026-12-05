@@ -47,63 +47,78 @@ function Players:ScanData()
    return auctions and auctions.ScanData and auctions.ScanData.db and auctions.ScanData or nil
 end
 
--- Blocked scanners with stored points: { [name] = points }, total points, number of scanners.
+-- Blocked scanners with stored points: { [name] = points }.
 function Players:FindBlockedData()
-   local found, total, count = {}, 0, 0
+   local found = {}
    local scanData = self:ScanData()
-   if not scanData then return found, total, count end
+   if not scanData then return found end
    for scanner, points in pairs(scanData:GetScannerPoints()) do
-      if self:IsBlocked(scanner) then
-         found[scanner] = points
-         total, count = total + points, count + 1
-      end
+      if self:IsBlocked(scanner) then found[scanner] = points end
    end
-   return found, total, count
+   return found
 end
 
-local function Signature(found)
-   local names = {}
-   for name in pairs(found) do names[#names + 1] = name end
-   table.sort(names)
-   return table.concat(names, "~")
-end
-
--- WARN: blocking is meant to cut off future contact, not to judge past data, so nothing is purged unless the
--- setting is on and the player says yes. A "no" holds until the next login or until the blocked players with
--- stored data change.
-function Players:CheckPurge()
-   if not self.isEnabled or not self.config.PurgeBlockedData then return end
-   local found, total, count = self:FindBlockedData()
-   if total == 0 then return end
-   local signature = Signature(found)
-   if signature == self.declined then return end
-   self.declined = signature
-   StaticPopup_Show(POPUP, total, count, found)
-end
-
-function Players:Purge(found)
+-- Deletes the stored points of every blocked scanner; returns how many points it removed.
+function Players:PurgeBlocked()
    local scanData = self:ScanData()
-   if not scanData then return 0 end
+   local found = self:FindBlockedData()
+   if not next(found) then return 0 end
    local removed, count = 0, 0
    for scanner in pairs(found) do
       removed = removed + scanData:DropScanner(scanner)
       count = count + 1
    end
-   self.declined = nil
-   nite:Print(("Blocklist: purged %d price points from %d players."):format(removed, count))
+   nite:Print(("Blocklist: deleted %d price points from %d ignored or blocked players."):format(removed, count))
    return removed
 end
 
+-- While the setting is on and confirmed, data from players blocked later goes too, without asking again.
+function Players:AutoPurge()
+   if self.isEnabled and self.config.PurgeBlockedData and not self.asking then self:PurgeBlocked() end
+end
+
+local PURGE_PATH = "Blocklist.Players.PurgeBlockedData"
+
+-- WARN: blocking is meant to cut off future contact, not to judge past data, so turning the setting on asks
+-- first, and anything but a yes turns it off again.
 StaticPopupDialogs[POPUP] = {
-   text = "Auctionite: purge %s price points from %s ignored or blocked players? This cannot be undone.",
+   text = "Auctionite: delete all scan data from ignored and blocked players?\n\nThis removes the prices, "
+      .. "quantities and auction counts from their scans in every auction house, and the same for players you "
+      .. "block later while this setting is on. Your own scans are kept.\n\nThis cannot be undone.",
    button1 = YES,
    button2 = NO,
-   OnAccept = function(_, found) Players:Purge(found) end,
+   OnAccept = function()
+      Players.asking = nil
+      Players:PurgeBlocked()
+   end,
+   -- WARN: the client calls OnCancel for No, for Escape, and when it has no free popup to show.
+   OnCancel = function()
+      Players.asking = nil
+      nite:SetConfig(PURGE_PATH, false)
+   end,
    timeout = 0,
    whileDead = true,
    hideOnEscape = true,
    preferredIndex = 3,
 }
+
+-- WARN: registered on the core, not the component, so ticking the box asks even while the component is off.
+nite:RegisterMessage("ConfigChanged", function(path, value)
+   if path ~= PURGE_PATH then return end
+   if Players.check then Players.check:SetChecked(value) end
+   if value then
+      Players.asking = true
+      StaticPopup_Show(POPUP)
+   elseif Players.asking then
+      Players.asking = nil
+      StaticPopup_Hide(POPUP)
+   end
+end)
+
+-- WARN: a reload or logout with the question open would save the setting on without a yes.
+nite:RegisterEvent("PLAYER_LOGOUT", function()
+   if Players.asking then nite:SetConfig(PURGE_PATH, false) end
+end)
 
 ---------------------------------------------------------------------------
 -- Settings page
@@ -123,7 +138,7 @@ local function CreateSettingsPage()
    about:SetPoint("RIGHT", frame, "RIGHT", -16, 0)
    about:SetJustifyH("LEFT")
    about:SetText("Players on your ignore list are cut off from Sync: their messages are dropped, and their scans are "
-      .. "not asked for, stored or passed on. Data already stored is kept unless you purge it.")
+      .. "not asked for, stored or passed on. Data already stored is kept unless you delete it.")
    local purge = CreateFrame("CheckButton", "AuctioniteBlocklistPurgeCheck", frame, "UICheckButtonTemplate")
    purge:SetSize(26, 26)
    purge:SetPoint("TOPLEFT", about, "BOTTOMLEFT", -4, -16)
@@ -132,7 +147,7 @@ local function CreateSettingsPage()
       Players:SetConfig("PurgeBlockedData", button:GetChecked() and true or false)
    end)
    frame:SetScript("OnShow", function() purge:SetChecked(Players.config.PurgeBlockedData) end)
-   Players.page = frame
+   Players.page, Players.check = frame, purge
    Players.category = Settings.RegisterCanvasLayoutSubcategory(nite.SettingsCategory, frame, "Blocklist")
 end
 
@@ -141,26 +156,19 @@ end
 ---------------------------------------------------------------------------
 
 function Players:IGNORELIST_UPDATE()
-   self:CheckPurge()
+   self:AutoPurge()
 end
 
 function Players:OnModuleLoaded(name)
-   if name == "Auctions" then self:CheckPurge() end
+   if name == "Auctions" then self:AutoPurge() end
 end
 
 function Players:OnInitialize()
    CreateSettingsPage()
 end
 
--- Turning the component on, or ticking the box, asks at once, even after an earlier "no".
 function Players:OnEnable()
    self:RegisterEvent("IGNORELIST_UPDATE", self.IGNORELIST_UPDATE)
    self:RegisterMessage("ModuleLoaded", self.OnModuleLoaded)
-   self.declined = nil
-   self:CheckPurge()
-end
-
-function Players:ApplyConfig()
-   self.declined = nil
-   self:CheckPurge()
+   self:AutoPurge()
 end
