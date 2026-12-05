@@ -13,7 +13,7 @@
 ## X-Auctionite-LoadOn: AUCTION_HOUSE_SHOW, Blizzard_AuctionHouseUI
 ## X-Auctionite-Commands: layout, state, dump
 ## X-Auctionite-Messages: Attached, TabShown, TabHidden, ScanDataUpdated
-## IconTexture: Interface\Icons\INV_Misc_Coin_01
+## IconTexture: Interface\AddOns\Auctionite\Icon
 
 Frames\AuctionFrame.xml
 AH.lua

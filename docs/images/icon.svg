@@ -1,0 +1,119 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+    <!-- Source for Auctionite/Icon.tga; tools/build-icon.sh renders it. A gavel under a night sky with the
+         moon and stars, over a lake that reflects them. The pale gavel against the dark sky keeps it readable at
+         50 px. -->
+    <defs>
+        <clipPath id="inside">
+            <rect x="8" y="8" width="240" height="240" rx="26"/>
+        </clipPath>
+        <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0" stop-color="#070a24"/>
+            <stop offset="0.45" stop-color="#1a1d5c"/>
+            <stop offset="0.68" stop-color="#4b3283"/>
+        </linearGradient>
+        <linearGradient id="lake" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0" stop-color="#2c2463"/>
+            <stop offset="1" stop-color="#050818"/>
+        </linearGradient>
+        <linearGradient id="horizon" x1="0" y1="0" x2="1" y2="0">
+            <stop offset="0" stop-color="#b9a6ff" stop-opacity="0"/>
+            <stop offset="0.5" stop-color="#f3e6ff"/>
+            <stop offset="1" stop-color="#b9a6ff" stop-opacity="0"/>
+        </linearGradient>
+        <linearGradient id="rim" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0" stop-color="#fff2c4"/>
+            <stop offset="0.5" stop-color="#c99a3c"/>
+            <stop offset="1" stop-color="#6e4a14"/>
+        </linearGradient>
+        <radialGradient id="moonlight" cx="0.4" cy="0.4" r="0.7">
+            <stop offset="0" stop-color="#fffbe6"/>
+            <stop offset="1" stop-color="#f2d27a"/>
+        </radialGradient>
+        <radialGradient id="glow">
+            <stop offset="0" stop-color="#fff3c0" stop-opacity="0.45"/>
+            <stop offset="1" stop-color="#fff3c0" stop-opacity="0"/>
+        </radialGradient>
+        <!-- Faint clouds in the sky. -->
+        <filter id="clouds" x="0" y="0" width="1" height="1">
+            <feTurbulence type="fractalNoise" baseFrequency="0.018 0.05" numOctaves="3" seed="7"/>
+            <feColorMatrix type="matrix" values="0 0 0 0 0.75  0 0 0 0 0.7  0 0 0 0 1  0 0 0 1.6 -0.75"/>
+        </filter>
+        <!-- Fine grain over the whole icon. -->
+        <filter id="grain" x="0" y="0" width="1" height="1">
+            <feTurbulence type="fractalNoise" baseFrequency="0.85" numOctaves="2" seed="3"/>
+            <feColorMatrix type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 -1.2 0.7"/>
+        </filter>
+        <filter id="soft" x="-50%" y="-50%" width="200%" height="200%">
+            <feGaussianBlur stdDeviation="2"/>
+        </filter>
+        <mask id="crescent-sky">
+            <rect width="256" height="256" fill="black"/>
+            <circle cx="128" cy="40" r="22" fill="white"/>
+            <circle cx="138" cy="31.5" r="17.7" fill="black"/>
+        </mask>
+        <!-- Gaps across the reflection read as ripples. -->
+        <mask id="ripples">
+            <rect width="256" height="256" fill="white"/>
+            <rect x="0" y="199" width="256" height="3" fill="black"/>
+            <rect x="0" y="222" width="256" height="3" fill="black"/>
+        </mask>
+        <radialGradient id="starglow">
+            <stop offset="0" stop-color="#fff8de" stop-opacity="0.7"/>
+            <stop offset="1" stop-color="#fff8de" stop-opacity="0"/>
+        </radialGradient>
+        <!-- A twinkling star: a soft glow, long thin rays, short diagonal rays, then the four-point core. The lake
+             reuses the sky through #night, so its stars twinkle the same way. -->
+        <g id="star">
+            <circle r="17" fill="url(#starglow)"/>
+            <path d="M0,-25 L1.2,-1.2 L25,0 L1.2,1.2 L0,25 L-1.2,1.2 L-25,0 L-1.2,-1.2 Z" opacity="0.75"/>
+            <path d="M0,-11 L1.2,-1.2 L11,0 L1.2,1.2 L0,11 L-1.2,1.2 L-11,0 L-1.2,-1.2 Z" opacity="0.6"
+                  transform="rotate(45)"/>
+            <path d="M0,-14 L3.5,-3.5 L14,0 L3.5,3.5 L0,14 L-3.5,3.5 L-14,0 L-3.5,-3.5 Z"/>
+        </g>
+        <!-- The gavel uses the moon's gradient, applied per piece. -->
+        <g id="gavel" fill="url(#moonlight)" stroke="#000" stroke-width="4.5" paint-order="stroke"
+           stroke-linejoin="round">
+            <rect x="22" y="-11" width="122" height="22" rx="8"/>
+            <rect x="-26" y="-50" width="52" height="100" rx="8"/>
+            <rect x="-32" y="-56" width="64" height="16" rx="5"/>
+            <rect x="-32" y="40" width="64" height="16" rx="5"/>
+        </g>
+    </defs>
+
+    <g clip-path="url(#inside)">
+        <rect width="256" height="173" fill="url(#sky)"/>
+        <rect width="256" height="173" filter="url(#clouds)" opacity="0.35"/>
+        <rect y="173" width="256" height="83" fill="url(#lake)"/>
+
+        <!-- Sky: the moon and stars above the gavel. -->
+        <g id="night">
+            <circle cx="128" cy="40" r="40" fill="url(#glow)"/>
+            <rect width="256" height="256" fill="url(#moonlight)" mask="url(#crescent-sky)"/>
+            <g fill="#fff8de">
+                <use href="#star" transform="translate(62,42) scale(1.2)"/>
+                <use href="#star" transform="translate(206,32) scale(1.1)"/>
+                <use href="#star" transform="translate(30,70) scale(0.6)"/>
+                <use href="#star" transform="translate(92,24) scale(0.55)"/>
+                <use href="#star" transform="translate(226,72) scale(0.6)"/>
+            </g>
+        </g>
+
+        <!-- Drawn after the sky, so the moon and stars sit behind the gavel. -->
+        <g transform="translate(116,128) rotate(-45) scale(0.74)">
+            <use href="#gavel"/>
+        </g>
+
+        <!-- Lake: the sky's moon and stars mirrored and squashed to 60 percent height, as a reflection is
+             foreshortened, then dimmed. -->
+        <g mask="url(#ripples)" opacity="0.6">
+            <use href="#night" transform="translate(0,248) scale(1,-0.6)"/>
+        </g>
+
+        <!-- Shoreline glow at two thirds of the height. -->
+        <rect x="0" y="169" width="256" height="8" fill="url(#horizon)" filter="url(#soft)" opacity="0.8"/>
+        <rect x="0" y="172" width="256" height="2" fill="url(#horizon)"/>
+
+        <rect width="256" height="256" filter="url(#grain)" opacity="0.22"/>
+    </g>
+    <rect x="4" y="4" width="248" height="248" rx="30" fill="none" stroke="url(#rim)" stroke-width="8"/>
+</svg>

@@ -7,7 +7,7 @@
 ## X-License: MIT
 ## Version: 0.5.2
 ## SavedVariables: AuctioniteCFG
-## IconTexture: Interface\Icons\INV_Misc_Coin_01
+## IconTexture: Interface\AddOns\Auctionite\Icon
 
 Core.lua
 Frames\ConfigPanel.xml
