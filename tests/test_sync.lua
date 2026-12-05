@@ -38,12 +38,20 @@ local sc = H.serverClock
 local function SD(env) return env.Auctionite.Module.Auctions.ScanData end
 local function Fill(env, from, to, timeBase, priceBase)
    local sd = SD(env)
-   for i = from, to do sd:SetLocal(nil, tostring(i), timeBase + i, priceBase + i * 7, i % 20 + 1) end
+   for i = from, to do
+      local price = priceBase + i * 7
+      sd:AddLocal(nil, tostring(i), { Time = timeBase + i, MinPrice = price, MedianPrice = price + 3,
+         Quantity = i % 20 + 1, Auctions = i % 5 + 1 })
+   end
    sd:NotifyUpdated(env.Auctionite.Module.Auctions.AH:GetHouseKey(), to - from + 1, "Scanner")
 end
 local function Same(a, b)
    local da, db = SD(a):GetNewestAll(), SD(b):GetNewestAll()
-   for k, v in pairs(da) do local w = db[k]; if not w or w.Time ~= v.Time or w.Price ~= v.Price or w.Quantity ~= v.Quantity then return false end end
+   for k, v in pairs(da) do
+      local w = db[k]
+      if not w then return false end
+      for _, field in ipairs(SD(a).PointFields) do if w[field] ~= v[field] then return false end end
+   end
    for k in pairs(db) do if not da[k] then return false end end
    return true
 end
@@ -57,23 +65,37 @@ print("converged after", elapsed, "s:", Count(A), Count(B), Count(C), "messages"
 assert(Same(A, B) and Same(B, C))
 assert(A.Auctionite.Module.Sync.Exchange:GetIndex().count == Count(A), "index counts every entry")
 local e = SD(A):GetNewest(nil, "1200")
-assert(e.Time == sc - 1000 + 1200 and e.Price == 500 + 1200 * 7, "newest wins")
+assert(e.Time == sc - 1000 + 1200 and e.MinPrice == 500 + 1200 * 7, "newest wins")
+assert(e.MedianPrice == e.MinPrice + 3 and e.Quantity == 1200 % 20 + 1 and e.Auctions == 1200 % 5 + 1,
+   "every point field crosses Sync")
 -- provenance: received records never replace local scans and are kept per sender
 local houseA = SD(A):Get()
-assert(houseA.Local["1200"].Time == sc - 5000 + 1200, "Alice's own scan is kept")
-assert(houseA.Remote["1200"]["Bob-Realm"] == e, "Bob's newer record is kept under Bob")
+local ownSeries, bobSeries = houseA.Local["1200"], houseA.Remote["1200"]["Bob-Realm"]
+assert(#ownSeries.Time == 1 and ownSeries.Time[1] == sc - 5000 + 1200, "Alice's own scan is kept")
+assert(bobSeries.Time[#bobSeries.Time] == e.Time and bobSeries.MinPrice[#bobSeries.Time] == e.MinPrice,
+   "Bob's newer point is kept under Bob")
 assert(not houseA.Local["1700"] and houseA.Remote["1700"]["Bob-Realm"], "received items go to Remote only")
 assert(not SD(C):Get().Local["1"], "Cara scanned nothing, so her Local stays empty")
-local stored, newest = SD(A):MergeRemote(nil, "1200", "Bob-Realm", e.Time - 1, 1, 1)
-assert(not stored and not newest, "an older record from the same sender is ignored")
-stored, newest = SD(A):MergeRemote(nil, "5", "Zed-Realm", sc - 6000, 1, 1)
-assert(stored and not newest and houseA.Remote["5"]["Zed-Realm"], "an older record from a new sender is kept")
-assert(SD(A):GetNewest(nil, "5") == houseA.Local["5"], "but the newest view stays on the local scan")
+local function Pt(t, p) return { Time = t, MinPrice = p, MedianPrice = p, Quantity = 1, Auctions = 1 } end
+local stored, newest = SD(A):AddRemote(nil, "1200", "Bob-Realm", e)
+assert(not stored and not newest and #bobSeries.Time == 1, "a point already held is stored once")
+stored, newest = SD(A):AddRemote(nil, "1200", "Bob-Realm", Pt(e.Time - 60, 1))
+assert(stored and not newest and #bobSeries.Time == 2 and bobSeries.Time[1] == e.Time - 60
+   and bobSeries.MinPrice[2] == e.MinPrice, "an older point goes into its place in the history")
+assert(SD(A):GetNewest(nil, "1200").Time == e.Time, "the newest view keeps the latest point")
+stored, newest = SD(A):AddRemote(nil, "5", "Zed-Realm", Pt(sc - 6000, 1))
+assert(stored and not newest and houseA.Remote["5"]["Zed-Realm"], "an older point from a new sender is kept")
+assert(SD(A):GetNewest(nil, "5").Time == ownSeries.Time[1] - 1200 + 5, "but the newest view stays on the local scan")
+assert(not SD(A):AddRemote(nil, "5", "Zed-Realm", { Time = sc }), "a point missing fields is refused")
+assert(not pcall(SD(A).AddLocal, SD(A), nil, "5", { Time = sc }), "a local point missing fields is an error")
+assert(not SD(A):AddLocal(nil, "5", SD(A):GetNewest(nil, "5")), "a local point already held is stored once")
 houseA.Remote["5"] = nil
+table.remove(bobSeries.Time, 1) table.remove(bobSeries.MinPrice, 1) table.remove(bobSeries.MedianPrice, 1)
+table.remove(bobSeries.Quantity, 1) table.remove(bobSeries.Auctions, 1)
 
 C.SlashCmdList.AUCTIONITE("sync off")
 assert(not C.Auctionite.Module.Sync.Exchange.isEnabled and C.AuctioniteCFG.Sync.Exchange.Enabled == false)
-SD(A):SetLocal(nil, "99999", sc + math.floor(H.clock), 42, 1)
+SD(A):AddLocal(nil, "99999", Pt(sc + math.floor(H.clock), 42))
 SD(A):NotifyUpdated("Realm-Shared", 1, "Scanner")
 H.Run(120)
 assert(SD(B):GetNewest(nil, "99999"), "reached Bob")
@@ -82,12 +104,26 @@ C.SlashCmdList.AUCTIONITE("sync on")
 C.SlashCmdList.AUCTIONITE("sync now")
 H.Run(120)
 assert(SD(C):GetNewest(nil, "99999"), "Cara caught up after sync on")
-SD(B):SetLocal(nil, "88888", sc + math.floor(H.clock), 7, 1)
+SD(B):AddLocal(nil, "88888", Pt(sc + math.floor(H.clock), 7))
 SD(B):NotifyUpdated("Realm-Shared", 1, "Scanner")
 H.Run(120)
 local got = SD(A):GetNewest(nil, "88888")
-assert(got and A.Auctionite.Module.Sync.Exchange.view["88888"] == got, "received records are offered on to others")
+local offered = A.Auctionite.Module.Sync.Exchange.view["88888"]
+assert(got and offered and offered.Time == got.Time and offered.MinPrice == 7,
+   "received points are offered on to others")
 assert(A.Auctionite.Module.Sync.Exchange.stats.Merged > 0, "stored records are counted")
+-- points that differ in any one field have different checksums, so the difference is synced (Cara off, so
+-- she cannot relay it)
+C.SlashCmdList.AUCTIONITE("sync off")
+local same = Pt(sc + math.floor(H.clock), 9)
+SD(A):AddLocal(nil, "66666", same)
+same.Auctions = 4
+SD(B):AddLocal(nil, "66666", same)
+SD(A):NotifyUpdated("Realm-Shared", 1, "Scanner")
+SD(B):NotifyUpdated("Realm-Shared", 1, "Scanner")
+H.Run(120)
+assert(SD(A):GetNewest(nil, "66666").Auctions == 4, "a point differing only in Auctions is synced")
+C.SlashCmdList.AUCTIONITE("sync on")
 
 local function Timers(ex) local n = 0 for _ in pairs(ex.timers) do n = n + 1 end return n end
 local exA = A.Auctionite.Module.Sync.Exchange
@@ -96,7 +132,7 @@ local before = Timers(exA)
 exA:ScheduleAnnounce(5); exA:ScheduleAnnounce(5)
 assert(Timers(exA) == before + 1, "a pending announce is not scheduled twice")
 
-C.FireEvent("CHAT_MSG_ADDON", "AuctioniteSync", "D1~Realm-Shared~00~zzz,zzzzzzz,1,1", "WHISPER", "Mallory-Realm")
+C.FireEvent("CHAT_MSG_ADDON", "AuctioniteSync", "D2~Realm-Shared~00~zzz,zzzzzzz,1,1,1,1", "WHISPER", "Mallory-Realm")
 assert(not SD(C):GetNewest(nil, "zzz"))
 
 -- /nite show loads AuctioniteFrame on demand in a fresh session
@@ -113,10 +149,36 @@ assert(A.Auctionite.Module.Auctions.AuctionFrame.frame.name == nil, "Auction Hou
 -- only messages and updates for the same house are handled
 local exB = B.Auctionite.Module.Sync.Exchange
 local sums = string.rep("ffffffff", 16)
-B.FireEvent("CHAT_MSG_ADDON", "AuctioniteSync", "H1~Realm-Horde~" .. sums, "GUILD", "Zed-Realm")
+B.FireEvent("CHAT_MSG_ADDON", "AuctioniteSync", "H2~Realm-Horde~" .. sums, "GUILD", "Zed-Realm")
 assert(not exB:HasSession("Zed-Realm"), "a Hello for another house is ignored")
-B.FireEvent("CHAT_MSG_ADDON", "AuctioniteSync", "H1~Realm-Shared~" .. sums, "GUILD", "Zed-Realm")
+B.FireEvent("CHAT_MSG_ADDON", "AuctioniteSync", "H2~Realm-Shared~" .. sums, "GUILD", "Zed-Realm")
 assert(exB:HasSession("Zed-Realm"), "a Hello for the same house opens a session")
+-- data records carry every point field in ScanData.PointFields order, in base 36
+local function Leaf(key)
+   local h = 5381
+   for i = 1, #key do h = (h * 33 + key:byte(i)) % 4294967296 end
+   return h % 256
+end
+local function Data(key, record) return ("D2~Realm-Shared~%02x~%s,%s"):format(Leaf(key), key, record) end
+local function B36(n)
+   local out = ""
+   while n > 0 do
+      local d = n % 36
+      out = ("0123456789abcdefghijklmnopqrstuvwxyz"):sub(d + 1, d + 1) .. out
+      n = (n - d) / 36
+   end
+   return out
+end
+local now36 = B36(sc)
+B.FireEvent("CHAT_MSG_ADDON", "AuctioniteSync", Data("77777", now36 .. ",a,b,c,d"), "WHISPER", "Zed-Realm")
+local zed = SD(B):Get().Remote["77777"]["Zed-Realm"]
+assert(zed.Time[1] == sc and zed.MinPrice[1] == 10 and zed.MedianPrice[1] == 11
+   and zed.Quantity[1] == 12 and zed.Auctions[1] == 13, "a data record fills every point field")
+B.FireEvent("CHAT_MSG_ADDON", "AuctioniteSync", Data("77778", now36 .. ",a,b,c"), "WHISPER", "Zed-Realm")
+B.FireEvent("CHAT_MSG_ADDON", "AuctioniteSync", Data("77779", now36 .. ",a,b,c,d,e"), "WHISPER", "Zed-Realm")
+B.FireEvent("CHAT_MSG_ADDON", "AuctioniteSync", Data("77780", now36 .. ",a,,c,d"), "WHISPER", "Zed-Realm")
+assert(not SD(B):Get().Remote["77778"] and not SD(B):Get().Remote["77779"] and not SD(B):Get().Remote["77780"],
+   "records with missing, extra or empty fields are dropped")
 exB:GetIndex()
 B.Auctionite:SendMessage("ScanDataUpdated", "Realm-Horde", 1, "Scanner")
 assert(not exB.indexDirty, "an update of another house leaves the index alone")

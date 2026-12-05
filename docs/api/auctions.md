@@ -1830,22 +1830,46 @@ Debug:OnDisable()
 
 Defined in `AuctioniteAuctions/ScanData.lua`. Depends on `AH`. Not toggleable. Owns `AuctioniteDB` (`version` 2), initialized in `OnInitialize` with `Auctionite:InitSavedVariable`. The planned Scan and Stats components will build on it.
 
-Data layout per house: `AuctioniteDB.ScanData[houseKey] = { Local = { [itemKey] = record }, Remote = { [itemKey] = { [sender] = record } } }`, where `itemKey` is an `AH.ItemKeyToString` string, `sender` a full character name (`Name-Realm`) and a record `{ Time, Price, Quantity }` (`Time` from `GetServerTime()`, `Price` in copper). `Local` holds the player's own scans and is written only by `SetLocal`; `Remote` holds received records and is written only by `MergeRemote`, so received data never replaces a local scan. Records are replaced, never changed in place.
+Data layout per house: `AuctioniteDB.ScanData[houseKey] = { Local = { [itemKey] = series }, Remote = { [itemKey] = { [sender] = series } } }`, where `itemKey` is an `AH.ItemKeyToString` string and `sender` a full character name (`Name-Realm`). `Local` holds the player's own scans and is written only by `AddLocal`; `Remote` holds received points and is written only by `AddRemote`, so received data never replaces a local scan.
+
+A series is a time series in parallel arrays, one per field of `ScanData.PointFields`; the same index in every array is one point. Points are kept in time order with one point per `Time`, and a point never changes once stored.
+
+| Field | Meaning |
+|---|---|
+| `Time` | `GetServerTime()` of the scan. |
+| `MinPrice` | Lowest unit buyout, in copper. |
+| `MedianPrice` | Median unit buyout over all listed units, in copper (whole number). |
+| `Quantity` | Units listed. |
+| `Auctions` | Listings. |
+
+```lua
+Local["15550:0:693"] = {
+    Time        = { 1733300000, 1733386400 },
+    MinPrice    = { 125000, 118000 },
+    MedianPrice = { 131000, 120500 },
+    Quantity    = { 4, 6 },
+    Auctions    = { 3, 5 },
+}
+```
 
 | Member | Description |
 |---|---|
 | `ScanData.db` | `AuctioniteDB`. |
 | `ScanData.Migrations` | `AuctioniteDB` upgrade steps by from-version. Before 1.0 the only step drops version 1 data (one entry per item, no sender). |
+| `ScanData.PointFields` | `{ "Time", "MinPrice", "MedianPrice", "Quantity", "Auctions" }`: the series arrays, and the order Sync sends and hashes them in. |
 | `ScanData:Get(houseKey?)` | The house's table `{ Local, Remote }` (created if needed) and the house key; defaults to `AH:GetHouseKey()`. Every `houseKey` argument below may be `nil` for that default. |
-| `ScanData.IsNewer(current, time, price, quantity)` | Last-writer-wins rule: `true` if `current` is `nil`, else newer `time`, then higher `price`, then higher `quantity`. |
-| `ScanData:SetLocal(houseKey, itemKey, time, price, quantity)` | Stores the player's own observation in `Local`, replacing the previous one. Returns the record. |
-| `ScanData:MergeRemote(houseKey, itemKey, sender, time, price, quantity)` | Stores a received observation in `Remote[itemKey][sender]` if it is newer (`IsNewer`) than that sender's record. Returns `stored`, `newest` (the record is now the newest of the item), and when `newest`, the previous newest record (or `nil`) and the new record. |
-| `ScanData:GetNewest(houseKey, itemKey)` | The newest record of the item across `Local` and every sender, by `IsNewer`; `nil` if none. |
-| `ScanData:GetNewestAll(houseKey)` | A new table `itemKey -> newest record`. Local records get no preference, so every peer computes the same view; preferring local data is for Stats. |
+| `ScanData.GetPoint(series, i)` | Point `i` of a series as a table with every field, or `nil`. |
+| `ScanData.GetLatest(series)` | The series' last point, or `nil`. |
+| `ScanData.IsNewer(current, point)` | Last-writer-wins order: `true` if `current` is `nil`, else the first field of `PointFields` that differs decides, larger wins (newer `Time` first). |
+| `ScanData:AddLocal(houseKey, itemKey, point)` | Adds the player's own point to `Local`. Errors if a field is missing or not a number. Returns `false` if the series already has a point at that `Time`. |
+| `ScanData:AddRemote(houseKey, itemKey, sender, point)` | Adds a received point to `Remote[itemKey][sender]` at its place in time order. Returns `stored` (`false` for a point already held or one missing a field), `newest` (it is now the newest point of the item), and when `newest`, copies of the previous newest point (or `nil`) and the new one. |
+| `ScanData:GetNewest(houseKey, itemKey)` | A copy of the newest latest point of the item across `Local` and every sender, by `IsNewer`; `nil` if none. |
+| `ScanData:GetNewestAll(houseKey)` | A new table `itemKey -> newest point`. Local points get no preference, so every peer computes the same view; preferring local data is for Stats. |
 | `ScanData:NotifyUpdated(houseKey, count, source?)` | Sends `ScanDataUpdated` once per batch. |
 
 ```lua
 local ScanData = Auctionite.Module.Auctions.ScanData
-ScanData:SetLocal(nil, "2589", GetServerTime(), 1250, 20)
+ScanData:AddLocal(nil, "2589", { Time = GetServerTime(), MinPrice = 1250, MedianPrice = 1300,
+    Quantity = 20, Auctions = 4 })
 ScanData:NotifyUpdated(Auctionite.Module.Auctions.AH:GetHouseKey(), 1, "MyScan")
 ```
