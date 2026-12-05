@@ -326,6 +326,121 @@ local prunePerf = pruner.Auctionite.Perf
 assert(prunePerf["Auctions.ScanData.Prune"].Count == 1 and prunePerf["Auctions.ScanData.PruneFrame"].Count == 2,
    "pruning is timed in total and per frame")
 
+-- packed blocks: points older than RawDays as one string of base-36 differences per series
+local B36, F36 = SD.ToB36, SD.FromB36
+for _, v in ipairs({ 0, 1, 35, 36, 1295, 1296, 2 ^ 32 - 1, 2 ^ 32, 2 ^ 32 + 5, 99999999999, 2 ^ 53 - 1 }) do
+   assert(F36(B36(v)) == v and F36(B36(-v)) == -v, "base 36 round trip " .. v)
+end
+assert(B36(0) == "" and B36(35) == "z" and B36(-36) == "-10" and F36("zzzzzzz") == 36 ^ 7 - 1, "base 36 digits")
+-- Windows builds of Lua 5.1 read tonumber(s, 36) through a 32-bit strtoul, which stops at 2^32 - 1
+horde.tonumber = function(text, base)
+   local n = tonumber(text, base)
+   if base and n and n > 2 ^ 32 - 1 then return 2 ^ 32 - 1 end
+   return n
+end
+assert(F36(B36(99999999999)) == 99999999999 and F36(B36(2 ^ 53 - 1)) == 2 ^ 53 - 1, "values over 2^32 on Windows")
+horde.tonumber = nil
+local function Same(a, b, label)
+   assert(#a.Time == #b.Time, label .. ": " .. #a.Time .. " points, expected " .. #b.Time)
+   for _, field in ipairs(SD.PointFields) do
+      for i = 1, #b.Time do assert(a[field][i] == b[field][i], label .. ": " .. field .. " " .. i) end
+   end
+end
+local sealFrom = now - 7 * DAY
+local packed = SeriesOf({ d11 + 5, d10 + 3, now - 9 * DAY, now - 8 * DAY, now - DAY, now })
+packed.MinPrice[2], packed.MedianPrice[3] = 2 ^ 40, 0
+local whole = SD.SliceSeries(packed)
+assert(SD.SealSeries(packed, sealFrom) == 4 and packed.Packed, "the four old points are sealed")
+assert(#packed.Time == 3 and packed.Time[1] == now - 8 * DAY, "the last packed point stays first in the arrays")
+Same(SD.SliceSeries(packed), whole, "whole read across the block")
+for _, range in ipairs({ { d10, now - 8 * DAY }, { d10 + 3, d10 + 3 }, { now - 8 * DAY, now - DAY }, { now - 2 * DAY },
+                         { nil, d10 }, { d11 + 6, now - 9 * DAY } }) do
+   local from, to = range[1], range[2]
+   Same(SD.SliceSeries(packed, from, to), SD.SliceSeries(whole, from, to),
+      "range " .. tostring(from) .. " to " .. tostring(to))
+end
+assert(SD.GetLatest(packed).Time == now, "the latest point is never packed")
+local block = packed.Packed
+assert(SD.SealSeries(packed, now - 3600) == 1 and packed.Packed:sub(1, #block) == block and #packed.Time == 2,
+   "sealing again appends to the block")
+Same(SD.SliceSeries(packed), whole, "whole read after a second seal")
+assert(SD.SealSeries(packed, now - 3600) == 0, "nothing new to seal")
+local lone = SeriesOf({ d10 + 1, now })
+assert(SD.SealSeries(lone, sealFrom) == 0 and not lone.Packed, "a lone old point is not sealed, or it is stored twice")
+SD.UnpackSeries(packed)
+assert(not packed.Packed, "unpacked")
+Same(packed, whole, "unpacking restores every point once")
+local thinFirst = SeriesOf({ d11 + 1, d10 + 1, now })
+SD.SealSeries(thinFirst, sealFrom)
+assert(SD:Store(thinFirst, Pt(d10 + 2)) and #thinFirst.Time == 3 and thinFirst.Time[1] == d10 + 1,
+   "thinning keeps the packed block's last point in the arrays")
+local resent = SeriesOf({ d11 + 1, d10 + 1, now - 8 * DAY, now })
+SD.SealSeries(resent, sealFrom)
+assert(not SD:Store(resent, Pt(d10 + 1)) and not resent.Packed and #resent.Time == 4,
+   "a point older than the arrays unpacks the series, so a resent packed point is refused")
+SD.SealSeries(resent, sealFrom)
+assert(SD:Store(resent, Pt(now - 9 * DAY)) and SD.SliceSeries(resent, now - 9 * DAY, now - 9 * DAY).Time[1],
+   "an older point received later goes into its place")
+local packHouse = SD:Get("Pack-Shared")
+packHouse.Local["5"] = SeriesOf({ d11 + 1, d10 + 1, now - 8 * DAY, now })
+SD.SealSeries(packHouse.Local["5"], sealFrom)
+assert(SD:AddLocal("Pack-Shared", "5", Pt(now - 9 * DAY)) and #SD:GetPoints("Pack-Shared", "5").Time == 5
+   and SD:GetNewest("Pack-Shared", "5").Time == now, "AddLocal and the reads work on packed series")
+
+-- pruning seals old points and re-thins packed blocks once a week or after a retention change
+local w3 = math.floor((now - 50 * DAY) / (7 * DAY)) * 7 * DAY
+local function OldSeries()
+   local series = SeriesOf({ w + 1, w + DAY + 1, w3 + 1, w3 + DAY + 1, d10 + 1, now - 8 * DAY, now - DAY, now })
+   SD.SealSeries(series, sealFrom)
+   return series
+end
+local week = OldSeries()
+block = week.Packed
+local weekly = { ["Week-Shared"] = { Local = { ["1"] = week }, Remote = {} } }
+local weeklyDB = { version = 2, ScanData = weekly, ThinnedAt = now - DAY }
+local _, weeklyModule = housePeer("Weekly", { projectID = 1, db = weeklyDB })
+local SD2 = weeklyModule.ScanData
+assert(week.Packed == block and #SD.SliceSeries(week).Time == 8 and weeklyDB.ThinnedAt == now - DAY,
+   "within a week of the last re-thin, packed points are not unpacked")
+weeklyDB.ThinnedAt = now - 8 * DAY
+SD2:Prune()
+local times = SD.SliceSeries(week).Time
+assert(#times == 7 and times[1] == w + DAY + 1 and weeklyDB.ThinnedAt >= now,
+   "a week later, packed points are re-thinned")
+assert(week.Packed and #week.Time == 3 and week.Time[1] == now - 8 * DAY, "and sealed again")
+SD2:SetConfig("DailyDays", 30)
+H.Run(1)
+times = SD.SliceSeries(week).Time
+assert(#times == 6 and times[2] == w3 + DAY + 1, "a retention change re-thins packed points at once")
+SD2:SetConfig("DailyDays", 90)
+week = OldSeries()
+weekly["Week-Shared"].Local["2"] = week
+SD2.config.Retention = horde.Auctionite.Enums.ScanRetention.All
+weeklyDB.ThinnedAt = nil
+SD2:Prune()
+H.Run(1)
+assert(#SD.SliceSeries(week).Time == 8 and not weeklyDB.ThinnedAt, "All never re-thins")
+weekly["Week-Shared"].Local["3"] = SeriesOf({ d10 + 1, d10 + 2, now })
+SD2:Prune()
+assert(weekly["Week-Shared"].Local["3"].Packed and #SD.SliceSeries(weekly["Week-Shared"].Local["3"]).Time == 3,
+   "All seals old points without thinning")
+SD2.config.Retention = horde.Auctionite.Enums.ScanRetention.Tiered
+
+-- a prune frame stops after its time budget
+local budgeted = { ["Budget-Shared"] = { Local = {}, Remote = {} } }
+local budgetPeer, budgetModule = housePeer("Budget", { projectID = 1, db = { version = 2, ScanData = budgeted } })
+for i = 1, 10 do budgeted["Budget-Shared"].Local[tostring(i)] = SeriesOf({ d11 + 1, d10 + 1, now }) end
+local ticks = 0
+budgetPeer.debugprofilestop = function() ticks = ticks + 1 return ticks end
+budgetModule.ScanData:Prune()
+local sealed = 0
+for _, s in pairs(budgeted["Budget-Shared"].Local) do if s.Packed then sealed = sealed + 1 end end
+assert(sealed == 3, "about 4 ms per frame: " .. sealed .. " series in the first frame")
+H.Run(1)
+sealed = 0
+for _, s in pairs(budgeted["Budget-Shared"].Local) do if s.Packed then sealed = sealed + 1 end end
+assert(sealed == 10, "the rest in later frames")
+
 -- item key strings: one shape on every client, trailing zeros dropped
 local K = Auctions.AH
 assert(K.ItemKeyToString({ itemID = 2589, itemLevel = 0, itemSuffix = 0, battlePetSpeciesID = 0 }) == "2589")
@@ -402,6 +517,7 @@ H.cpuMs = 5
 assert(timer:Stop() == 5, "Stop returns the elapsed milliseconds")
 timer = dnite:StartTimer("Test.Work")
 H.cpuMs = 8
+assert(timer:Elapsed() == 3 and dnite.Perf["Test.Work"].Count == 1, "Elapsed reads without recording")
 timer:Stop()
 local work = dnite.Perf["Test.Work"]
 assert(work.Count == 2 and work.TotalMs == 8 and work.LastMs == 3 and work.PeakMs == 5, "count, total, last, peak")

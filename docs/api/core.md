@@ -112,7 +112,7 @@ print(nite:GetEnumKey(nite.Enums.LogLevel, 3))  --> Warning
 | `Auctionite:Debug(...)`, `:Warn(...)`, `:Error(...)` | `Log` at `Debug`, `Warning`, `Error`. |
 | `Auctionite:IsDebug()` | Whether debug mode is on (`Config.Auctionite.Debug`). |
 | `Auctionite:ApplyDebug(on)` | Enables or disables every toggleable component named `Debug`. Runs when `Auctionite.Debug` changes (`ConfigChanged`), and with `true` when a module loads in debug mode, so a `Debug` component enabled on its own is not switched off at login. |
-| `Auctionite:StartTimer(label)` | A timer started now (`debugprofilestop`). `timer:Stop()` returns the elapsed milliseconds and, in debug mode, adds them to `Auctionite.Perf[label]`. Labels are `Module.Component.Section`. |
+| `Auctionite:StartTimer(label)` | A timer started now (`debugprofilestop`). `timer:Stop()` returns the elapsed milliseconds and, in debug mode, adds them to `Auctionite.Perf[label]`; `timer:Elapsed()` returns them without recording. Labels are `Module.Component.Section`. |
 | `Auctionite:AddTiming(label, ms)` | Adds one measurement to `Auctionite.Perf[label]`; does nothing outside debug mode. |
 
 ```lua
@@ -631,7 +631,7 @@ Each saved variable has a positive integer `version` (currently `1`) and migrati
 
 A module's group exists once the module has loaded at least once.
 
-**`AuctioniteDB`** (declared by AuctioniteAuctions, so it exists once that module has loaded): `{ version = 2, ScanData = { [houseKey] = { Local = { [itemKey] = series }, Remote = { [itemKey] = { [sender] = series } } } } }`, a series being parallel arrays `{ Time, MinPrice, MedianPrice, Quantity, Auctions }` ([auctions.md](auctions.md#15-component-scandata-auctionitemoduleauctionsscandata)); the house and item keys are described in [DESIGN.md](../../DESIGN.md#83-scandata-scan-and-stats).
+**`AuctioniteDB`** (declared by AuctioniteAuctions, so it exists once that module has loaded): `{ version = 2, ThinnedAt?, ScanData = { [houseKey] = { Local = { [itemKey] = series }, Remote = { [itemKey] = { [sender] = series } } } } }`, a series being parallel arrays `{ Time, MinPrice, MedianPrice, Quantity, Auctions }` plus `Packed`, a string with the points older than `RawDays` ([auctions.md](auctions.md#15-component-scandata-auctionitemoduleauctionsscandata)); the house and item keys are described in [DESIGN.md](../../DESIGN.md#83-scandata-scan-and-stats).
 
 **`AuctioniteDebugDB`** (declared by AuctioniteAuctions, written by `/nite dump`): `{ version = 1, Dumps = { ... } }`; see [auctions.md](auctions.md#14-component-debug-auctionitemoduleauctionsdebug).
 

@@ -6,6 +6,7 @@ local DB_VERSION = 2
 local DAY = 86400
 local WEEK = 7 * DAY
 local PRUNE_BATCH = 500
+local PRUNE_BUDGET_MS = 4
 
 local Enums = {
    ScanRetention = { Tiered = 1, All = 2 },
@@ -42,7 +43,7 @@ function ScanData:Get(houseKey)
 end
 
 ---------------------------------------------------------------------------
--- Series: one array per field, the same index in each is one point
+-- Series: one array per field, the same index in each is one point; points older than RawDays are in Packed
 ---------------------------------------------------------------------------
 
 ScanData.PointFields = { "Time", "MinPrice", "MedianPrice", "Quantity", "Auctions" }
@@ -68,6 +69,7 @@ local function CopyPoint(point)
    return copy
 end
 
+-- Point i of the series' arrays (the points not packed).
 function ScanData.GetPoint(series, i)
    if not series or not series.Time[i] then return nil end
    local point = {}
@@ -109,11 +111,114 @@ local function FirstAtOrAfter(times, time)
    return lo
 end
 
+---------------------------------------------------------------------------
+-- Packed blocks: one string per series, each point the base-36 differences from the point before
+---------------------------------------------------------------------------
+
+local DIGITS = "0123456789abcdefghijklmnopqrstuvwxyz"
+local ONE, PAIR = {}, {}
+for i = 0, 35 do ONE[i] = DIGITS:sub(i + 1, i + 1) end
+for i = 0, 1295 do PAIR[i] = ONE[math.floor(i / 36)] .. ONE[i % 36] end
+local POW6 = 36 ^ 6
+
+local function Unsigned36(v)
+   if v < 36 then return ONE[v] end
+   if v < 1296 then return PAIR[v] end
+   local low = v % 1296
+   return Unsigned36((v - low) / 1296) .. PAIR[low]
+end
+
+-- WARN: 0 is written as nothing; most differences between two points of an item are 0.
+local function ToB36(v)
+   if v == 0 then return "" end
+   if v < 0 then return "-" .. Unsigned36(-v) end
+   return Unsigned36(v)
+end
+
+-- WARN: Lua 5.1 tonumber(s, 36) goes through strtoul, which is 32 bits on Windows, so prices over 2^32 copper
+-- are read six digits (under 2^32) at a time.
+local function Parse36(text)
+   local n = #text
+   if n <= 6 then return tonumber(text, 36) end
+   return Parse36(text:sub(1, n - 6)) * POW6 + tonumber(text:sub(n - 5), 36)
+end
+
+local function FromB36(text)
+   if text == "" then return 0 end
+   if text:byte(1) == 45 then return -Parse36(text:sub(2)) end
+   return Parse36(text)
+end
+
+ScanData.ToB36, ScanData.FromB36 = ToB36, FromB36
+
+-- WARN: the record pattern and DecodeInto spell out the five PointFields for speed; change them together.
+assert(#FIELDS == 5, "ScanData: the packed record format expects five point fields")
+local RECORD = "([^,;]*),([^,;]*),([^,;]*),([^,;]*),([^,;]*)"
+
+-- Points first..last of the arrays, each as differences from the array point before (from 0 for point 1).
+local function EncodeRange(series, first, last)
+   local records = {}
+   for i = first, last do
+      local values = {}
+      for f, field in ipairs(FIELDS) do
+         local array = series[field]
+         values[f] = ToB36(array[i] - (array[i - 1] or 0))
+      end
+      records[#records + 1] = table.concat(values, ",")
+   end
+   return table.concat(records, ";")
+end
+
+-- Appends the packed points with Time within [from, to] and before `before` to the arrays of out.
+local function DecodeInto(text, out, from, to, before)
+   local f1, f2, f3, f4, f5 = out[FIELDS[1]], out[FIELDS[2]], out[FIELDS[3]], out[FIELDS[4]], out[FIELDS[5]]
+   local v1, v2, v3, v4, v5 = 0, 0, 0, 0, 0
+   for d1, d2, d3, d4, d5 in text:gmatch(RECORD) do
+      v1, v2, v3, v4, v5 = v1 + FromB36(d1), v2 + FromB36(d2), v3 + FromB36(d3), v4 + FromB36(d4), v5 + FromB36(d5)
+      if (to and v1 > to) or (before and v1 >= before) then break end
+      if not from or v1 >= from then
+         local n = #f1 + 1
+         f1[n], f2[n], f3[n], f4[n], f5[n] = v1, v2, v3, v4, v5
+      end
+   end
+end
+
+-- WARN: while a series has a packed block, its first array point is the block's last point, so sealing only
+-- appends to the string and never decodes it. Sealing a lone point would store it twice, so it waits.
+local function Seal(series, before)
+   local last = FirstAtOrAfter(series.Time, before) - 1
+   local first = series.Packed and 2 or 1
+   if last < 2 then return 0 end
+   local text = EncodeRange(series, first, last)
+   series.Packed = series.Packed and (series.Packed .. ";" .. text) or text
+   for _, field in ipairs(FIELDS) do
+      local old, new = series[field], {}
+      for i = last, #old do new[#new + 1] = old[i] end
+      series[field] = new
+   end
+   return last - first + 1
+end
+
+local function Unpack(series)
+   if not series.Packed then return end
+   local full = NewSeries()
+   DecodeInto(series.Packed, full, nil, nil, series.Time[1])
+   for _, field in ipairs(FIELDS) do
+      local target = full[field]
+      for _, v in ipairs(series[field]) do target[#target + 1] = v end
+      series[field] = target
+   end
+   series.Packed = nil
+end
+
+ScanData.SealSeries, ScanData.UnpackSeries = Seal, Unpack
+
 -- A new series with the points of series whose Time is within [from, to]; nil bounds are open.
 function ScanData.SliceSeries(series, from, to)
    local slice = NewSeries()
    if not series then return slice end
    local times = series.Time
+   if series.Packed and (not from or from < times[1]) then DecodeInto(series.Packed, slice, from, to, times[1]) end
    local i = from and FirstAtOrAfter(times, from) or 1
    while times[i] and (not to or times[i] <= to) do
       for _, field in ipairs(FIELDS) do slice[field][#slice[field] + 1] = series[field][i] end
@@ -128,7 +233,8 @@ end
 
 -- WARN: thinning keeps real points only, never averages: outside the raw window a point stays if it is the last
 -- of its day (or week, past DailyDays) among the points after it. A day still covered by a raw point keeps only
--- that point until it ages out.
+-- that point until it ages out. Only the arrays are thinned; the first array point of a packed series is the
+-- packed block's last point and stays until the block is unpacked.
 function ScanData.ThinSeries(series, now, rawDays, dailyDays)
    local times = series.Time
    local rawFrom, dailyFrom = now - rawDays * DAY, now - dailyDays * DAY
@@ -138,6 +244,7 @@ function ScanData.ThinSeries(series, now, rawDays, dailyDays)
       local width = t >= dailyFrom and DAY or WEEK
       local nextTime = times[i + 1]
       keep[i] = t >= rawFrom or not nextTime or math.floor(t / width) ~= math.floor(nextTime / width)
+         or (i == 1 and series.Packed ~= nil)
       if not keep[i] then removed = removed + 1 end
    end
    if removed == 0 then return 0 end
@@ -166,25 +273,48 @@ local function EachSeries(db, fn)
    end
 end
 
+-- Thins a series and seals its points older than RawDays; rethin first unpacks the block so old packed points
+-- move from daily to weekly.
+function ScanData:Compact(series, rethin)
+   if rethin then Unpack(series) end
+   self:Thin(series)
+   return Seal(series, GetServerTime() - self.config.RawDays * DAY)
+end
+
 -- WARN: series that get no new points are only thinned here, so a long history is pruned over several frames
--- instead of in one login hitch.
+-- (at most PRUNE_BATCH series and about PRUNE_BUDGET_MS each) instead of in one login hitch. Unpacking costs a
+-- full decode and encode, so packed blocks are re-thinned once a week or after a retention change, not at
+-- every login.
 function ScanData:Prune()
+   local db = self.db
+   local now = GetServerTime()
+   local rethin = self.config.Retention == Enums.ScanRetention.Tiered
+      and (not db.ThinnedAt or now - db.ThinnedAt >= WEEK)
    local queue = {}
-   EachSeries(self.db, function(series) queue[#queue + 1] = series end)
+   EachSeries(db, function(series) queue[#queue + 1] = series end)
    local position = 1
    local total = nite:StartTimer("Auctions.ScanData.Prune")
    local function Step()
       local frame = nite:StartTimer("Auctions.ScanData.PruneFrame")
       local last = math.min(position + PRUNE_BATCH - 1, #queue)
-      for i = position, last do self:Thin(queue[i]) end
-      position = last + 1
+      while position <= last and frame:Elapsed() < PRUNE_BUDGET_MS do
+         self:Compact(queue[position], rethin)
+         position = position + 1
+      end
       frame:Stop()
-      if position <= #queue then self:After(0, Step) else total:Stop() end
+      if position <= #queue then return self:After(0, Step) end
+      total:Stop()
+      if rethin then db.ThinnedAt = now end
    end
    Step()
 end
 
 function ScanData:OnEnable()
+   self:Prune()
+end
+
+function ScanData:ApplyConfig()
+   self.db.ThinnedAt = nil
    self:Prune()
 end
 
@@ -201,13 +331,20 @@ end
 -- Writing and reading
 ---------------------------------------------------------------------------
 
+-- Inserts and thins; true if the point is stored. A point older than the arrays unpacks the series, which
+-- stays unpacked until the next Prune.
+function ScanData:Store(series, point)
+   if series.Packed and point.Time < series.Time[1] then Unpack(series) end
+   if not Insert(series, point) then return false end
+   self:Thin(series)
+   return series.Time[FirstAtOrAfter(series.Time, point.Time)] == point.Time
+end
+
 function ScanData:AddLocal(houseKey, itemKey, point)
    assert(IsPoint(point), "AddLocal: point needs a number in every field of ScanData.PointFields")
    local own = self:Get(houseKey).Local
    local series = own[itemKey] or NewSeries()
-   if not Insert(series, point) then return false end
-   self:Thin(series)
-   if series.Time[FirstAtOrAfter(series.Time, point.Time)] ~= point.Time then return false end
+   if not self:Store(series, point) then return false end
    own[itemKey] = series
    return true
 end
@@ -219,10 +356,8 @@ function ScanData:AddRemote(houseKey, itemKey, sender, point)
    local previous = Newest(house, itemKey)
    local senders = house.Remote[itemKey] or {}
    local series = senders[sender] or NewSeries()
-   if not Insert(series, point) then return false, false end
    -- WARN: a point the retention rule would drop at once is not stored, or a peer could resend it forever.
-   self:Thin(series)
-   if series.Time[FirstAtOrAfter(series.Time, point.Time)] ~= point.Time then return false, false end
+   if not self:Store(series, point) then return false, false end
    senders[sender] = series
    house.Remote[itemKey] = senders
    local added = CopyPoint(point)
