@@ -132,7 +132,7 @@ print(AH:IsOpen())
 
 #### House key
 
-`AH.SplitHouses` is `true` on clients whose Auction Houses are split by faction (`Enums.GameClient` `Vanilla`, `TBC`, `Forever`, `Mists`; Mists **verify in game**). A house key is `Util.GetRealmKey()` and the house name, as in `Firemaw-Horde`, `Draenor-Shared` or, on Forever, `US-Alliance`. Design: [DESIGN.md](../../DESIGN.md#83-scandata-scan-and-stats).
+`AH.SplitHouses` is `true` on clients whose Auction Houses are split by faction (`Enums.GameClient` `Vanilla`, `TBC`, `Forever`, `Mists`; Mists **verify in game**). A house key is `Util.GetRealmKey()` and the house name, as in `Firemaw-Horde`, `Draenor-Shared` or, on Forever, `US-Alliance`. `AH.RegionCommodities` is `true` on Retail, where commodities trade on one house per region (since patch 9.2.7, **verify in game**): their key is the region and `Commodity`, as in `US-Commodity`. Design: [DESIGN.md](../../DESIGN.md#83-scandata-scan-and-stats).
 
 | Member | Returns |
 |---|---|
@@ -141,10 +141,12 @@ print(AH:IsOpen())
 | `AH:MakeHouseKey(house)` | `string`: the house key for an `Enums.AuctionHouse` value. |
 | `AH:GetHouseKey()` | `string`: the key of the house last opened this session, else the home house. |
 | `AH:GetHomeHouseKey()` | `string`: the key of the home house. |
+| `AH:GetCommodityHouseKey()` | `string?`: the region commodity house (`GetCurrentRegionName()` and `Commodity`), `nil` unless `RegionCommodities`. |
+| `AH:GetItemHouseKey(itemKey)` | `string?`: the house key for a Blizzard `ItemKey`: the commodity house for a commodity when `RegionCommodities`, else `GetHouseKey()`. `nil` while `IsCommodity` cannot tell yet; wait for `ITEM_KEY_ITEM_INFO_RECEIVED`. |
 
 ```lua
 local AH = Auctionite.Module.Auctions.AH
-print(AH:GetHouseKey(), AH:GetHomeHouseKey())
+print(AH:GetHouseKey(), AH:GetHomeHouseKey(), AH:GetItemHouseKey(AH:MakeItemKey(2589)))
 ```
 
 #### `AH:Close()`
@@ -369,15 +371,15 @@ print(AH:GetItemKeySampleLink(AH:MakeItemKey(6948)))
 
 #### `AH:IsCommodity(itemKey)`
 
-True when the key is a stackable commodity.
+True when the key is a stackable commodity, `false` when it is not, `nil` while the client has no data for the item (`GetItemKeyInfo` returns `nil` until `ITEM_KEY_ITEM_INFO_RECEIVED`).
 
-> **WARN:** Returns `false` while item data is still loading; the result-reading wrappers below depend on it.
+> **WARN:** The result-reading wrappers below treat `nil` as not a commodity.
 
 | Parameter | Type | Description |
 |---|---|---|
 | `itemKey` | `ItemKey` | Blizzard item key. |
 
-**Returns:** `boolean`
+**Returns:** `boolean?`
 
 ```lua
 local AH = Auctionite.Module.Auctions.AH

@@ -226,6 +226,22 @@ local spy = H.NewPeer("Spy2", { files = houseFiles, addons = { { name = "Auction
 assert(spy.Auctionite.Module.Auctions.AH:GetHouseKey() == "Realm-Alliance", "house read when loaded at the open AH")
 local _, forever = housePeer("Forever", { projectID = 18, realm = "", npcFaction = "Alliance", interacting = true })
 assert(forever.AH:GetHouseKey() == "US-Alliance", "Forever houses are keyed by region")
+-- Retail commodities are keyed by region, gear and pets by realm and house
+local commodityPeer, commodityShop = housePeer("Commodities", { projectID = 1, region = "EU" })
+local itemInfo = { [2589] = { isCommodity = true }, [15550] = { isCommodity = false } }
+commodityPeer.C_AuctionHouse.GetItemKeyInfo = function(itemKey) return itemInfo[itemKey.itemID] end
+local CA = commodityShop.AH
+assert(CA:GetCommodityHouseKey() == "EU-Commodity", "the commodity house is keyed by region")
+assert(CA:GetItemHouseKey({ itemID = 2589 }) == "EU-Commodity" and CA:GetItemHouseKey({ itemID = 15550 })
+   == "Realm-Shared", "commodities go to the region house, other items to the realm house")
+assert(CA:IsCommodity({ itemID = 999 }) == nil and CA:GetItemHouseKey({ itemID = 999 }) == nil,
+   "no house while the item data is missing")
+assert(select(2, commodityShop.ScanData:Get(CA:GetCommodityHouseKey())) == "EU-Commodity", "scan data per house key")
+local splitPeer, splitShop = housePeer("SplitCommodities", { projectID = 18, realm = "", npcFaction = "Alliance",
+   interacting = true })
+splitPeer.C_AuctionHouse.GetItemKeyInfo = function() return { isCommodity = true } end
+assert(splitShop.AH:GetCommodityHouseKey() == nil and splitShop.AH:GetItemHouseKey({ itemID = 2589 }) == "US-Alliance",
+   "Forever has no separate commodity house")
 -- version 1 scan data (one entry per item, no sender) is dropped, not migrated, before 1.0
 local oldDB = { version = 1, ScanData = { ["Realm-Shared"] = { ["2589"] = { Time = 1, Price = 2, Quantity = 3 } } } }
 local _, fresh = housePeer("Fresh", { projectID = 1, db = oldDB })
