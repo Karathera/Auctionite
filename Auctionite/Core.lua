@@ -263,6 +263,10 @@ function nite:StartTimer(label)
    return setmetatable({ label = label, start = debugprofilestop() }, Timer)
 end
 
+function Timer:Elapsed()
+   return debugprofilestop() - self.start
+end
+
 -- Returns the elapsed milliseconds.
 function Timer:Stop()
    local ms = debugprofilestop() - self.start

@@ -1865,11 +1865,13 @@ Debug:OnDisable()
 
 Defined in `AuctioniteAuctions/ScanData.lua`. Depends on `AH`. Not toggleable. Owns `AuctioniteDB` (`version` 2), initialized in `OnInitialize` with `Auctionite:InitSavedVariable`. The planned Scan and Stats components will build on it.
 
-Settings (`AuctioniteCFG.Auctions.ScanData`): `Retention = Enums.ScanRetention.Tiered`, `RawDays = 7`, `DailyDays = 90`. With `Tiered`, every point younger than `RawDays` is kept; older points are thinned to the last point of each day up to `DailyDays`, then to the last point of each week. Only real scanned points are kept, never averages. With `All`, no point is removed. A series is thinned when a point is added to it, and every series once at enable, `500` series per frame.
+Settings (`AuctioniteCFG.Auctions.ScanData`): `Retention = Enums.ScanRetention.Tiered`, `RawDays = 7`, `DailyDays = 90`. With `Tiered`, every point younger than `RawDays` is kept; older points are thinned to the last point of each day up to `DailyDays`, then to the last point of each week. Only real scanned points are kept, never averages. With `All`, no point is removed. A series is thinned when a point is added to it, and every series by `Prune` at enable. Changing a setting runs `ApplyConfig`, which re-thins everything.
 
 Data layout per house: `AuctioniteDB.ScanData[houseKey] = { Local = { [itemKey] = series }, Remote = { [itemKey] = { [sender] = series } } }`, where `itemKey` is an `AH.ItemKeyToString` string and `sender` a full character name (`Name-Realm`). `Local` holds the player's own scans and is written only by `AddLocal`; `Remote` holds received points and is written only by `AddRemote`, so received data never replaces a local scan.
 
 A series is a time series in parallel arrays, one per field of `ScanData.PointFields`; the same index in every array is one point. Points are kept in time order with one point per `Time`, and a point never changes once stored.
+
+Points older than `RawDays` are sealed by `Prune` into `series.Packed`, one string per series: points separated by `;`, each point its fields in `PointFields` order separated by `,`, each field the base-36 difference from the point before (from 0 for the first point), negative with a leading `-`, and 0 written as nothing. While `Packed` exists, the first array point is the same point as the last packed one, so the newest point is always in the arrays and sealing only appends. `AuctioniteDB.ThinnedAt` is the server time of the last `Prune` that re-thinned packed points; it is cleared when a retention setting changes.
 
 | Field | Meaning |
 |---|---|
@@ -1881,11 +1883,12 @@ A series is a time series in parallel arrays, one per field of `ScanData.PointFi
 
 ```lua
 Local["15550:0:693"] = {
-    Time        = { 1733300000, 1733386400 },
-    MinPrice    = { 125000, 118000 },
-    MedianPrice = { 131000, 120500 },
-    Quantity    = { 4, 6 },
-    Auctions    = { 3, 5 },
+    Packed      = "snjmps,2og8,2t2w,4,3;1uo0,-5eg,-83o,2,2",   -- two points older than RawDays
+    Time        = { 1732686400, 1733200000, 1733300000 },     -- the first is the last packed point
+    MinPrice    = { 118000, 118000, 121000 },
+    MedianPrice = { 120500, 122000, 122000 },
+    Quantity    = { 6, 9, 7 },
+    Auctions    = { 5, 5, 4 },
 }
 ```
 
@@ -1895,16 +1898,22 @@ Local["15550:0:693"] = {
 | `ScanData.Migrations` | `AuctioniteDB` upgrade steps by from-version. Before 1.0 the only step drops version 1 data (one entry per item, no sender). |
 | `ScanData.PointFields` | `{ "Time", "MinPrice", "MedianPrice", "Quantity", "Auctions" }`: the series arrays, and the order Sync sends and hashes them in. |
 | `ScanData:Get(houseKey?)` | The house's table `{ Local, Remote }` (created if needed) and the house key; defaults to `AH:GetHouseKey()`. Every `houseKey` argument below may be `nil` for that default. |
-| `ScanData.GetPoint(series, i)` | Point `i` of a series as a table with every field, or `nil`. |
-| `ScanData.GetLatest(series)` | The series' last point, or `nil`. |
+| `ScanData.GetPoint(series, i)` | Point `i` of the series' arrays (packed points are not counted) as a table with every field, or `nil`. |
+| `ScanData.GetLatest(series)` | The series' last point, or `nil`. It is never packed. |
 | `ScanData.IsNewer(current, point)` | Last-writer-wins order: `true` if `current` is `nil`, else the first field of `PointFields` that differs decides, larger wins (newer `Time` first). |
+| `ScanData:Store(series, point)` | Inserts `point` at its place and thins the series; returns `true` if the point is stored. A point older than the arrays unpacks the series first. Used by `AddLocal` and `AddRemote`. |
 | `ScanData:AddLocal(houseKey, itemKey, point)` | Adds the player's own point to `Local`. Errors if a field is missing or not a number. Returns `false` if the series already has a point at that `Time`, or if the retention rule drops the point at once. |
 | `ScanData:AddRemote(houseKey, itemKey, sender, point)` | Adds a received point to `Remote[itemKey][sender]` at its place in time order. Returns `stored` (`false` for a point already held, one missing a field, or one the retention rule drops at once), `newest` (it is now the newest point of the item), and when `newest`, copies of the previous newest point (or `nil`) and the new one. |
 | `ScanData:GetPoints(houseKey, itemKey, from?, to?, sender?)` | A new series with the item's points whose `Time` is within `[from, to]` (a missing bound is open): `Local` without `sender`, else `Remote[itemKey][sender]`. Empty arrays if there are none. |
-| `ScanData.SliceSeries(series, from?, to?)` | The same for a series table; `series` may be `nil`. |
+| `ScanData.SliceSeries(series, from?, to?)` | The same for a series table; `series` may be `nil`. Decodes packed points only when the timeframe reaches them, and stops at `to`. |
 | `ScanData.ThinSeries(series, now, rawDays, dailyDays)` | Applies the tiered rule to `series` in place and returns how many points it removed. |
 | `ScanData:Thin(series)` | `ThinSeries` with the settings and `GetServerTime()`; does nothing with `Retention = All`. |
-| `ScanData:Prune()` | Thins every series of every house, `500` per frame. Called by `OnEnable`. Timed as `Auctions.ScanData.Prune` (all frames) and `Auctions.ScanData.PruneFrame`. |
+| `ScanData.SealSeries(series, before)` | Packs the array points with `Time` before `before` into `series.Packed`, keeping the last of them in the arrays; returns how many it packed. Needs at least two such points, so a lone point is not stored twice. |
+| `ScanData.UnpackSeries(series)` | Moves every packed point back into the arrays and removes `Packed`. |
+| `ScanData.ToB36(n)`, `ScanData.FromB36(text)` | The packed number format: base 36, `-` for negative, `""` for 0. `FromB36` reads values above 2^32 correctly where `tonumber(s, 36)` is 32 bits. |
+| `ScanData:Compact(series, rethin)` | Unpacks first if `rethin`, thins, then seals the points older than `RawDays`. |
+| `ScanData:Prune()` | Compacts every series of every house, at most `500` series and about `4` ms per frame, re-thinning packed points if `Retention` is `Tiered` and `ThinnedAt` is missing or a week old. Called by `OnEnable` and `ApplyConfig`. Timed as `Auctions.ScanData.Prune` (all frames) and `Auctions.ScanData.PruneFrame`. |
+| `ScanData:ApplyConfig()` | Clears `ThinnedAt` and runs `Prune`, so a retention change applies to packed points at once. |
 | `ScanData:GetNewest(houseKey, itemKey)` | A copy of the newest latest point of the item across `Local` and every sender, by `IsNewer`; `nil` if none. |
 | `ScanData:GetNewestAll(houseKey)` | A new table `itemKey -> newest point`. Local points get no preference, so every peer computes the same view; preferring local data is for Stats. |
 | `ScanData:NotifyUpdated(houseKey, count, source?)` | Sends `ScanDataUpdated` once per batch. |
