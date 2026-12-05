@@ -6,12 +6,18 @@ local Settings = {}
 Settings.RegisterCanvasLayoutCategory = function(frame, name) return { name = name, GetID = function() return 7 end } end
 Settings.RegisterAddOnCategory = function(category) Settings.registered = category end
 Settings.OpenToCategory = function(id) opened = id end
+Settings.RegisterCanvasLayoutSubcategory = function(parent, frame, name)
+   Settings.sub = { parent = parent, frame = frame, name = name }
+   return Settings.sub
+end
 local files = {
    Auctionite = { "Auctionite/Core.lua", "Auctionite/Config.lua" },
    AuctioniteFrame = { "AuctioniteFrame/Widgets.lua", "AuctioniteFrame/Gallery.lua", "AuctioniteFrame/Window.lua" },
+   AuctioniteBlocklist = { "AuctioniteBlocklist/Players.lua" },
 }
 local env = H.NewPeer("Alice", { files = files, settings = Settings, addons = {
    { name = "AuctioniteFrame", module = "1", lod = true, commands = "show, gallery" },
+   { name = "AuctioniteBlocklist", module = "1", lod = true, loadOn = "PLAYER_LOGIN" },
 } })
 local nite = env.Auctionite
 assert(nite.Module.Config == nil and nite.SettingsPage, "settings are part of the core")
@@ -37,4 +43,23 @@ env.SlashCmdList.AUCTIONITE("config reset Frame.Window")
 assert(env.AuctioniteCFG.Frame.Window.X == 0, "component reset")
 env.SlashCmdList.AUCTIONITE("config reset")
 assert(nite:GetConfig().ShowLoginMessage == true, "core reset")
+
+-- the Blocklist page is a subcategory; its checkbox and /nite config change the same setting
+local players = nite.Module.Blocklist.Players
+local page, check = env.AuctioniteBlocklistSettingsPage, env.AuctioniteBlocklistPurgeCheck
+assert(Settings.sub and Settings.sub.parent == Settings.registered and Settings.sub.frame == page
+   and Settings.sub.name == "Blocklist" and players.category == Settings.sub, "Blocklist page under Auctionite")
+page:Show()
+assert(check.checked == false, "the checkbox shows the setting, off by default")
+check:SetChecked(true)
+check.scripts.OnClick(check)
+assert(env.AuctioniteCFG.Blocklist.Players.PurgeBlockedData == true, "ticking the checkbox turns the setting on")
+check:SetChecked(false)
+check.scripts.OnClick(check)
+assert(env.AuctioniteCFG.Blocklist.Players.PurgeBlockedData == false, "unticking turns it off")
+check:SetChecked(true)
+check.scripts.OnClick(check)
+env.SlashCmdList.AUCTIONITE("config Blocklist.Players.PurgeBlockedData off")
+page:Show()
+assert(check.checked == false, "the page shows a change made with /nite config")
 print("config tests passed")

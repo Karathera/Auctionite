@@ -67,6 +67,9 @@ function H.NewPeer(name, opts)
       function f:Hide() self.shown = false end
       function f:SetShown(v) if v then self:Show() else self:Hide() end end
       function f:IsShown() return self.shown end
+      function f:CreateFontString() return NewFrame() end
+      function f:SetChecked(v) self.checked = v and true or false end
+      function f:GetChecked() return self.checked end
       return f
    end
    env.CreateFrame = function(_, name, _, template)
@@ -80,6 +83,7 @@ function H.NewPeer(name, opts)
                                 "LogLevelDropdown", "LoadPolicyDropdown", "ResetButton" }) do f[key] = NewFrame() end
          f.ShowLoginMessage.Text = NewFrame()
       end
+      if template == "UICheckButtonTemplate" then f.Text = NewFrame() end
       if template == "AuctioniteWindowTemplate" then f.TitleText = NewFrame(); f.Content = NewFrame() end
       if template == "AuctioniteAuctionFrameTemplate" then
          for _, key in ipairs({ "BuyTab", "SellTab", "AuctionsTab" }) do f[key] = NewFrame(); f[key].DebugBackground = NewFrame() end
@@ -148,6 +152,10 @@ function H.NewPeer(name, opts)
    env.CreateFromMixins = function(...) return env.Mixin({}, ...) end
    env.SlashCmdList = {}
    env.StaticPopupDialogs = {}
+   -- env.popups: every StaticPopup_Show call as { which, text_arg1, text_arg2, data }
+   env.popups = {}
+   env.StaticPopup_Show = function(which, a1, a2, data) env.popups[#env.popups + 1] = { which, a1, a2, data } end
+   env.YES, env.NO = "Yes", "No"
    env.UISpecialFrames = {}
    env.printed = {}
    env.print = function(...) local s = table.concat({ env.tostringall(...) }, " ") table.insert(env.printed, s) if opts.verbose then print(name .. ":", s) end end

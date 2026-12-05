@@ -16,9 +16,9 @@ Exchange syncs the home house (`Exchange.houseKey`, from `AH:GetHomeHouseKey()` 
 2. `OnInventory` keeps the hashes a scanner announced itself (`Exchange.heard`) and who holds which classes (`Exchange.holders`). Scans from the future are not heard.
 3. `WantMissing` (5 s after an inventory, and every 30 s) asks one holder per missing scan and class with a Want on the channel the holder announced on: the scanner first, else another holder of a whole copy. An unanswered want goes to another holder after 120 s.
 4. `OnWant` collects the wants addressed to the player for 3 s; `SendRequested` sends a scan two or more peers want once on the channel, else whispers it.
-Caps (`WithinCaps`): a scanner on the ignore list (`Util.IsIgnored`) is skipped; a scan with more points than 1.5 times the item keys seen in the house, and at least 50,000 (a guess, not measured on Retail), is skipped; of the rest, per scanner and server day only the newest `MaxScansPerDay` scans count. Scans outside the caps are not asked for, not stored and not offered on to others. Messages from an ignored peer are dropped, and `ScanData:Prune` removes ignored scanners' points.
-
 5. `OnScan` gathers the points of a scan and class from any sender. `StoreScan` checks the whole copy against the scanner's hash, then stores the points under the scanner (`AddRemote`). A copy that does not match is dropped, and if one peer sent all of it, that peer is not asked again this session.
+
+Caps (`WithinCaps`): a scan with more points than 1.5 times the item keys seen in the house, and at least 50,000 (a guess, not measured on Retail), is skipped; of the rest, per scanner and server day only the newest `MaxScansPerDay` scans count. Scans outside the caps are not asked for, not stored and not offered on to others. With AuctioniteBlocklist loaded and its Players component on ([blocklist.md](blocklist.md)), a blocked scanner is skipped too and every message from a blocked peer is dropped, so they get no answers (broadcasts on the channel still reach them).
 
 | Member | Description |
 |---|---|
@@ -31,6 +31,7 @@ Caps (`WithinCaps`): a scanner on the ignore list (`Util.IsIgnored`) is skipped;
 | `Exchange:WantsClass(class)`, `Exchange:KeepPoint(itemKey, class)` | The class filter for requests, and the subclass and item-level filter for storing. |
 | `Exchange:WithinCaps(scans)`, `Exchange:AllowedScans()`, `Exchange:ScanPointLimit()` | The caps: `scans` are `{ Key, Scanner, Time, Points }` and the result is the set of keys within them; `AllowedScans` applies them to the heard scans (recomputed after an inventory and every `WantMissing`). `Exchange.relayable` is the set `BuildInventory` offers on and `OnWant` serves. |
 | `Exchange:PickHolder(scanKey, scanner, class, count, previous?)` | The holder to ask: the scanner first unless it was `previous`, then others with `count` points by name; peers that sent a bad copy are skipped. |
+| `Exchange:IsBlocked(name)` | `true` when AuctioniteBlocklist is loaded, its Players component is on, and `name` is blocked; `false` without the module. |
 | `Exchange:CanSend()` | `false` in combat, in an instance, or during chat messaging lockdown. |
 | `Exchange.stats` | `{ Sent, Received, Merged, Rejected }`: messages, points, points stored, copies rejected. |
 | Timers | In debug mode: `Sync.Exchange.HashScan` (own scan hashes, cached per scan, class and point count), `Sync.Exchange.EncodeScan`, `Sync.Exchange.VerifyScan` (`/nite perf`). |

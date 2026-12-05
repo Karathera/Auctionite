@@ -1,6 +1,6 @@
 # Auctionite API: core
 
-Reference for the `Auctionite` global, the core, the module and component objects, enums, saved variables and XML templates. Each module has its own file: [frame.md](frame.md), [auctions.md](auctions.md), [charts.md](charts.md), [sync.md](sync.md). Blizzard APIs are in [blizzard-api.md](../blizzard-api.md). Terms (core, module, component) and every design decision are in [DESIGN.md](../../DESIGN.md); this file only says how to use the API.
+Reference for the `Auctionite` global, the core, the module and component objects, enums, saved variables and XML templates. Each module has its own file: [frame.md](frame.md), [auctions.md](auctions.md), [charts.md](charts.md), [sync.md](sync.md), [blocklist.md](blocklist.md). Blizzard APIs are in [blizzard-api.md](../blizzard-api.md). Terms (core, module, component) and every design decision are in [DESIGN.md](../../DESIGN.md); this file only says how to use the API.
 
 ## Conventions
 
@@ -8,7 +8,7 @@ Reference for the `Auctionite` global, the core, the module and component object
 - **Calling style:** the core and components use a colon (`AH:Browse()`); stateless helpers use a dot (`Auctionite.Util.FormatMoney()`, `Auctionite.SafeCall()`).
 - **`nite`:** code that uses the `Auctionite` global often aliases it locally with `local nite = Auctionite`. Examples do the same.
 - **Examples** are complete and minimal. Components of load-on-demand modules exist only once their module has loaded; load one with `/nite load <Name>`.
-- **Names** follow [DESIGN.md](../../DESIGN.md#12-conventions): methods, data keys and everything on `Auctionite` are PascalCase; an object's own fields are camelCase.
+- **Names** follow [DESIGN.md](../../DESIGN.md#13-conventions): methods, data keys and everything on `Auctionite` are PascalCase; an object's own fields are camelCase.
 
 ## 1. Globals
 
@@ -83,7 +83,6 @@ Blizzard functions that differ between clients, resolved once at load ([design](
 | `API.GetItemQualityColor` | `C_Item.GetItemQualityColor`, else the global | |
 | `API.GetItemInfo` | `C_Item.GetItemInfo`, else the global | Returns nothing until the client has the item data. |
 | `API.GetItemInfoInstant` | `C_Item.GetItemInfoInstant`, else the global | Reads the client's item database without a server query; returns nothing for an item the client does not know. |
-| `API.IsIgnored` | `C_FriendList.IsIgnored`, else the global | `nil` when the client has neither. |
 | `API.Client` | `Enums.GameClient` value from `WOW_PROJECT_ID` | `nil` for an unknown project. See [DESIGN.md](../../DESIGN.md#3-one-codebase-for-every-client). |
 
 ```lua
@@ -375,8 +374,6 @@ search("a"); search("ab")  -- prints once: search ab
 `Auctionite.Util.NextFrameName(prefix)` returns a unique frame name `"Auctionite" .. prefix .. n` (one counter for every module); every frame Auctionite creates is named with it or with a fixed name, except the Auction House overlay.
 
 `Auctionite.Util.GetRealmKey()` returns the key of the player's connected-realm group: the alphabetically first realm of `GetNormalizedRealmName()` and `API.GetAutoCompleteRealms()`, without spaces or hyphens. On a client without realms (Forever: empty realm name, realm ID 0) it returns the region from `GetCurrentRegionName()`, such as `US`. `Auctions.AH:MakeHouseKey` adds the house to it to key scan data and Sync.
-
-`Auctionite.Util.IsIgnored(name)` is `true` when `name` (`Name-Realm`) is on the player's ignore list (`API.IsIgnored`). It also asks for the short name when the realm is the player's own, since whether the list matches `Name-Realm` for a same-realm player is not checked in game. Without the API it returns `false`.
 
 ```lua
 print(Auctionite.Util.GetRealmKey())

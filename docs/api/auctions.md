@@ -1919,7 +1919,8 @@ Local["15550:0:693"] = {
 | `ScanData.UnpackSeries(series)` | Moves every packed point back into the arrays and removes `Packed`. |
 | `ScanData.ToB36(n)`, `ScanData.FromB36(text)` | The packed number format: base 36, `-` for negative, `""` for 0. `FromB36` reads values above 2^32 correctly where `tonumber(s, 36)` is 32 bits. |
 | `ScanData:Compact(series, rethin)` | Unpacks first if `rethin`, thins, then seals the points older than a day. |
-| `ScanData:DropIgnored()` | Removes the `Remote` series of scanners on the ignore list (`Util.IsIgnored`) and returns how many; resets the scan index when it removed any. Called by `Prune` first. |
+| `ScanData:GetScannerPoints()` | `{ [scanner] = points }`: the stored `Remote` points per scanner across every house, packed points included. |
+| `ScanData:DropScanner(scanner)` | Removes every `Remote` series of `scanner` in every house and returns how many points it removed; resets the scan index when it removed any. Local scans are never touched. Used by AuctioniteBlocklist's purge. |
 | `ScanData:Prune()` | Compacts every series of every house, at most `500` series and about `4` ms per frame, re-thinning packed points if `Retention` is `Tiered` and `ThinnedAt` is missing or a week old. Called by `OnEnable` and `ApplyConfig`. Timed as `Auctions.ScanData.Prune` (all frames) and `Auctions.ScanData.PruneFrame`. |
 | `ScanData:ApplyConfig()` | Clears `ThinnedAt` and runs `Prune`, so a retention change applies to packed points at once. |
 | `ScanData:GetNewest(houseKey, itemKey)` | A copy of the newest latest point of the item across `Local` and every scanner, by `IsNewer`; `nil` if none. |

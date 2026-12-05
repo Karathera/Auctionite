@@ -101,7 +101,6 @@ API.GetAutoCompleteRealms = (C_AutoComplete and C_AutoComplete.GetAutoCompleteRe
 API.GetItemQualityColor = (C_Item and C_Item.GetItemQualityColor) or _G.GetItemQualityColor
 API.GetItemInfo = (C_Item and C_Item.GetItemInfo) or _G.GetItemInfo
 API.GetItemInfoInstant = (C_Item and C_Item.GetItemInfoInstant) or _G.GetItemInfoInstant
-API.IsIgnored = (C_FriendList and C_FriendList.IsIgnored) or _G.IsIgnored
 
 -- WARN: the game type is read from WOW_PROJECT_ID, not from which APIs exist: a client can carry part of a
 -- namespace it does not use. The numbers are the WOW_PROJECT_* values in the Blizzard dumps; literals because
@@ -216,20 +215,6 @@ function Util.GetRealmKey()
    -- WARN: Forever has no realms: the realm name is empty and the realm ID 0, so its houses are keyed by region.
    if key == "" and GetCurrentRegionName then key = NormalizeRealm(GetCurrentRegionName()) end
    return key
-end
-
--- WARN: the ignore list takes a "token"; whether a same-realm player matches as Name-Realm is not checked in game,
--- so the short name is tried too. A client without the API ignores no one.
-function Util.IsIgnored(name)
-   if not API.IsIgnored or type(name) ~= "string" then return false end
-   local ok, ignored = pcall(API.IsIgnored, name)
-   if ok and ignored then return true end
-   local short, realm = name:match("^(.-)%-(.*)$")
-   if short and realm == NormalizeRealm(GetNormalizedRealmName and GetNormalizedRealmName() or GetRealmName()) then
-      ok, ignored = pcall(API.IsIgnored, short)
-      return ok and ignored == true
-   end
-   return false
 end
 
 function nite.SafeCall(fn, ...)

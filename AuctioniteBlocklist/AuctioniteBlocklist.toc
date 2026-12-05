@@ -1,0 +1,14 @@
+## Interface: 11509, 16001, 20506, 50500, 120107
+# INFO: 40402 (Cata Classic) was removed from the Interface line with Cata support; add it back to restore it.
+## Title: Auctionite |cff0F0C11[Blocklist]|r
+## Notes: Auctionite module: cuts off Sync with players on the ignore list, with an optional purge of their data.
+## Author: Karathera
+## X-Website: https://github.com/Karathera/Auctionite
+## X-License: MIT
+## Version: 0.5.0
+## Dependencies: Auctionite
+## LoadOnDemand: 1
+## X-Auctionite-Module: 1
+## X-Auctionite-LoadOn: PLAYER_LOGIN
+
+Players.lua

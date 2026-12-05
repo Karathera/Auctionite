@@ -186,11 +186,15 @@ function Exchange:KeepPoint(itemKey, class)
 end
 
 ---------------------------------------------------------------------------
--- Caps and the ignore list
+-- Caps and blocked players
 ---------------------------------------------------------------------------
 
-function Exchange:IsIgnored(name)
-   return nite.Util.IsIgnored(name)
+-- WARN: AuctioniteBlocklist is optional and loads at login, before Sync; without it, or with its Players component
+-- off, no one is blocked.
+function Exchange:IsBlocked(name)
+   local blocklist = nite.Module.Blocklist
+   local players = blocklist and blocklist.Players
+   return players ~= nil and players.isEnabled == true and players:IsBlocked(name)
 end
 
 -- Most points a scan may hold: item keys seen in the house times SCAN_POINTS_FACTOR, at least MIN_SCAN_POINTS.
@@ -204,12 +208,12 @@ function Exchange:ScanPointLimit()
    return max(MIN_SCAN_POINTS, floor(keys * SCAN_POINTS_FACTOR))
 end
 
--- scans: { { Key, Scanner, Time, Points } }. Returns the set of keys within the caps: no ignored scanner, no
+-- scans: { { Key, Scanner, Time, Points } }. Returns the set of keys within the caps: no blocked scanner, no
 -- more points than ScanPointLimit, and per scanner and server day the newest MaxScansPerDay scans.
 function Exchange:WithinCaps(scans)
    local limit, groups, order = self:ScanPointLimit(), {}, {}
    for _, scan in ipairs(scans) do
-      if scan.Points <= limit and not self:IsIgnored(scan.Scanner) then
+      if scan.Points <= limit and not self:IsBlocked(scan.Scanner) then
          local group = scan.Scanner .. "~" .. floor(scan.Time / DAY)
          if not groups[group] then
             groups[group] = {}
@@ -479,7 +483,7 @@ function Exchange:WantMissing()
          self.heard[scanKey], self.holders[scanKey] = nil, nil
       end
    end
-   -- WARN: recomputed every run, so a change to the ignore list applies within WANT_INTERVAL.
+   -- WARN: recomputed every run, so a change to who is blocked applies within WANT_INTERVAL.
    self.allowed = nil
    local allowed = self:AllowedScans()
    local asks, order = {}, {}
@@ -677,7 +681,7 @@ function Exchange:CHAT_MSG_ADDON(prefix, text, channel, sender)
    if prefix ~= P.Prefix then return end
 
    local peer = FullName(sender)
-   if peer == self.playerName or self:IsIgnored(peer) then return end
+   if peer == self.playerName or self:IsBlocked(peer) then return end
    if channel ~= "WHISPER" then
       local setting = BroadcastSetting[channel]
       if not setting or not self.config[setting] then return end

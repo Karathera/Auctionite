@@ -7,11 +7,13 @@ local files = {
    AuctioniteAuctions = { "AuctioniteAuctions/AH.lua", "AuctioniteAuctions/AuctionFrame.lua", "AuctioniteAuctions/Tabs.lua", "AuctioniteAuctions/Debug.lua",
                           "AuctioniteAuctions/ScanData.lua" },
    AuctioniteSync = { "AuctioniteSync/SHA256.lua", "AuctioniteSync/Protocol.lua", "AuctioniteSync/Exchange.lua" },
+   AuctioniteBlocklist = { "AuctioniteBlocklist/Players.lua" },
 }
 local addons = {
    { name = "AuctioniteFrame", module = "1", lod = true, commands = "show, gallery" },
    { name = "AuctioniteAuctions", module = "1", lod = true, deps = { "AuctioniteFrame" }, loadOn = "AUCTION_HOUSE_SHOW, Blizzard_AuctionHouseUI" },
    { name = "AuctioniteSync", module = "1", lod = true, deps = { "AuctioniteAuctions" }, loadOn = "AuctioniteAuctions", commands = "sync" },
+   { name = "AuctioniteBlocklist", module = "1", lod = true, loadOn = "PLAYER_LOGIN" },
 }
 local function Peer(n)
    local env = H.NewPeer(n, { files = files, addons = addons })
@@ -289,31 +291,96 @@ H.Run(5)
 assert(#EX(B).data == wantCount and Messages("S", "Quinn-Realm", dayStart + 60, "WHISPER") == 0,
    "a scan over the cap is not served")
 
--- the ignore list: an ignored scanner is never asked, accepted or offered on, and Prune drops its scans
-assert(B.Auctionite.Util.IsIgnored("Zed-Realm") == false, "nobody ignored yet")
+-- Blocklist: a blocked scanner is cut off from Sync; stored data is purged only with the setting on and a yes
+local blB = B.Auctionite.Module.Blocklist and B.Auctionite.Module.Blocklist.Players
+assert(blB and blB.isEnabled and EX(A):IsBlocked("Zed-Realm") == false,
+   "Blocklist loaded at login; nobody blocked yet")
 H.ignored["Quinn"] = true
-assert(B.Auctionite.Util.IsIgnored("Quinn-Realm") and not B.Auctionite.Util.IsIgnored("Quinn-Other"),
+assert(blB:IsBlocked("Quinn-Realm") and not blB:IsBlocked("Quinn-Other"),
    "a same-realm player on the list by short name")
+H.ignored["Lee-Other"] = true
+assert(blB:IsBlocked("Lee-Other") and EX(B):IsBlocked("Lee-Other"), "a player of another realm by full name")
+assert(blB:IsBlocked(nil) == false and blB:IsBlocked(5) == false, "a name that is not a string is not blocked")
+local normalizedRealm, realmName = B.GetNormalizedRealmName, B.GetRealmName
+B.GetNormalizedRealmName, B.GetRealmName = nil, function() return "Re alm" end
+assert(blB:IsBlocked("Quinn-Realm"), "without GetNormalizedRealmName the realm name is normalized")
+B.GetNormalizedRealmName, B.GetRealmName = normalizedRealm, realmName
+H.ignored["Lee-Other"] = nil
 H.ignored["Kim-Realm"] = true
 exC:WantMissing()
-assert(not exC:AllowedScans()["Kim-Realm~" .. (dayStart + 600)], "an ignored scanner's scans are not allowed")
+assert(not exC:AllowedScans()["Kim-Realm~" .. (dayStart + 600)], "a blocked scanner's scans are not allowed")
 quinn = 0
 for _, text in ipairs(EX(B):BuildInventory()) do
    if P.Decode(text).Scanner == "Quinn-Realm" then quinn = quinn + 1 end
 end
-assert(quinn == 0, "an ignored scanner's scans are not offered on")
+assert(quinn == 0, "a blocked scanner's scans are not offered on")
 local before = Holds(C, "Kim-Realm", dayStart + 600)
 Fire(C, P.EncodeScan(house, "Kim-Realm", dayStart + 600, 7, KimPoints(dayStart + 600))[1], "WHISPER", "Ned-Realm")
-assert(Holds(C, "Kim-Realm", dayStart + 600) == before and before == 0, "an ignored scanner's copy is not stored")
+assert(Holds(C, "Kim-Realm", dayStart + 600) == before and before == 0, "a blocked scanner's copy is not stored")
 local heardBefore = exC.heard["Kim-Realm~" .. (dayStart + 3600)]
 Fire(C, P.EncodeInventory(house, "Kim-Realm", { { Time = dayStart + 3600, Classes = { [7] = 4 },
    Hashes = { [7] = zedHash } } })[1], "GUILD", "Kim-Realm")
 assert(not heardBefore and not exC.heard["Kim-Realm~" .. (dayStart + 3600)],
-   "messages from an ignored peer are dropped")
-assert(SD(B):Get().Remote["801"]["Quinn-Realm"], "Bob still holds Quinn's points")
-assert(SD(B):DropIgnored() == 2 and not SD(B):Get().Remote["801"] and not SD(B):Get().Remote["802"],
-   "Prune drops an ignored scanner's points")
+   "messages from a blocked peer are dropped")
+B.SlashCmdList.AUCTIONITE("disable Blocklist.Players")
+assert(not blB.isEnabled and not EX(B):IsBlocked("Quinn-Realm"), "with Blocklist off, no one is blocked")
+B.SlashCmdList.AUCTIONITE("enable Blocklist.Players")
+assert(EX(B):IsBlocked("Quinn-Realm"), "Blocklist on again")
+
+-- purging: off by default; on, it asks once per set of blocked players with data, and only a yes deletes
+local quinnSeries = SD(B):Get().Remote["801"]["Quinn-Realm"]
+SD(B).SealSeries(quinnSeries, Now())
+assert(quinnSeries.Packed and SD(B):GetScannerPoints()["Quinn-Realm"] == 20, "points are counted, packed ones too")
+B.FireEvent("IGNORELIST_UPDATE")
+assert(#B.popups == 0 and SD(B):Get().Remote["801"], "nothing is asked or purged while the setting is off")
+B.SlashCmdList.AUCTIONITE("config Blocklist.Players.PurgeBlockedData on")
+local popup = B.popups[1]
+assert(#B.popups == 1 and popup[1] == "AUCTIONITE_PURGE_BLOCKED" and popup[2] == 20 and popup[3] == 1
+   and popup[4]["Quinn-Realm"] == 20, "ticking the setting asks to purge 20 points from one player")
+B.FireEvent("IGNORELIST_UPDATE")
+assert(#B.popups == 1 and SD(B):Get().Remote["801"], "after no answer or a no, the same players are not asked again")
+local ownBefore = 0
+for _ in pairs(SD(B):Get().Local) do ownBefore = ownBefore + 1 end
+B.StaticPopupDialogs.AUCTIONITE_PURGE_BLOCKED.OnAccept(nil, popup[4])
+assert(not SD(B):Get().Remote["801"] and not SD(B):Get().Remote["802"]
+   and not SD(B):GetScannerPoints()["Quinn-Realm"], "a yes purges the blocked scanner's points")
+local ownAfter = 0
+for _ in pairs(SD(B):Get().Local) do ownAfter = ownAfter + 1 end
+assert(ownAfter == ownBefore and ownAfter > 0, "own scans are never purged")
 for _, scan in ipairs(SD(B):GetScans(nil)) do assert(scan.Scanner ~= "Quinn-Realm", "the index forgets Quinn") end
+assert(SD(B):Get().Remote["250"]["Alice-Realm"], "other scanners' points stay")
+SD(B):AddRemote(nil, "803", "Quinn-Realm", Pt(dayStart + 60, 5))
+SD(B):AddRemote(nil, "803", "Quinn-Realm", Pt(dayStart + 120, 6))
+local scanDataDB = SD(B).db
+SD(B).db = nil
+blB:CheckPurge()
+SD(B).db = scanDataDB
+assert(#B.popups == 1, "nothing is read or asked before the scan data is loaded")
+B.FireEvent("IGNORELIST_UPDATE")
+assert(#B.popups == 2 and B.popups[2][2] == 2, "new data from a blocked player asks again")
+B.SlashCmdList.AUCTIONITE("disable Blocklist.Players")
+local declined = blB.declined
+blB.declined = nil
+blB:CheckPurge()
+blB.declined = declined
+assert(#B.popups == 2, "with the component off nothing is asked")
+B.SlashCmdList.AUCTIONITE("enable Blocklist.Players")
+assert(#B.popups == 3, "turning the component on asks at once")
+B.SlashCmdList.AUCTIONITE("config Blocklist.Players.PurgeBlockedData off")
+B.SlashCmdList.AUCTIONITE("config Blocklist.Players.PurgeBlockedData on")
+assert(#B.popups == 4, "ticking the box again asks, even after a no")
+-- kept for a peer that logs in with blocked data stored
+local function Copy(t)
+   if type(t) ~= "table" then return t end
+   local c = {}
+   for k, v in pairs(t) do c[k] = Copy(v) end
+   return c
+end
+local blockedDB, blockedCFG = Copy(B.AuctioniteDB), Copy(B.AuctioniteCFG)
+assert(SD(B):DropScanner("Quinn-Realm") == 2, "DropScanner returns the points it removed")
+B.FireEvent("IGNORELIST_UPDATE")
+assert(#B.popups == 4, "nothing is asked when no blocked player has stored data")
+B.SlashCmdList.AUCTIONITE("config Blocklist.Players.PurgeBlockedData off")
 H.ignored = {}
 
 local function Timers(ex) local n = 0 for _ in pairs(ex.timers) do n = n + 1 end return n end
@@ -342,6 +409,24 @@ E.FireEvent("AUCTION_HOUSE_SHOW")
 H.Step(0)
 local exE = E.Auctionite.Module.Sync.Exchange
 assert(E.Auctionite.Module.Auctions.AH:GetHouseKey() == "Realm-Neutral" and exE.houseKey == "Realm-Horde")
+-- without AuctioniteBlocklist installed, Sync runs and blocks no one
+local noBlocklist = {}
+for _, addon in ipairs(addons) do
+   if addon.name ~= "AuctioniteBlocklist" then noBlocklist[#noBlocklist + 1] = addon end
+end
+local F = H.NewPeer("Fay", { files = files, addons = noBlocklist })
+F.FireEvent("AUCTION_HOUSE_SHOW")
+H.Step(0)
+H.ignored["Quinn"] = true
+assert(not F.Auctionite.Module.Blocklist and F.Auctionite.Module.Sync.Exchange.isEnabled
+   and F.Auctionite.Module.Sync.Exchange:IsBlocked("Quinn-Realm") == false, "Sync works without Blocklist")
+-- a player who logs in with blocked data stored is asked once AuctioniteAuctions has loaded
+local G = H.NewPeer("Gil", { files = files, addons = addons, db = blockedDB, cfg = blockedCFG })
+assert(#G.popups == 0 and not G.Auctionite.Module.Auctions, "nothing is asked before the scan data is loaded")
+G.FireEvent("AUCTION_HOUSE_SHOW")
+H.Step(0)
+assert(#G.popups == 1 and G.popups[1][2] == 2, "asked once AuctioniteAuctions has loaded")
+H.ignored = {}
 -- SHA-256: FIPS 180-4 test vectors and padding boundaries, with signed and unsigned bit results
 local function LoadSHA(bitlib)
    local ns, env = {}, setmetatable({ bit = bitlib }, { __index = _G })
