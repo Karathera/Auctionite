@@ -7,6 +7,10 @@ local DAY = 86400
 local WEEK = 7 * DAY
 local PRUNE_BATCH = 500
 local PRUNE_BUDGET_MS = 4
+-- WARN: points stay in the arrays for a day, then Prune packs them, whatever RawDays is. Arrays cost about 139
+-- bytes per point in game, so a raw week in arrays was most of the memory; a day keeps late points of today
+-- (a second scan, a relayed point) from unpacking the series.
+local SEAL_AGE = DAY
 
 local Enums = {
    ScanRetention = { Tiered = 1, All = 2 },
@@ -43,7 +47,7 @@ function ScanData:Get(houseKey)
 end
 
 ---------------------------------------------------------------------------
--- Series: one array per field, the same index in each is one point; points older than RawDays are in Packed
+-- Series: one array per field, the same index in each is one point; points older than a day are in Packed
 ---------------------------------------------------------------------------
 
 ScanData.PointFields = { "Time", "MinPrice", "MedianPrice", "Quantity", "Auctions" }
@@ -273,12 +277,12 @@ local function EachSeries(db, fn)
    end
 end
 
--- Thins a series and seals its points older than RawDays; rethin first unpacks the block so old packed points
--- move from daily to weekly.
+-- Thins a series and seals its points older than SEAL_AGE; rethin first unpacks the block so packed points are
+-- thinned to daily and weekly.
 function ScanData:Compact(series, rethin)
    if rethin then Unpack(series) end
    self:Thin(series)
-   return Seal(series, GetServerTime() - self.config.RawDays * DAY)
+   return Seal(series, GetServerTime() - SEAL_AGE)
 end
 
 -- WARN: series that get no new points are only thinned here, so a long history is pruned over several frames

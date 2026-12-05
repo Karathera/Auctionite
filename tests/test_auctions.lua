@@ -326,7 +326,7 @@ local prunePerf = pruner.Auctionite.Perf
 assert(prunePerf["Auctions.ScanData.Prune"].Count == 1 and prunePerf["Auctions.ScanData.PruneFrame"].Count == 2,
    "pruning is timed in total and per frame")
 
--- packed blocks: points older than RawDays as one string of base-36 differences per series
+-- packed blocks: points older than a day as one string of base-36 differences per series
 local B36, F36 = SD.ToB36, SD.FromB36
 for _, v in ipairs({ 0, 1, 35, 36, 1295, 1296, 2 ^ 32 - 1, 2 ^ 32, 2 ^ 32 + 5, 99999999999, 2 ^ 53 - 1 }) do
    assert(F36(B36(v)) == v and F36(B36(-v)) == -v, "base 36 round trip " .. v)
@@ -400,14 +400,15 @@ local weekly = { ["Week-Shared"] = { Local = { ["1"] = week }, Remote = {} } }
 local weeklyDB = { version = 2, ScanData = weekly, ThinnedAt = now - DAY }
 local _, weeklyModule = housePeer("Weekly", { projectID = 1, db = weeklyDB })
 local SD2 = weeklyModule.ScanData
-assert(week.Packed == block and #SD.SliceSeries(week).Time == 8 and weeklyDB.ThinnedAt == now - DAY,
+assert(week.Packed:sub(1, #block) == block and #SD.SliceSeries(week).Time == 8 and weeklyDB.ThinnedAt == now - DAY,
    "within a week of the last re-thin, packed points are not unpacked")
+assert(#week.Time == 2 and week.Time[1] == now - DAY, "Prune seals points older than a day, not RawDays")
 weeklyDB.ThinnedAt = now - 8 * DAY
 SD2:Prune()
 local times = SD.SliceSeries(week).Time
 assert(#times == 7 and times[1] == w + DAY + 1 and weeklyDB.ThinnedAt >= now,
    "a week later, packed points are re-thinned")
-assert(week.Packed and #week.Time == 3 and week.Time[1] == now - 8 * DAY, "and sealed again")
+assert(week.Packed and #week.Time == 2 and week.Time[1] == now - DAY, "and sealed again, keeping only the last day")
 SD2:SetConfig("DailyDays", 30)
 H.Run(1)
 times = SD.SliceSeries(week).Time
