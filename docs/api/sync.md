@@ -8,20 +8,30 @@ Load-on-demand; loads right after AuctioniteAuctions (`## Dependencies: Auctioni
 
 ### 1.1 Component Exchange (`Auctionite.Module.Sync.Exchange`)
 
-Toggleable (on); depends on `Auctions.ScanData`. Settings (`AuctioniteCFG.Sync.Exchange`): `Guild = true`, `Group = true`, `AnnounceInterval = 900`, `MaxSessions = 3`, `MaxQueue = 2000`, plus `Enabled`.
+Toggleable (on); depends on `Auctions.ScanData`. Settings (`AuctioniteCFG.Sync.Exchange`): `Guild = true`, `Group = true`, `AnnounceInterval = 900`, `MaxQueue = 2000` (queued scan transfers), `WindowDays = 7` (how far back scans are fetched; never past `ScanData` `RawDays`), `Classes = ""` (item classes to fetch, such as `"2,4.1"` for class 2 and subclass 1 of class 4; empty fetches every class), `MinItemLevel = 0`, plus `Enabled`. Subclass and item level narrow what is stored, never what is requested, because a copy is checked against the hash of the whole class; an item whose level the client does not know yet is kept.
+
+Exchange syncs the home house (`Exchange.houseKey`, from `AH:GetHomeHouseKey()` at enable) scan by scan:
+
+1. `Announce` sends the inventory on GUILD and PARTY/RAID: the player's own scans in the window with a hash per item class, then the scans held of other scanners without hashes.
+2. `OnInventory` keeps the hashes a scanner announced itself (`Exchange.heard`) and who holds which classes (`Exchange.holders`). Scans from the future are not heard.
+3. `WantMissing` (5 s after an inventory, and every 30 s) asks one holder per missing scan and class with a Want on the channel the holder announced on: the scanner first, else another holder of a whole copy. An unanswered want goes to another holder after 120 s.
+4. `OnWant` collects the wants addressed to the player for 3 s; `SendRequested` sends a scan two or more peers want once on the channel, else whispers it.
+5. `OnScan` gathers the points of a scan and class from any sender. `StoreScan` checks the whole copy against the scanner's hash, then stores the points under the scanner (`AddRemote`). A copy that does not match is dropped, and if one peer sent all of it, that peer is not asked again this session.
 
 | Member | Description |
 |---|---|
-| `Exchange:Announce()` | Queues a Hello on GUILD and PARTY/RAID as configured; returns whether anything was queued. |
+| `Exchange:Announce()` | Queues the inventory on GUILD and PARTY/RAID as configured; returns `false` when Sync is off or there is no guild or group. |
 | `Exchange:ScheduleAnnounce(delay)` | Announces after `delay` seconds; repeated calls merge. Does nothing while Exchange is disabled. |
 | `Exchange:PrintStatus()` | `/nite sync`. |
 | `Exchange:ScanData()` | `Auctionite.Module.Auctions.ScanData`. |
-| `Exchange:GetIndex()` | Checksum index of the home house's newest view (`Exchange.houseKey`, from `AH:GetHomeHouseKey()` at enable). Rebuilds `Exchange.view` (`ScanData:GetNewestAll`), the points Sync sends, when the index is stale. |
-| Timers | In debug mode: `Sync.Exchange.BuildIndex`, `Sync.Exchange.EncodeData`, `Sync.Exchange.OnData` (`/nite perf`). |
-| `Exchange.view` | `itemKey -> newest point` of the home house; Sync's own merges update it. Sync sends only these latest points, not the history. |
+| `Exchange:WindowStart()` | Server time of the oldest scan in the window: `min(WindowDays, RawDays)` days ago. |
+| `Exchange.ParseClasses(text)` | `{ [class] = true or { [subclass] = true } }` from the `Classes` setting, or `nil` for every class. |
+| `Exchange:WantsClass(class)`, `Exchange:KeepPoint(itemKey, class)` | The class filter for requests, and the subclass and item-level filter for storing. |
+| `Exchange:PickHolder(scanKey, scanner, class, count, previous?)` | The holder to ask: the scanner first unless it was `previous`, then others with `count` points by name; peers that sent a bad copy are skipped. |
 | `Exchange:CanSend()` | `false` in combat, in an instance, or during chat messaging lockdown. |
-| `Exchange.stats` | `{ Sent, Received, Merged }`. |
-| `Exchange.sessions`, `.control`, `.data`, `.pending`; `OnHello`, `OnLeaves`, `OnRequest`, `OnData`, `Pump`, `Enqueue`, `EnqueueData`, `OpenSession`, `HasSession`, `ActiveSessions`, `NextMessage` | Internal. |
+| `Exchange.stats` | `{ Sent, Received, Merged, Rejected }`: messages, points, points stored, copies rejected. |
+| Timers | In debug mode: `Sync.Exchange.HashScan` (own scan hashes, cached per scan, class and point count), `Sync.Exchange.EncodeScan`, `Sync.Exchange.VerifyScan` (`/nite perf`). |
+| `.heard`, `.holders`, `.wants`, `.complete`, `.incoming`, `.requests`, `.rejected`, `.control`, `.data`, `.pending`, `.hashes`; `OwnHash`, `BuildInventory`, `BroadcastChannels`, `HeldCount`, `ScheduleWants`, `Pump`, `Enqueue`, `EnqueueScan`, `NextMessage` | Internal. |
 
 | Command | Action |
 |---|---|
@@ -34,9 +44,7 @@ local Exchange = Auctionite.Module.Sync and Auctionite.Module.Sync.Exchange
 if Exchange and Exchange.isEnabled then Exchange:Announce() end
 ```
 
-The protocol library (`ns.Protocol`, private to the module): `Hash`, `LeafOf`, `EntryHash`, `ToBase36`, `FromBase36`, `IsValidKey`, `BuildIndex`, `EncodeHello`, `EncodeLeaves`, `EncodeRequest`, `EncodeData`, `Decode`, `Diff`.
-
-Version 3 messages (`P.ScanVersion = 3`), for the scan exchange; Exchange still sends version 2. Every message is `<code>3~<houseKey>~` followed by `~`-separated fields; numbers are `ScanData.ToB36` (0 written as nothing, `-` for negative), and names may hold anything but control characters and `~ ; , :` (`P.IsValidName`).
+The protocol library (`ns.Protocol`, private to the module), version 3 (`P.Version`; version 2 is not understood any more). Every message is `<code>3~<houseKey>~` followed by `~`-separated fields; numbers are `ScanData.ToB36` (0 written as nothing, `-` for negative), and names may hold anything but control characters and `~ ; , :` (`P.IsValidName`).
 
 | Message | Format | Decoded fields |
 |---|---|---|
@@ -44,6 +52,6 @@ Version 3 messages (`P.ScanVersion = 3`), for the scan exchange; Exchange still 
 | Want `W` | `holder~scanner~time,class,...;time` | `Holder`, `Scanner`, `Wants = { { Time, Classes } }`; `Classes` is `nil` for every class. |
 | Scan `S` | `scanner~time~class~itemKey,MinPrice,MedianPrice,Quantity,Auctions;...` | `Scanner`, `Time`, `Class`, `Points` (each with `ItemKey` and `Time`). Records carry no time; malformed records are dropped. |
 
-`P.ScanHash(houseKey, scanner, time, class, points)` is the checksum of one scan in one item class: SHA-256 over `houseKey~scanner~time~class~` and the records joined by `;`, sorted by item key, truncated to `P.HashBytes` (16) and written in base 64 without padding (`P.Base64`, 22 characters). `P.EncodeRecord(point)` gives one record; `P.EncodeInventory`, `P.EncodeWant` and `P.EncodeScan` return lists of messages of at most `P.MaxLength` bytes. A malformed message decodes to `nil`.
+`P.ScanHash(houseKey, scanner, time, class, points)` is the checksum of one scan in one item class: SHA-256 over `houseKey~scanner~time~class~` and the records joined by `;`, sorted by item key, truncated to `P.HashBytes` (16) and written in base 64 without padding (`P.Base64`, 22 characters). `P.EncodeRecord(point)` gives one record; `P.EncodeInventory`, `P.EncodeWant` and `P.EncodeScan` return lists of messages of at most `P.MaxLength` bytes. `P.Decode(text)` returns the decoded message, `{ Type, Version, House }` only for another version, or `nil` when malformed. `P.IsValidKey(itemKey)` checks an item key.
 
 The SHA-256 library (`ns.SHA256`, private to the module, FIPS 180-4 on WoW's `bit` library): `SHA256.New()` returns a hasher with `:Update(text)` (hashes whole 64-byte blocks, keeps the rest, returns the hasher, so a large input can be fed across frames) and `:Final()` (the 32-byte digest; the hasher cannot be used afterwards); `SHA256.Digest(text)` and `SHA256.Hex(text)` hash a whole string. Every sum is reduced mod 2^32, so the result does not depend on whether `bit` returns signed or unsigned numbers. `tests/harness.lua` provides a pure-Lua `bit` (`H.Bit(signed)`) for plain Lua 5.1.

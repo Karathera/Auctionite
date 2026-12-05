@@ -1,6 +1,7 @@
 -- Shared mock of the WoW API for plain Lua 5.1 tests; H.NewPeer(name, opts) loads the real addon files.
 local root = ROOT or ""
-H = { clock = 0, serverClock = 1700000000, bus = {}, peers = {}, sent = 0, itemClasses = {} }
+H = { clock = 0, serverClock = 1700000000, bus = {}, peers = {}, sent = 0, itemClasses = {}, itemSubclasses = {},
+   itemLevels = {} }
 
 -- Pure-Lua stand-in for WoW's bit library (plain Lua 5.1 has none). signed: results as signed 32-bit integers
 -- (Lua BitOp style), else unsigned; addon code must work with either.
@@ -157,11 +158,16 @@ function H.NewPeer(name, opts)
    env.UpdateAddOnMemoryUsage = function() env.memoryUpdated = (env.memoryUpdated or 0) + 1 end
    env.GetAddOnMemoryUsage = function(addon) return addon == "AuctioniteAuctions" and 2048 or 512 end
    env.GetServerTime = function() return H.serverClock + math.floor(H.clock) end
-   -- H.itemClasses[itemID]: the item class GetItemInfoInstant reports (default 7, Tradegoods); false for unknown
+   -- H.itemClasses[itemID]: the item class GetItemInfoInstant reports (default 7, Tradegoods); false for unknown.
+   -- H.itemSubclasses[itemID]: its subclass (default 0); H.itemLevels[itemID]: GetItemInfo's item level, or no data.
    env.GetItemInfoInstant = function(itemID)
       local class = H.itemClasses[itemID]
       if class == false then return nil end
-      return itemID, "", "", "", 0, class or 7, 0
+      return itemID, "", "", "", 0, class or 7, H.itemSubclasses[itemID] or 0
+   end
+   env.GetItemInfo = function(itemID)
+      local level = H.itemLevels[itemID]
+      if level then return "item", "link", 1, level end
    end
    -- opts.realm: the realm name (default Realm, "" on Forever); opts.realms: connected realms; opts.region
    local realm = opts.realm or "Realm"

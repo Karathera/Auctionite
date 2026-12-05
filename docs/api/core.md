@@ -628,7 +628,7 @@ Each saved variable has a positive integer `version` (currently `1`) and migrati
 | `Frame` | `Widgets = {}`, `Gallery = { Enabled }`, `Window = { Point, X, Y }` |
 | `Auctions` | `AH = {}`, `AuctionFrame = { HideBlizzardContent, Layout = { Left, Right, Top, Bottom }, Enabled }`, `Tabs = { Enabled }`, `Debug = { Enabled }`, `ScanData = { Retention, RawDays, DailyDays }` |
 | `Charts` | `Chart = { FontSize }` |
-| `Sync` | `Exchange = { Guild, Group, AnnounceInterval, MaxSessions, MaxQueue, Enabled }` |
+| `Sync` | `Exchange = { Guild, Group, AnnounceInterval, MaxQueue, WindowDays, Classes, MinItemLevel, Enabled }` |
 
 A module's group exists once the module has loaded at least once.
 

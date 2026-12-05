@@ -37,108 +37,211 @@ assert(not AH:IsOpen() and A.Auctionite:GetState("Auctions.AH.IsOpen") == false)
 local sc = H.serverClock
 
 local function SD(env) return env.Auctionite.Module.Auctions.ScanData end
-local function Fill(env, from, to, timeBase, priceBase)
+local function EX(env) return env.Auctionite.Module.Sync.Exchange end
+local house = "Realm-Shared"
+local log = {}
+local deliver = H.Deliver
+H.Deliver = function()
+   for _, m in ipairs(H.bus) do log[#log + 1] = m end
+   return deliver()
+end
+local function Now() return H.serverClock + math.floor(H.clock) end
+-- a scan: every item of one pass shares one Time; items 1 to 100 are class 2, the rest class 7
+for id = 1, 100 do H.itemClasses[id] = 2 end
+local function Scan(env, keys, time, priceBase)
    local sd = SD(env)
-   for i = from, to do
+   for _, key in ipairs(keys) do
+      local i = tonumber(key:match("^%d+"))
       local price = priceBase + i * 7
-      sd:AddLocal(nil, tostring(i), { Time = timeBase + i, MinPrice = price, MedianPrice = price + 3,
-         Quantity = i % 20 + 1, Auctions = i % 5 + 1 })
+      sd:AddLocal(nil, key, { Time = time, MinPrice = price, MedianPrice = price + 3, Quantity = i % 20 + 1,
+         Auctions = i % 5 + 1 })
    end
-   sd:NotifyUpdated(env.Auctionite.Module.Auctions.AH:GetHouseKey(), to - from + 1, "Scanner")
+   sd:NotifyUpdated(house, #keys, "Scanner")
 end
-local function Same(a, b)
-   local da, db = SD(a):GetNewestAll(), SD(b):GetNewestAll()
-   for k, v in pairs(da) do
-      local w = db[k]
-      if not w then return false end
-      for _, field in ipairs(SD(a).PointFields) do if w[field] ~= v[field] then return false end end
+local function Range(from, to)
+   local keys = {}
+   for i = from, to do keys[#keys + 1] = tostring(i) end
+   return keys
+end
+local function Holds(env, scanner, time) return #SD(env):GetScanPoints(nil, scanner, time) end
+local function RunUntil(seconds, done)
+   for _ = 1, seconds / 10 do
+      if done() then return true end
+      H.Run(10)
    end
-   for k in pairs(db) do if not da[k] then return false end end
-   return true
+   return done()
 end
-local function Count(env) local n = 0 for _ in pairs(SD(env):GetNewestAll()) do n = n + 1 end return n end
 
-Fill(A, 1, 1500, sc - 5000, 100)
-Fill(B, 1001, 2000, sc - 1000, 500)
-local elapsed = 0
-for _ = 1, 60 do H.Run(60); elapsed = elapsed + 60; if Same(A, B) and Same(B, C) then break end end
-print("converged after", elapsed, "s:", Count(A), Count(B), Count(C), "messages", H.sent)
-assert(Same(A, B) and Same(B, C))
-assert(A.Auctionite.Module.Sync.Exchange:GetIndex().count == Count(A), "index counts every entry")
-for _, label in ipairs({ "Sync.Exchange.BuildIndex", "Sync.Exchange.EncodeData", "Sync.Exchange.OnData" }) do
+-- every peer gets every scan, under its scanner; a scan two peers want goes out once on the guild channel
+local t1, t2 = sc - 3000, sc - 1000
+Scan(A, Range(1, 300), t1, 100)
+Scan(B, Range(201, 500), t2, 500)
+local sent0 = H.sent
+assert(RunUntil(600, function()
+   return Holds(B, "Alice-Realm", t1) == 300 and Holds(A, "Bob-Realm", t2) == 300 and Holds(C, "Alice-Realm", t1) == 300
+      and Holds(C, "Bob-Realm", t2) == 300
+end), "every peer holds every scan")
+print("scans converged after", math.floor(H.clock), "s, messages", H.sent - sent0)
+local a250 = SD(A):GetPoints(nil, "250")
+local b250 = SD(B):GetPoints(nil, "250", nil, nil, "Alice-Realm")
+for _, field in ipairs(SD(A).PointFields) do
+   assert(b250[field][1] == a250[field][1], "every point field crosses Sync: " .. field)
+end
+local houseA = SD(A):Get()
+for key, scanners in pairs(houseA.Remote) do assert(not scanners["Alice-Realm"], "own scans never go to Remote") end
+local function Messages(code, scanner, time, channel)
+   local n = 0
+   for _, m in ipairs(log) do
+      local prefix = code .. "3~" .. house .. "~" .. scanner .. "~" .. SD(A).ToB36(time)
+      if m.text:sub(1, #prefix) == prefix and m.channel == channel then
+         n = n + 1
+      end
+   end
+   return n
+end
+assert(Messages("S", "Alice-Realm", t1, "GUILD") > 0 and Messages("S", "Alice-Realm", t1, "WHISPER") == 0,
+   "Bob and Cara both wanted Alice's scan, so it went out once on the guild channel")
+for _, label in ipairs({ "Sync.Exchange.HashScan", "Sync.Exchange.EncodeScan", "Sync.Exchange.VerifyScan",
+                         "Auctions.ScanData.BuildScanIndex" }) do
    assert(A.Auctionite.Perf[label] and A.Auctionite.Perf[label].Count > 0, "debug mode times " .. label)
 end
 assert(next(B.Auctionite.Perf) == nil, "no timings recorded outside debug mode")
-local e = SD(A):GetNewest(nil, "1200")
-assert(e.Time == sc - 1000 + 1200 and e.MinPrice == 500 + 1200 * 7, "newest wins")
-assert(e.MedianPrice == e.MinPrice + 3 and e.Quantity == 1200 % 20 + 1 and e.Auctions == 1200 % 5 + 1,
-   "every point field crosses Sync")
--- provenance: received records never replace local scans and are kept per sender
-local houseA = SD(A):Get()
-local ownSeries, bobSeries = houseA.Local["1200"], houseA.Remote["1200"]["Bob-Realm"]
-assert(#ownSeries.Time == 1 and ownSeries.Time[1] == sc - 5000 + 1200, "Alice's own scan is kept")
-assert(bobSeries.Time[#bobSeries.Time] == e.Time and bobSeries.MinPrice[#bobSeries.Time] == e.MinPrice,
-   "Bob's newer point is kept under Bob")
-assert(not houseA.Local["1700"] and houseA.Remote["1700"]["Bob-Realm"], "received items go to Remote only")
+assert(EX(A).stats.Merged == 300 and EX(C).stats.Merged == 600, "stored points are counted")
+-- a reload forgets which copies passed their hash; the scan index still shows them held
+for _, env in ipairs({ A, B, C }) do env.wipe(EX(env).complete) end
+local logAt = #log
+H.Run(400)
+for i = logAt + 1, #log do
+   assert(not log[i].text:find("^W3~"), "a scan already held is not asked for again: " .. log[i].text)
+end
+
+-- provenance: received points never replace local scans and are kept per scanner
+local e = SD(A):GetNewest(nil, "250")
+local ownSeries, bobSeries = houseA.Local["250"], houseA.Remote["250"]["Bob-Realm"]
+assert(e.Time == t2 and #ownSeries.Time == 1 and ownSeries.Time[1] == t1, "Alice's own scan is kept")
+assert(bobSeries.Time[1] == t2 and bobSeries.MinPrice[1] == 500 + 250 * 7, "Bob's newer point is kept under Bob")
+assert(not houseA.Local["450"] and houseA.Remote["450"]["Bob-Realm"], "received items go to Remote only")
 assert(not SD(C):Get().Local["1"], "Cara scanned nothing, so her Local stays empty")
 local function Pt(t, p) return { Time = t, MinPrice = p, MedianPrice = p, Quantity = 1, Auctions = 1 } end
-local stored, newest = SD(A):AddRemote(nil, "1200", "Bob-Realm", e)
+local stored, newest = SD(A):AddRemote(nil, "250", "Bob-Realm", e)
 assert(not stored and not newest and #bobSeries.Time == 1, "a point already held is stored once")
-stored, newest = SD(A):AddRemote(nil, "1200", "Bob-Realm", Pt(e.Time - 60, 1))
+stored, newest = SD(A):AddRemote(nil, "250", "Bob-Realm", Pt(e.Time - 60, 1))
 assert(stored and not newest and #bobSeries.Time == 2 and bobSeries.Time[1] == e.Time - 60
    and bobSeries.MinPrice[2] == e.MinPrice, "an older point goes into its place in the history")
-assert(SD(A):GetNewest(nil, "1200").Time == e.Time, "the newest view keeps the latest point")
-stored, newest = SD(A):AddRemote(nil, "5", "Zed-Realm", Pt(sc - 6000, 1))
-assert(stored and not newest and houseA.Remote["5"]["Zed-Realm"], "an older point from a new sender is kept")
-assert(SD(A):GetNewest(nil, "5").Time == ownSeries.Time[1] - 1200 + 5, "but the newest view stays on the local scan")
+assert(SD(A):GetNewest(nil, "250").Time == e.Time, "the newest view keeps the latest point")
+stored, newest = SD(A):AddRemote(nil, "5", "Zed-Realm", Pt(t1 - 600, 1))
+assert(stored and not newest and houseA.Remote["5"]["Zed-Realm"], "an older point from a new scanner is kept")
+assert(SD(A):GetNewest(nil, "5").Time == t1, "but the newest view stays on the local scan")
 assert(not SD(A):AddRemote(nil, "5", "Zed-Realm", { Time = sc }), "a point missing fields is refused")
 assert(not pcall(SD(A).AddLocal, SD(A), nil, "5", { Time = sc }), "a local point missing fields is an error")
 assert(not SD(A):AddLocal(nil, "5", SD(A):GetNewest(nil, "5")), "a local point already held is stored once")
 houseA.Remote["5"] = nil
 table.remove(bobSeries.Time, 1) table.remove(bobSeries.MinPrice, 1) table.remove(bobSeries.MedianPrice, 1)
 table.remove(bobSeries.Quantity, 1) table.remove(bobSeries.Auctions, 1)
+SD(A):ApplyConfig()
 
+-- relay: Cara heard Alice's hash, Alice went away, so Cara takes Bob's copy
 C.SlashCmdList.AUCTIONITE("sync off")
-assert(not C.Auctionite.Module.Sync.Exchange.isEnabled and C.AuctioniteCFG.Sync.Exchange.Enabled == false)
-SD(A):AddLocal(nil, "99999", Pt(sc + math.floor(H.clock), 42))
-SD(A):NotifyUpdated("Realm-Shared", 1, "Scanner")
-H.Run(120)
-assert(SD(B):GetNewest(nil, "99999"), "reached Bob")
-assert(not SD(C):GetNewest(nil, "99999"), "Cara is off")
+local t3 = Now() - 10
+Scan(A, Range(1, 120), t3, 900)
+assert(RunUntil(300, function() return Holds(B, "Alice-Realm", t3) == 120 end), "Bob got Alice's new scan")
+assert(Holds(C, "Alice-Realm", t3) == 0, "Cara is off")
 C.SlashCmdList.AUCTIONITE("sync on")
-C.SlashCmdList.AUCTIONITE("sync now")
-H.Run(120)
-assert(SD(C):GetNewest(nil, "99999"), "Cara caught up after sync on")
-SD(B):AddLocal(nil, "88888", Pt(sc + math.floor(H.clock), 7))
-SD(B):NotifyUpdated("Realm-Shared", 1, "Scanner")
-H.Run(120)
-local got = SD(A):GetNewest(nil, "88888")
-local offered = A.Auctionite.Module.Sync.Exchange.view["88888"]
-assert(got and offered and offered.Time == got.Time and offered.MinPrice == 7,
-   "received points are offered on to others")
-assert(A.Auctionite.Module.Sync.Exchange.stats.Merged > 0, "stored records are counted")
--- points that differ in any one field have different checksums, so the difference is synced (Cara off, so
--- she cannot relay it)
-C.SlashCmdList.AUCTIONITE("sync off")
-local same = Pt(sc + math.floor(H.clock), 9)
-SD(A):AddLocal(nil, "66666", same)
-same.Auctions = 4
-SD(B):AddLocal(nil, "66666", same)
-SD(A):NotifyUpdated("Realm-Shared", 1, "Scanner")
-SD(B):NotifyUpdated("Realm-Shared", 1, "Scanner")
-H.Run(120)
-assert(SD(A):GetNewest(nil, "66666").Auctions == 4, "a point differing only in Auctions is synced")
-C.SlashCmdList.AUCTIONITE("sync on")
+EX(A):Announce()
+H.Run(3)
+assert(EX(C).heard["Alice-Realm~" .. t3], "Cara heard Alice's inventory")
+A.SlashCmdList.AUCTIONITE("sync off")
+EX(B):Announce()
+assert(RunUntil(400, function() return Holds(C, "Alice-Realm", t3) == 120 end), "Cara took the scan from Bob")
+assert(Messages("W", "Bob-Realm~Alice-Realm", t3, "GUILD") > 0, "after Alice did not answer, Cara asked Bob")
+A.SlashCmdList.AUCTIONITE("sync on")
+
+-- only the scanner's own hash lets a copy in; a bad copy is dropped and its sender not asked again
+local P = C.namespaces.AuctioniteSync.Protocol
+local exC = EX(C)
+local function Fire(env, text, channel, from) env.FireEvent("CHAT_MSG_ADDON", "AuctioniteSync", text, channel, from) end
+local zedTime = Now() - 100
+local zedPoints = {}
+for i = 1, 4 do
+   zedPoints[i] = { ItemKey = tostring(700 + i), Time = zedTime, MinPrice = 70 + i, MedianPrice = 71, Quantity = 1,
+      Auctions = 1 }
+end
+local zedHash = P.ScanHash(house, "Zed-Realm", zedTime, 7, zedPoints)
+local zedInventory = P.EncodeInventory(house, "Zed-Realm",
+   { { Time = zedTime, Classes = { [7] = 4 }, Hashes = { [7] = zedHash } } })[1]
+Fire(C, zedInventory, "GUILD", "Mallory-Realm")
+assert(not exC.heard["Zed-Realm~" .. zedTime] and exC.holders["Zed-Realm~" .. zedTime]["Mallory-Realm"],
+   "hashes from someone else than the scanner do not count; the sender becomes a holder")
+local forged = { unpack(zedPoints) }
+forged[2] = { ItemKey = "702", Time = zedTime, MinPrice = 1, MedianPrice = 71, Quantity = 1, Auctions = 1 }
+Fire(C, P.EncodeScan(house, "Zed-Realm", zedTime, 7, zedPoints)[1], "WHISPER", "Mallory-Realm")
+assert(Holds(C, "Zed-Realm", zedTime) == 0, "a scan whose scanner was never heard is dropped")
+Fire(C, zedInventory, "GUILD", "Zed-Realm")
+assert(exC.heard["Zed-Realm~" .. zedTime].Hashes[7] == zedHash, "the scanner's own inventory is heard")
+Fire(C, P.EncodeScan(house, "Zed-Realm", zedTime, 7, forged)[1], "WHISPER", "Mallory-Realm")
+assert(Holds(C, "Zed-Realm", zedTime) == 0 and exC.stats.Rejected == 1 and exC.rejected["Mallory-Realm"],
+   "a copy that does not match the scanner's hash is rejected")
+assert(exC:PickHolder("Zed-Realm~" .. zedTime, "Zed-Realm", 7, 4) == "Zed-Realm"
+   and exC:PickHolder("Zed-Realm~" .. zedTime, "Zed-Realm", 7, 4, "Zed-Realm") == "Zed-Realm",
+   "the rejected peer is not asked, even when the scanner did not answer")
+Fire(C, P.EncodeScan(house, "Zed-Realm", zedTime, 7, zedPoints)[1], "WHISPER", "Ned-Realm")
+assert(Holds(C, "Zed-Realm", zedTime) == 4, "a matching copy from anyone is stored under the scanner")
+Fire(C, P.EncodeScan(house, "Cara-Realm", zedTime, 7, zedPoints)[1], "WHISPER", "Ned-Realm")
+assert(Holds(C, "Cara-Realm", zedTime) == 0, "copies of one's own scans are not stored")
+Fire(C, P.EncodeInventory("Realm-Horde", "Xia-Realm",
+   { { Time = zedTime, Classes = { [7] = 4 }, Hashes = { [7] = zedHash } } })[1], "GUILD", "Xia-Realm")
+assert(not exC.heard["Xia-Realm~" .. zedTime], "messages for another house are ignored")
+Fire(C, P.EncodeInventory(house, "Zed-Realm",
+   { { Time = Now() + 3600, Classes = { [7] = 4 }, Hashes = { [7] = zedHash } } })[1], "GUILD", "Zed-Realm")
+assert(not exC.heard["Zed-Realm~" .. (Now() + 3600)], "a scan from the future is not heard")
+local yuriInventory = P.EncodeInventory(house, "Yuri-Realm",
+   { { Time = zedTime, Classes = { [7] = 4 }, Hashes = { [7] = zedHash } } })[1]
+Fire(C, yuriInventory, "OFFICER", "Yuri-Realm")
+assert(not exC.heard["Yuri-Realm~" .. zedTime], "messages on other channels are ignored")
+C.SlashCmdList.AUCTIONITE("config Sync.Exchange.Guild off")
+Fire(C, yuriInventory, "GUILD", "Yuri-Realm")
+assert(not exC.heard["Yuri-Realm~" .. zedTime], "the guild channel can be turned off")
+C.SlashCmdList.AUCTIONITE("config Sync.Exchange.Guild on")
+
+-- filters: class and subclass are requested whole and narrowed when stored, with the minimum item level
+for id = 9001, 9006 do H.itemClasses[id], H.itemSubclasses[id] = 2, 3 end
+H.itemSubclasses[9003], H.itemClasses[9004], H.itemLevels[9005] = 1, 7, 200
+C.SlashCmdList.AUCTIONITE("config Sync.Exchange.Classes 2.3")
+C.SlashCmdList.AUCTIONITE("config Sync.Exchange.MinItemLevel 100")
+local t5 = Now() - 5
+Scan(A, { "9001:150", "9002:50", "9003:150", "9004:150", "9005", "9006" }, t5, 10)
+assert(RunUntil(300, function() return Holds(B, "Alice-Realm", t5) == 6 and Holds(C, "Alice-Realm", t5) > 0 end),
+   "Bob and Cara got the filtered scan")
+local cKeys = {}
+for _, point in ipairs(SD(C):GetScanPoints(nil, "Alice-Realm", t5)) do cKeys[#cKeys + 1] = point.ItemKey end
+assert(table.concat(cKeys, " ") == "9001:150 9005 9006",
+   "Cara keeps class 2.3 at item level 100 or more, and items whose level is unknown")
+local cWant
+for _, m in ipairs(log) do
+   if m.from == "Cara" and m.text:find("~" .. SD(A).ToB36(t5), 1, true) then cWant = m.text end
+end
+assert(cWant == "W3~" .. house .. "~Alice-Realm~Alice-Realm~" .. SD(A).ToB36(t5) .. ",2",
+   "Cara asked Alice for class 2 only")
+C.SlashCmdList.AUCTIONITE("config reset Sync.Exchange")
+assert(EX(C).config.Classes == "" and EX(C).config.MinItemLevel == 0, "filters reset")
+assert(EX(A).ParseClasses("2, 4.1,4.3,x") [2] == true and EX(A).ParseClasses("4.1,4.3")[4][3]
+   and EX(A).ParseClasses(" ") == nil, "class list parsing")
+
+-- the window: a scan older than WindowDays is not fetched
+B.SlashCmdList.AUCTIONITE("config Sync.Exchange.WindowDays 1")
+local t6 = Now() - 2 * 86400
+Scan(A, Range(1, 3), t6, 5)
+EX(A):Announce()
+assert(RunUntil(200, function() return Holds(C, "Alice-Realm", t6) == 3 end), "Cara fetched the two-day-old scan")
+assert(Holds(B, "Alice-Realm", t6) == 0, "Bob's one-day window leaves it out")
+B.SlashCmdList.AUCTIONITE("config Sync.Exchange.WindowDays 7")
 
 local function Timers(ex) local n = 0 for _ in pairs(ex.timers) do n = n + 1 end return n end
-local exA = A.Auctionite.Module.Sync.Exchange
+local exA = EX(A)
 H.Run(120)
 local before = Timers(exA)
 exA:ScheduleAnnounce(5); exA:ScheduleAnnounce(5)
 assert(Timers(exA) == before + 1, "a pending announce is not scheduled twice")
-
-C.FireEvent("CHAT_MSG_ADDON", "AuctioniteSync", "D2~Realm-Shared~00~zzz,zzzzzzz,1,1,1,1", "WHISPER", "Mallory-Realm")
-assert(not SD(C):GetNewest(nil, "zzz"))
 
 -- /nite show loads AuctioniteFrame on demand in a fresh session
 local D = H.NewPeer("Dan", { files = files, addons = addons })
@@ -151,45 +254,6 @@ for _, n in ipairs(D.UISpecialFrames) do if n == "AuctioniteWindow" then escape 
 assert(escape, "Escape closes the window")
 assert(D.AuctioniteEventFrame, "core event frame is named")
 assert(A.Auctionite.Module.Auctions.AuctionFrame.frame.name == nil, "Auction House overlay stays unnamed")
--- only messages and updates for the same house are handled
-local exB = B.Auctionite.Module.Sync.Exchange
-local sums = string.rep("ffffffff", 16)
-B.FireEvent("CHAT_MSG_ADDON", "AuctioniteSync", "H2~Realm-Horde~" .. sums, "GUILD", "Zed-Realm")
-assert(not exB:HasSession("Zed-Realm"), "a Hello for another house is ignored")
-B.FireEvent("CHAT_MSG_ADDON", "AuctioniteSync", "H2~Realm-Shared~" .. sums, "GUILD", "Zed-Realm")
-assert(exB:HasSession("Zed-Realm"), "a Hello for the same house opens a session")
--- data records carry every point field in ScanData.PointFields order, in base 36
-local function Leaf(key)
-   local h = 5381
-   for i = 1, #key do h = (h * 33 + key:byte(i)) % 4294967296 end
-   return h % 256
-end
-local function Data(key, record) return ("D2~Realm-Shared~%02x~%s,%s"):format(Leaf(key), key, record) end
-local function B36(n)
-   local out = ""
-   while n > 0 do
-      local d = n % 36
-      out = ("0123456789abcdefghijklmnopqrstuvwxyz"):sub(d + 1, d + 1) .. out
-      n = (n - d) / 36
-   end
-   return out
-end
-local now36 = B36(sc)
-B.FireEvent("CHAT_MSG_ADDON", "AuctioniteSync", Data("77777", now36 .. ",a,b,c,d"), "WHISPER", "Zed-Realm")
-local zed = SD(B):Get().Remote["77777"]["Zed-Realm"]
-assert(zed.Time[1] == sc and zed.MinPrice[1] == 10 and zed.MedianPrice[1] == 11
-   and zed.Quantity[1] == 12 and zed.Auctions[1] == 13, "a data record fills every point field")
-B.FireEvent("CHAT_MSG_ADDON", "AuctioniteSync", Data("77778", now36 .. ",a,b,c"), "WHISPER", "Zed-Realm")
-B.FireEvent("CHAT_MSG_ADDON", "AuctioniteSync", Data("77779", now36 .. ",a,b,c,d,e"), "WHISPER", "Zed-Realm")
-B.FireEvent("CHAT_MSG_ADDON", "AuctioniteSync", Data("77780", now36 .. ",a,,c,d"), "WHISPER", "Zed-Realm")
-assert(not SD(B):Get().Remote["77778"] and not SD(B):Get().Remote["77779"] and not SD(B):Get().Remote["77780"],
-   "records with missing, extra or empty fields are dropped")
-exB:GetIndex()
-B.Auctionite:SendMessage("ScanDataUpdated", "Realm-Horde", 1, "Scanner")
-assert(not exB.indexDirty, "an update of another house leaves the index alone")
-B.Auctionite:SendMessage("ScanDataUpdated", "Realm-Shared", 1, "Scanner")
-assert(exB.indexDirty, "an update of the same house marks the index")
-
 -- Sync exchanges the player's home house, also after a visit to a neutral house
 assert(exA.houseKey == "Realm-Shared", "one shared house on Mainline")
 local E = H.NewPeer("Eve",
@@ -321,8 +385,8 @@ local partial = P.Decode("S3~" .. house3 .. "~" .. scanner3 .. "~1~~5,1,1,1,1;6,
 assert(#partial.Points == 1 and partial.Points[1].ItemKey == "5", "malformed records are dropped")
 assert(P.IsValidName("Kara Il-") and P.IsValidName("Ælfrida-Kel'Thuzad") and not P.IsValidName("a,b")
    and not P.IsValidName(""), "names allow anything but separators")
-local v2 = P.Decode("H2~" .. house3 .. "~" .. ("0"):rep(128))
-assert(v2 and v2.Version == 2 and v2.BucketSums, "version 2 messages still decode")
-assert(P.Decode("I2~" .. house3 .. "~x").Scanner == nil, "a scan message under version 2 is not parsed")
+assert(P.Decode("H2~" .. house3 .. "~" .. ("0"):rep(128)) == nil, "version 2 messages are not understood")
+local other = P.Decode("I4~" .. house3 .. "~x")
+assert(other.Version == 4 and other.Scanner == nil, "a message of another version is not parsed")
 
 print("sync tests passed")
