@@ -581,40 +581,49 @@ def switch_text(component):
 # Pages
 # ---------------------------------------------------------------------------
 
+def legend_diagram(body, legend, styles):
+    """Mermaid block: the legend as a column on an edge, everything else in a borderless wrapper, so the layout
+    cannot place the legend among the nodes."""
+    lines = ["```mermaid", "flowchart TD", "    subgraph Legend", "        direction TB"]
+    lines += [f"        L{i}{entry}" for i, entry in enumerate(legend, 1)]
+    if len(legend) > 1:
+        lines.append("        " + " ~~~ ".join(f"L{i}" for i in range(1, len(legend) + 1)))
+    lines += ["    end", '    subgraph Main[" "]']
+    lines += ["        " + line for line in body]
+    lines += ["    end"] + ["    " + line for line in styles]
+    lines += ["    style Legend fill:none", "    style Main fill:none,stroke:none", "```"]
+    return lines
+
+
 def component_diagram(module, modules):
     by_name = {f"{m.name}.{c.name}" for m in modules for c in m.components}
-    lines = ["```mermaid", "flowchart TD", f'    subgraph M["{module.addon}"]']
+    lines = [f'subgraph M["{module.addon}"]']
     for c in module.components:
         shape = '(["%s"]):::toggle' if c.opts.fields.get("toggleable") else '["%s"]:::fixed'
-        lines.append(f"        C_{mermaid_id(c.name)}{shape % c.name}")
-    lines.append("    end")
+        lines.append(f"    C_{mermaid_id(c.name)}{shape % c.name}")
+    lines.append("end")
     external, arrows = [], []
     for c in module.components:
         deps = c.opts.fields.get("deps")
         for dep in (deps.items if isinstance(deps, Table) else []):
             full = dep if "." in dep else f"{module.name}.{dep}"
             if full.split(".")[0] == module.name and full in by_name:
-                arrows.append(f"    C_{mermaid_id(full.split('.')[1])} --> C_{mermaid_id(c.name)}")
+                arrows.append(f"C_{mermaid_id(full.split('.')[1])} --> C_{mermaid_id(c.name)}")
             else:
                 if full not in external:
                     external.append(full)
-                arrows.append(f"    X_{mermaid_id(full)} --> C_{mermaid_id(c.name)}")
+                arrows.append(f"X_{mermaid_id(full)} --> C_{mermaid_id(c.name)}")
     for full in external:
-        lines.append(f'    X_{mermaid_id(full)}[["{full}"]]:::external')
+        lines.append(f'X_{mermaid_id(full)}[["{full}"]]:::external')
     lines += arrows
-    lines += ["    subgraph Legend",
-              '        L1["always-on component"]:::fixed',
-              '        L2(["toggleable component"]):::toggle']
+    legend = ['["always-on component"]:::fixed', '(["toggleable component"]):::toggle']
     if external:
-        lines.append('        L3[["component of another module"]]:::external')
-    lines += ["    end",
-              "    classDef fixed fill:#56B4E9,stroke:#000,color:#000",
-              "    classDef toggle fill:#E69F00,stroke:#000,color:#000",
-              "    classDef external fill:#DDDDDD,stroke:#000,color:#000,stroke-dasharray:5 5",
-              "    style M fill:none",
-              "    style Legend fill:none",
-              "```"]
-    return lines
+        legend.append('[["component of another module"]]:::external')
+    styles = ["classDef fixed fill:#56B4E9,stroke:#000,color:#000",
+              "classDef toggle fill:#E69F00,stroke:#000,color:#000",
+              "classDef external fill:#DDDDDD,stroke:#000,color:#000,stroke-dasharray:5 5",
+              "style M fill:none"]
+    return legend_diagram(lines, legend, styles)
 
 
 def file_events(lua):
@@ -823,38 +832,33 @@ def overview(modules, enums, commands):
     for m in modules:
         name = m.addon if m.is_core else f"[{m.addon}]({os.path.basename(m.page)})"
         lines.append(f"- **{name}:** {load_text(m)}.")
-    lines += ["", "```mermaid", "flowchart TD"]
-    triggers = {}
+    lines.append("")
+    body, triggers = [], {}
     for m in modules:
         shape = '{{"%s"}}:::core' if m.is_core else '["%s"]:::module'
-        lines.append(f"    {mermaid_id(m.addon)}{shape % m.addon}")
+        body.append(f"{mermaid_id(m.addon)}{shape % m.addon}")
         for trigger in m.toc_list("X-Auctionite-LoadOn"):
             triggers.setdefault(trigger, []).append(m)
     for trigger in triggers:
         if re.fullmatch(r"[A-Z][A-Z0-9_]+", trigger):
-            lines.append(f'    T_{mermaid_id(trigger)}(("{trigger}")):::event')
+            body.append(f'T_{mermaid_id(trigger)}(["{trigger}"]):::event')
         else:
-            lines.append(f'    T_{mermaid_id(trigger)}[/"{trigger}"/]:::addon')
+            body.append(f'T_{mermaid_id(trigger)}[/"{trigger}"/]:::addon')
     known = {m.addon for m in modules}
     for m in modules:
         for dep in m.toc_list("Dependencies"):
             if dep in known:
-                lines.append(f"    {mermaid_id(dep)} --> {mermaid_id(m.addon)}")
+                body.append(f"{mermaid_id(dep)} --> {mermaid_id(m.addon)}")
     for trigger, targets in triggers.items():
         for m in targets:
-            lines.append(f"    T_{mermaid_id(trigger)} -. loads .-> {mermaid_id(m.addon)}")
-    lines += ["    subgraph Legend",
-              '        L1{{"core addon"}}:::core',
-              '        L2["module"]:::module',
-              '        L3(("game event")):::event',
-              '        L4[/"addon loaded"/]:::addon',
-              "    end",
-              "    classDef core fill:#0072B2,stroke:#0072B2,color:#fff",
-              "    classDef module fill:#56B4E9,stroke:#000,color:#000",
-              "    classDef event fill:#009E73,stroke:#000,color:#000",
-              "    classDef addon fill:#F0E442,stroke:#000,color:#000",
-              "    style Legend fill:none",
-              "```", ""]
+            body.append(f"T_{mermaid_id(trigger)} -. loads .-> {mermaid_id(m.addon)}")
+    legend = ['{{"core addon"}}:::core', '["module"]:::module', '(["game event"]):::event',
+              '[/"addon loaded"/]:::addon']
+    styles = ["classDef core fill:#0072B2,stroke:#0072B2,color:#fff",
+              "classDef module fill:#56B4E9,stroke:#000,color:#000",
+              "classDef event fill:#009E73,stroke:#000,color:#000",
+              "classDef addon fill:#F0E442,stroke:#000,color:#000"]
+    lines += legend_diagram(body, legend, styles) + [""]
     lines += ["## Enums", "", "Every `Enums` table passed to `AddEnums`, in load order.", "",
               "| Enum | Values | Defined in |", "|---|---|---|"]
     for name, pairs, lua in enums:
