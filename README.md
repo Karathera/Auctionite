@@ -60,13 +60,18 @@ The MoP Classic Interface number is not verified against a client.
 
 Functional tests, run by hand in each client with the steps logged. $\color{#009E73}{\checkmark}$ passed in game, – implemented but not tested, $\color{#D55E00}{\times}$ not available on that client.
 
-| Client | Detection | Houses | Items | Overlay | Packing | Hashing | Ignore | Blocklist | Icons | Sync |
-|---|:-:|:-:|:-:|:-:|:-:|:-:|:-:|:-:|:-:|:-:|
-| Retail | $\color{#009E73}{\checkmark}$ | $\color{#009E73}{\checkmark}$ | – | – | – | – | $\color{#009E73}{\checkmark}$ | – | $\color{#009E73}{\checkmark}$ | – |
-| WoW Forever | $\color{#009E73}{\checkmark}$ | $\color{#009E73}{\checkmark}$ | $\color{#009E73}{\checkmark}$ | $\color{#009E73}{\checkmark}$ | $\color{#009E73}{\checkmark}$ | $\color{#009E73}{\checkmark}$ | $\color{#009E73}{\checkmark}$ | $\color{#009E73}{\checkmark}$ | – | – |
-| TBC Anniversary | $\color{#009E73}{\checkmark}$ | $\color{#009E73}{\checkmark}$ | $\color{#009E73}{\checkmark}$ | $\color{#D55E00}{\times}$ | – | – | $\color{#009E73}{\checkmark}$ | – | – | – |
-| MoP Classic | $\color{#009E73}{\checkmark}$ | – | – | – | – | – | – | – | – | – |
-| Classic Era | $\color{#009E73}{\checkmark}$ | – | – | $\color{#D55E00}{\times}$ | – | – | – | – | – | – |
+| Feature | Retail | WoW Forever | TBC Anniversary | MoP Classic | Classic Era |
+|---|:-:|:-:|:-:|:-:|:-:|
+| Detection | $\color{#009E73}{\checkmark}$ | $\color{#009E73}{\checkmark}$ | $\color{#009E73}{\checkmark}$ | $\color{#009E73}{\checkmark}$ | $\color{#009E73}{\checkmark}$ |
+| Houses | $\color{#009E73}{\checkmark}$ | $\color{#009E73}{\checkmark}$ | $\color{#009E73}{\checkmark}$ | – | – |
+| Items | – | $\color{#009E73}{\checkmark}$ | $\color{#009E73}{\checkmark}$ | – | – |
+| Overlay | – | $\color{#009E73}{\checkmark}$ | $\color{#D55E00}{\times}$ | – | $\color{#D55E00}{\times}$ |
+| Packing | – | $\color{#009E73}{\checkmark}$ | – | – | – |
+| Hashing | – | $\color{#009E73}{\checkmark}$ | – | – | – |
+| Ignore | $\color{#009E73}{\checkmark}$ | $\color{#009E73}{\checkmark}$ | $\color{#009E73}{\checkmark}$ | – | – |
+| Blocklist | – | $\color{#009E73}{\checkmark}$ | – | – | – |
+| Icons | $\color{#009E73}{\checkmark}$ | – | – | – | – |
+| Sync | – | – | – | – | – |
 
 The Legacy backend (TBC Anniversary, Classic Era) is not written yet, so those clients have no overlay.
 
