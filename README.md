@@ -8,6 +8,16 @@ It hooks Blizzard's Auction House window, wraps the Auction House API, stores sc
 
 Status: in development (0.5.4). The Auction House tabs are empty containers, and scanning, price statistics and price normalization are not written yet.
 
+## Contents
+
+- [Commands](#commands)
+- [Modules](#modules)
+- [Installation](#installation)
+    - [Supported clients](#supported-clients)
+- [Tested in game](#tested-in-game)
+- [Development](#development)
+- [License](#license)
+
 ## Commands
 
 `/nite help` lists every command. The main ones:
