@@ -48,7 +48,7 @@ local INCOMING_TIMEOUT = 300
 local SCAN_POINTS_FACTOR = 1.5
 local MIN_SCAN_POINTS    = 50000
 -- WARN: SHA-256 over a 7,000-point scan took about 336 ms in one frame on Forever (in game, 2026-12-05), a freeze
--- the player feels. Hashing runs in a queue instead, about HASH_BUDGET_MS per frame and at most HASH_BATCH records,
+-- the player feels. Hashing runs in a queue instead, about HASH_BUDGET_MS per frame and at most HASH_BATCH item keys,
 -- so a frame stays short even when the clock shows no time passing.
 local HASH_BUDGET_MS = 4
 local HASH_BATCH     = 200
@@ -396,9 +396,9 @@ end
 -- Hashing, spread over frames
 ---------------------------------------------------------------------------
 
--- Queues one scan class to hash. load() returns its points in item key order and runs when the job reaches the
--- front, so reading and sorting are spread over frames too; done(self, hash, points, ms, frames) runs once all
--- are hashed.
+-- Queues one scan class to hash. load() runs when the job reaches the front and returns the sorted item keys to
+-- read and read(itemKey), which gives the point there or nil; points are read and hashed a few keys per frame.
+-- done(self, hash, points, ms, frames) runs once all keys are read.
 function Exchange:QueueHash(label, scanHash, load, done)
    self.hashJobs[#self.hashJobs + 1] = { Label = label, ScanHash = scanHash, Load = load, Done = done, Next = 1 }
    self:ScheduleHashStep()
@@ -421,15 +421,20 @@ function Exchange:HashStep()
          touched = job
          job.Frames = (job.Frames or 0) + 1
       end
-      if not job.Points then
+      if not job.Keys then
          job.Timer = nite:StartTimer(job.Label)
-         job.Points = job.Load()
+         job.Keys, job.Read = job.Load()
+         job.Points = {}
       end
-      local point = job.Points[job.Next]
-      if point then
-         job.ScanHash:Add(point)
+      local itemKey = job.Keys[job.Next]
+      if itemKey then
          job.Next = job.Next + 1
          records = records + 1
+         local point = job.Read(itemKey)
+         if point then
+            job.ScanHash:Add(point)
+            job.Points[#job.Points + 1] = point
+         end
       else
          table.remove(self.hashJobs, 1)
          local hash = job.ScanHash:Final()
@@ -451,7 +456,12 @@ function Exchange:OwnHash(time, class, count)
    local houseKey, name = self.houseKey, ScanName(self.playerName, time)
    Log("hashing own scan %s class %s (%d points)", name, class, count)
    self:QueueHash("Sync.Exchange.HashScan", P.NewScanHash(houseKey, self.playerName, time, class),
-      function() return self:ScanData():GetScanPoints(houseKey, nil, time, class) end,
+      function()
+         local sd = self:ScanData()
+         return sd:GetScanKeys(houseKey, nil, class), function(itemKey)
+            return sd:GetScanPoint(houseKey, nil, itemKey, time)
+         end
+      end,
       function(_, result, _, ms, frames)
          Log("hashed own scan %s class %s in %.0f ms over %d frames", name, class, ms, frames)
          self.hashingOwn[key] = nil
@@ -781,10 +791,10 @@ function Exchange:VerifyScan(heard, class, incoming)
    Log("checking the hash of %s class %s", ScanName(heard.Scanner, heard.Time), class)
    self:QueueHash("Sync.Exchange.VerifyScan", P.NewScanHash(self.houseKey, heard.Scanner, heard.Time, class),
       function()
-         local points = {}
-         for _, point in pairs(incoming.Points) do points[#points + 1] = point end
-         table.sort(points, function(a, b) return a.ItemKey < b.ItemKey end)
-         return points
+         local keys = {}
+         for itemKey in pairs(incoming.Points) do keys[#keys + 1] = itemKey end
+         table.sort(keys)
+         return keys, function(itemKey) return incoming.Points[itemKey] end
       end,
       function(_, hash, points, ms, frames)
          self.verifying[classKey] = nil

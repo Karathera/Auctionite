@@ -507,26 +507,57 @@ function ScanData:GetScans(houseKey, from)
    return scans
 end
 
+-- The item keys holding points of one source (scanner nil for Local) in one item class (nil for all), sorted.
+-- With GetScanPoint, a scan can be read in parts.
+function ScanData:GetScanKeys(houseKey, scanner, class)
+   local house = self:Get(houseKey)
+   local keys = {}
+   local function Take(itemKey)
+      if not class or ScanData.ItemClass(itemKey) == class then keys[#keys + 1] = itemKey end
+   end
+   if scanner then
+      for itemKey, scanners in pairs(house.Remote) do
+         if scanners[scanner] then Take(itemKey) end
+      end
+   else
+      for itemKey in pairs(house.Local) do Take(itemKey) end
+   end
+   table.sort(keys)
+   return keys
+end
+
+-- The point of one scan (scanner nil for Local) at one item key, carrying its ItemKey; nil when the scan has none
+-- there.
+-- WARN: in game, allocation is what a read costs (garbage collection over the whole heap), so a point in the
+-- arrays is read without building a slice.
+function ScanData:GetScanPoint(houseKey, scanner, itemKey, time)
+   local house = self:Get(houseKey)
+   local series
+   if scanner then
+      series = house.Remote[itemKey] and house.Remote[itemKey][scanner]
+   else
+      series = house.Local[itemKey]
+   end
+   if not series then return nil end
+   local times, point = series.Time, nil
+   if series.Packed and time < times[1] then
+      local slice = ScanData.SliceSeries(series, time, time)
+      point = ScanData.GetPoint(slice, 1)
+   else
+      local i = FirstAtOrAfter(times, time)
+      if times[i] == time then point = ScanData.GetPoint(series, i) end
+   end
+   if point then point.ItemKey = itemKey end
+   return point
+end
+
 -- The points of one scan (scanner nil for Local) in one item class (nil for all), sorted by item key; each point
 -- carries its ItemKey.
 function ScanData:GetScanPoints(houseKey, scanner, time, class)
-   local house = self:Get(houseKey)
    local points = {}
-   local function Take(itemKey, series)
-      if not series or (class and ScanData.ItemClass(itemKey) ~= class) then return end
-      local slice = ScanData.SliceSeries(series, time, time)
-      if slice.Time[1] then
-         local point = ScanData.GetPoint(slice, 1)
-         point.ItemKey = itemKey
-         points[#points + 1] = point
-      end
+   for _, itemKey in ipairs(self:GetScanKeys(houseKey, scanner, class)) do
+      points[#points + 1] = self:GetScanPoint(houseKey, scanner, itemKey, time)
    end
-   if scanner then
-      for itemKey, scanners in pairs(house.Remote) do Take(itemKey, scanners[scanner]) end
-   else
-      for itemKey, series in pairs(house.Local) do Take(itemKey, series) end
-   end
-   table.sort(points, function(a, b) return a.ItemKey < b.ItemKey end)
    return points
 end
 

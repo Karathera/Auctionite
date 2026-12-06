@@ -1929,6 +1929,8 @@ Local["15550:0:693"] = {
 | `ScanData:GetScanIndex(houseKey)` | The house's scan index `{ [source] = { [Time] = { [class] = points } } }`, where `source` is `""` for `Local` or a scanner name. Built on first use from the points younger than `RawDays`; timed as `Auctions.ScanData.BuildScanIndex`. Callers must not change it. |
 | `ScanData:IndexPoint(houseKey, scanner, itemKey, time)` | Counts a stored point in the index if the index is built (`scanner` `nil` for `Local`). Called by `AddLocal` and `AddRemote`. |
 | `ScanData:GetScans(houseKey, from?)` | New tables `{ Scanner, Time, Classes = { [class] = points } }` for the scans with `Time` at or after `from`, newest first, `Local` (`Scanner` `nil`) before scanners at the same `Time`, then by name. |
+| `ScanData:GetScanKeys(houseKey, scanner, class?)` | The item keys holding points of one source (`scanner` `nil` for `Local`) in one item class, or every class without `class`, sorted. |
+| `ScanData:GetScanPoint(houseKey, scanner, itemKey, time)` | The point of one scan at one item key, with `ItemKey`, or `nil`. Reads packed points too. With `GetScanKeys`, a scan can be read over several frames. |
 | `ScanData:GetScanPoints(houseKey, scanner, time, class?)` | The points of one scan (`scanner` `nil` for `Local`) in one item class, or every class without `class`, sorted by item key. Each point is a table with every field plus `ItemKey`. Reads packed points too. |
 | `ScanData:NotifyUpdated(houseKey, count, source?)` | Sends `ScanDataUpdated` once per batch. |
 

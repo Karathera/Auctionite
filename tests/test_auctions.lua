@@ -505,6 +505,17 @@ assert(#points == 3 and points[1].MinPrice == 11 and points[3].ItemKey == "104",
 local scanHouse = SD3:Get()
 SD.SealSeries(scanHouse.Local["101"], now - 600)
 assert(SD3:GetScanPoints(nil, nil, t1, 0)[1].MinPrice == 10, "scan points are read from packed series too")
+local function Joined(keys) return table.concat(keys, " ") end
+assert(Joined(SD3:GetScanKeys(nil, nil)) == "101 102 103:0:5" and Joined(SD3:GetScanKeys(nil, nil, 0)) == "101 102"
+   and Joined(SD3:GetScanKeys(nil, "Bob-Realm")) == "101 102 104" and #SD3:GetScanKeys(nil, "Zed-Realm") == 0,
+   "scan keys per source and class, sorted")
+local packedPoint, arrayPoint = SD3:GetScanPoint(nil, nil, "101", t1), SD3:GetScanPoint(nil, nil, "101", t2)
+assert(packedPoint.MinPrice == 10 and packedPoint.ItemKey == "101" and arrayPoint.MinPrice == 12
+   and arrayPoint.ItemKey == "101", "one scan point from the packed block or the arrays, with its item key")
+assert(not SD3:GetScanPoint(nil, nil, "101", t1 + 1) and not SD3:GetScanPoint(nil, nil, "101", t2 - 1)
+   and not SD3:GetScanPoint(nil, nil, "101", t2 + 1) and not SD3:GetScanPoint(nil, nil, "102", t2)
+   and not SD3:GetScanPoint(nil, "Zed-Realm", "101", t1) and not SD3:GetScanPoint(nil, nil, "105", t1),
+   "no scan point at another time, item key or source")
 SD3:SetConfig("RawDays", 10)
 scans = SD3:GetScans(nil)
 assert(#scans == 4 and scans[4].Time == now - 8 * DAY, "a retention change rebuilds the index from packed points")
