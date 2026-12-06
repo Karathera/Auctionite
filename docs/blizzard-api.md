@@ -12,85 +12,85 @@ Every Blizzard API, template, event and global string the addon code names, as l
 |---|---|---|---|---|---|---|
 | `ACCEPT` | ✕ | ✕ | ✕ | ✕ | ✕ | `AuctioniteFrame/Widgets.lua` |
 | `AuctionCategories` | ✓ | ✓ | ✓ | ✓ | ✓ | `AuctioniteAuctions/AH.lua` |
-| `AUCTION_DURATION_ONE` | ✕ | ✕ | ✕ | ✕ | ✕ |  |
-| `AUCTION_DURATION_THREE` | ✕ | ✕ | ✕ | ✕ | ✕ |  |
-| `AUCTION_DURATION_TWO` | ✕ | ✕ | ✕ | ✕ | ✕ |  |
+| `AUCTION_DURATION_ONE` | ✕ | ✕ | ✕ | ✕ | ✕ | `AuctioniteAuctions/AH.lua` |
+| `AUCTION_DURATION_THREE` | ✕ | ✕ | ✕ | ✕ | ✕ | `AuctioniteAuctions/AH.lua` |
+| `AUCTION_DURATION_TWO` | ✕ | ✕ | ✕ | ✕ | ✕ | `AuctioniteAuctions/AH.lua` |
 | `AuctionHouseFrameDisplayMode` | ✓ | ✓ | ✓ | ✕ | ✕ | `AuctioniteAuctions/AuctionFrame.lua` |
 | `BaseScrollBoxEvents` | ✓ | ✓ | ✓ | ✓ | ✓ | `AuctioniteFrame/Widgets.lua` |
 | `BasicFrameTemplateWithInset` | ✓ | ✓ | ✓ | ✓ | ✓ | `AuctioniteFrame/Frames/Templates.xml` |
 | `bit` | ✕ | ✕ | ✕ | ✕ | ✕ | `AuctioniteCharts/Braille.lua`, `AuctioniteSync/SHA256.lua` |
 | `C_AddOns.DoesAddOnExist` | ✓ | ✓ | ✓ | ✓ | ✓ | `Auctionite/Core.lua` |
 | `CANCEL` | ✕ | ✕ | ✕ | ✕ | ✕ | `AuctioniteFrame/Widgets.lua` |
-| `C_AuctionHouse.CalculateCommodityDeposit` | ✓ | ✓ | ✓ | ✓ | ✓ |  |
-| `C_AuctionHouse.CalculateItemDeposit` | ✓ | ✓ | ✓ | ✓ | ✓ |  |
-| `C_AuctionHouse.CanCancelAuction` | ✓ | ✓ | ✓ | ✓ | ✓ |  |
-| `C_AuctionHouse.CancelAuction` | ✓ | ✓ | ✓ | ✓ | ✓ |  |
-| `C_AuctionHouse.CancelCommoditiesPurchase` | ✓ | ✓ | ✓ | ✓ | ✓ |  |
-| `C_AuctionHouse.CancelSell` | ✓ | ✓ | ✓ | ✓ | ✓ |  |
-| `C_AuctionHouse.CloseAuctionHouse` | ✓ | ✓ | ✓ | ✓ | ✓ |  |
-| `C_AuctionHouse.ConfirmCommoditiesPurchase` | ✓ | ✓ | ✓ | ✓ | ✓ |  |
-| `C_AuctionHouse.ConfirmPostCommodity` | ✓ | ✓ | ✓ | ✓ | ✓ |  |
-| `C_AuctionHouse.ConfirmPostItem` | ✓ | ✓ | ✓ | ✓ | ✓ |  |
-| `C_AuctionHouse.FavoritesAreAvailable` | ✓ | ✓ | ✓ | ✓ | ✓ |  |
-| `C_AuctionHouse.GetAuctionInfoByID` | ✓ | ✓ | ✓ | ✓ | ✓ |  |
-| `C_AuctionHouse.GetAvailablePostCount` | ✓ | ✓ | ✓ | ✓ | ✓ |  |
-| `C_AuctionHouse.GetBidInfo` | ✓ | ✓ | ✓ | ✓ | ✓ |  |
-| `C_AuctionHouse.GetBids` | ✓ | ✓ | ✓ | ✓ | ✓ |  |
-| `C_AuctionHouse.GetBrowseResults` | ✓ | ✓ | ✓ | ✓ | ✓ |  |
-| `C_AuctionHouse.GetCancelCost` | ✓ | ✓ | ✓ | ✓ | ✓ |  |
-| `C_AuctionHouse.GetCommoditySearchResultInfo` | ✓ | ✓ | ✓ | ✓ | ✓ |  |
-| `C_AuctionHouse.GetCommoditySearchResultsQuantity` | ✓ | ✓ | ✓ | ✓ | ✓ |  |
-| `C_AuctionHouse.GetItemCommodityStatus` | ✓ | ✓ | ✓ | ✓ | ✓ |  |
-| `C_AuctionHouse.GetItemKeyFromItem` | ✓ | ✓ | ✓ | ✓ | ✓ |  |
-| `C_AuctionHouse.GetItemKeyInfo` | ✓ | ✓ | ✓ | ✓ | ✓ |  |
-| `C_AuctionHouse.GetItemKeyRequiredLevel` | ✓ | ✓ | ✓ | ✓ | ✓ |  |
-| `C_AuctionHouse.GetItemKeySampleLink` | ✓ | ✓ | ✕ | ✕ | ✕ | `Auctionite/Core.lua` |
-| `C_AuctionHouse.GetItemSearchResultInfo` | ✓ | ✓ | ✓ | ✓ | ✓ |  |
-| `C_AuctionHouse.GetItemSearchResultsQuantity` | ✓ | ✓ | ✓ | ✓ | ✓ |  |
-| `C_AuctionHouse.GetNumBids` | ✓ | ✓ | ✓ | ✓ | ✓ |  |
-| `C_AuctionHouse.GetNumCommoditySearchResults` | ✓ | ✓ | ✓ | ✓ | ✓ |  |
-| `C_AuctionHouse.GetNumItemSearchResults` | ✓ | ✓ | ✓ | ✓ | ✓ |  |
-| `C_AuctionHouse.GetNumOwnedAuctions` | ✓ | ✓ | ✓ | ✓ | ✓ |  |
-| `C_AuctionHouse.GetNumReplicateItems` | ✓ | ✓ | ✓ | ✓ | ✓ |  |
-| `C_AuctionHouse.GetOwnedAuctionInfo` | ✓ | ✓ | ✓ | ✓ | ✓ |  |
-| `C_AuctionHouse.GetOwnedAuctions` | ✓ | ✓ | ✓ | ✓ | ✓ |  |
-| `C_AuctionHouse.GetQuoteDurationRemaining` | ✓ | ✓ | ✓ | ✓ | ✓ |  |
-| `C_AuctionHouse.GetReplicateItemInfo` | ✓ | ✓ | ✓ | ✓ | ✓ |  |
-| `C_AuctionHouse.GetReplicateItemLink` | ✓ | ✓ | ✓ | ✓ | ✓ |  |
-| `C_AuctionHouse.GetReplicateItemTimeLeft` | ✓ | ✓ | ✓ | ✓ | ✓ |  |
-| `C_AuctionHouse.HasFavorites` | ✓ | ✓ | ✓ | ✓ | ✓ |  |
-| `C_AuctionHouse.HasFullBidResults` | ✓ | ✓ | ✓ | ✓ | ✓ |  |
-| `C_AuctionHouse.HasFullBrowseResults` | ✓ | ✓ | ✓ | ✓ | ✓ |  |
-| `C_AuctionHouse.HasFullCommoditySearchResults` | ✓ | ✓ | ✓ | ✓ | ✓ |  |
-| `C_AuctionHouse.HasFullItemSearchResults` | ✓ | ✓ | ✓ | ✓ | ✓ |  |
-| `C_AuctionHouse.HasFullOwnedAuctionResults` | ✓ | ✓ | ✓ | ✓ | ✓ |  |
-| `C_AuctionHouse.HasMaxFavorites` | ✓ | ✓ | ✓ | ✓ | ✓ |  |
-| `C_AuctionHouse.HasSearchResults` | ✓ | ✓ | ✓ | ✓ | ✓ |  |
-| `C_AuctionHouse.IsFavoriteItem` | ✓ | ✓ | ✓ | ✓ | ✓ |  |
-| `C_AuctionHouse.IsSellItemValid` | ✓ | ✓ | ✓ | ✓ | ✓ |  |
-| `C_AuctionHouse.IsThrottledMessageSystemReady` | ✓ | ✓ | ✓ | ✓ | ✓ |  |
-| `C_AuctionHouse.MakeItemKey` | ✓ | ✓ | ✓ | ✓ | ✓ |  |
-| `C_AuctionHouse.PlaceBid` | ✓ | ✓ | ✓ | ✓ | ✓ |  |
-| `C_AuctionHouse.PostCommodity` | ✓ | ✓ | ✓ | ✓ | ✓ |  |
-| `C_AuctionHouse.PostItem` | ✓ | ✓ | ✓ | ✓ | ✓ |  |
-| `C_AuctionHouse.QueryBids` | ✓ | ✓ | ✓ | ✓ | ✓ |  |
-| `C_AuctionHouse.QueryOwnedAuctions` | ✓ | ✓ | ✓ | ✓ | ✓ |  |
-| `C_AuctionHouse.RefreshCommoditySearchResults` | ✓ | ✓ | ✓ | ✓ | ✓ |  |
-| `C_AuctionHouse.RefreshItemSearchResults` | ✓ | ✓ | ✓ | ✓ | ✓ |  |
-| `C_AuctionHouse.ReplicateItems` | ✓ | ✓ | ✓ | ✓ | ✓ |  |
-| `C_AuctionHouse.RequestMoreBrowseResults` | ✓ | ✓ | ✓ | ✓ | ✓ |  |
-| `C_AuctionHouse.RequestMoreCommoditySearchResults` | ✓ | ✓ | ✓ | ✓ | ✓ |  |
-| `C_AuctionHouse.RequestMoreItemSearchResults` | ✓ | ✓ | ✓ | ✓ | ✓ |  |
-| `C_AuctionHouse.RequestOwnedAuctionBidderInfo` | ✓ | ✓ | ✓ | ✓ | ✓ |  |
-| `C_AuctionHouse.SearchForFavorites` | ✓ | ✓ | ✓ | ✓ | ✓ |  |
-| `C_AuctionHouse.SearchForItemKeys` | ✓ | ✓ | ✓ | ✓ | ✓ |  |
-| `C_AuctionHouse.SendBrowseQuery` | ✓ | ✓ | ✓ | ✓ | ✓ |  |
-| `C_AuctionHouse.SendSearchQuery` | ✓ | ✓ | ✓ | ✓ | ✓ |  |
-| `C_AuctionHouse.SendSellSearchQuery` | ✓ | ✓ | ✓ | ✓ | ✓ |  |
-| `C_AuctionHouse.SetFavoriteItem` | ✓ | ✓ | ✓ | ✓ | ✓ |  |
-| `C_AuctionHouse.ShouldAutoPopulatePrice` | ✓ | ✓ | ✓ | ✓ | ✓ |  |
-| `C_AuctionHouse.StartCommoditiesPurchase` | ✓ | ✓ | ✓ | ✓ | ✓ |  |
-| `C_AuctionHouse.SupportsCopperValues` | ✓ | ✓ | ✓ | ✓ | ✓ |  |
+| `C_AuctionHouse.CalculateCommodityDeposit` | ✓ | ✓ | ✓ | ✓ | ✓ | `AuctioniteAuctions/AH.lua` |
+| `C_AuctionHouse.CalculateItemDeposit` | ✓ | ✓ | ✓ | ✓ | ✓ | `AuctioniteAuctions/AH.lua` |
+| `C_AuctionHouse.CanCancelAuction` | ✓ | ✓ | ✓ | ✓ | ✓ | `AuctioniteAuctions/AH.lua` |
+| `C_AuctionHouse.CancelAuction` | ✓ | ✓ | ✓ | ✓ | ✓ | `AuctioniteAuctions/AH.lua` |
+| `C_AuctionHouse.CancelCommoditiesPurchase` | ✓ | ✓ | ✓ | ✓ | ✓ | `AuctioniteAuctions/AH.lua` |
+| `C_AuctionHouse.CancelSell` | ✓ | ✓ | ✓ | ✓ | ✓ | `AuctioniteAuctions/AH.lua` |
+| `C_AuctionHouse.CloseAuctionHouse` | ✓ | ✓ | ✓ | ✓ | ✓ | `AuctioniteAuctions/AH.lua` |
+| `C_AuctionHouse.ConfirmCommoditiesPurchase` | ✓ | ✓ | ✓ | ✓ | ✓ | `AuctioniteAuctions/AH.lua` |
+| `C_AuctionHouse.ConfirmPostCommodity` | ✓ | ✓ | ✓ | ✓ | ✓ | `AuctioniteAuctions/AH.lua` |
+| `C_AuctionHouse.ConfirmPostItem` | ✓ | ✓ | ✓ | ✓ | ✓ | `AuctioniteAuctions/AH.lua` |
+| `C_AuctionHouse.FavoritesAreAvailable` | ✓ | ✓ | ✓ | ✓ | ✓ | `AuctioniteAuctions/AH.lua` |
+| `C_AuctionHouse.GetAuctionInfoByID` | ✓ | ✓ | ✓ | ✓ | ✓ | `AuctioniteAuctions/AH.lua` |
+| `C_AuctionHouse.GetAvailablePostCount` | ✓ | ✓ | ✓ | ✓ | ✓ | `AuctioniteAuctions/AH.lua` |
+| `C_AuctionHouse.GetBidInfo` | ✓ | ✓ | ✓ | ✓ | ✓ | `AuctioniteAuctions/AH.lua` |
+| `C_AuctionHouse.GetBids` | ✓ | ✓ | ✓ | ✓ | ✓ | `AuctioniteAuctions/AH.lua` |
+| `C_AuctionHouse.GetBrowseResults` | ✓ | ✓ | ✓ | ✓ | ✓ | `AuctioniteAuctions/AH.lua` |
+| `C_AuctionHouse.GetCancelCost` | ✓ | ✓ | ✓ | ✓ | ✓ | `AuctioniteAuctions/AH.lua` |
+| `C_AuctionHouse.GetCommoditySearchResultInfo` | ✓ | ✓ | ✓ | ✓ | ✓ | `AuctioniteAuctions/AH.lua` |
+| `C_AuctionHouse.GetCommoditySearchResultsQuantity` | ✓ | ✓ | ✓ | ✓ | ✓ | `AuctioniteAuctions/AH.lua` |
+| `C_AuctionHouse.GetItemCommodityStatus` | ✓ | ✓ | ✓ | ✓ | ✓ | `AuctioniteAuctions/AH.lua` |
+| `C_AuctionHouse.GetItemKeyFromItem` | ✓ | ✓ | ✓ | ✓ | ✓ | `AuctioniteAuctions/AH.lua` |
+| `C_AuctionHouse.GetItemKeyInfo` | ✓ | ✓ | ✓ | ✓ | ✓ | `AuctioniteAuctions/AH.lua` |
+| `C_AuctionHouse.GetItemKeyRequiredLevel` | ✓ | ✓ | ✓ | ✓ | ✓ | `AuctioniteAuctions/AH.lua` |
+| `C_AuctionHouse.GetItemKeySampleLink` | ✓ | ✓ | ✕ | ✕ | ✕ | `AuctioniteAuctions/AH.lua` |
+| `C_AuctionHouse.GetItemSearchResultInfo` | ✓ | ✓ | ✓ | ✓ | ✓ | `AuctioniteAuctions/AH.lua` |
+| `C_AuctionHouse.GetItemSearchResultsQuantity` | ✓ | ✓ | ✓ | ✓ | ✓ | `AuctioniteAuctions/AH.lua` |
+| `C_AuctionHouse.GetNumBids` | ✓ | ✓ | ✓ | ✓ | ✓ | `AuctioniteAuctions/AH.lua` |
+| `C_AuctionHouse.GetNumCommoditySearchResults` | ✓ | ✓ | ✓ | ✓ | ✓ | `AuctioniteAuctions/AH.lua` |
+| `C_AuctionHouse.GetNumItemSearchResults` | ✓ | ✓ | ✓ | ✓ | ✓ | `AuctioniteAuctions/AH.lua` |
+| `C_AuctionHouse.GetNumOwnedAuctions` | ✓ | ✓ | ✓ | ✓ | ✓ | `AuctioniteAuctions/AH.lua` |
+| `C_AuctionHouse.GetNumReplicateItems` | ✓ | ✓ | ✓ | ✓ | ✓ | `AuctioniteAuctions/AH.lua` |
+| `C_AuctionHouse.GetOwnedAuctionInfo` | ✓ | ✓ | ✓ | ✓ | ✓ | `AuctioniteAuctions/AH.lua` |
+| `C_AuctionHouse.GetOwnedAuctions` | ✓ | ✓ | ✓ | ✓ | ✓ | `AuctioniteAuctions/AH.lua` |
+| `C_AuctionHouse.GetQuoteDurationRemaining` | ✓ | ✓ | ✓ | ✓ | ✓ | `AuctioniteAuctions/AH.lua` |
+| `C_AuctionHouse.GetReplicateItemInfo` | ✓ | ✓ | ✓ | ✓ | ✓ | `AuctioniteAuctions/AH.lua` |
+| `C_AuctionHouse.GetReplicateItemLink` | ✓ | ✓ | ✓ | ✓ | ✓ | `AuctioniteAuctions/AH.lua` |
+| `C_AuctionHouse.GetReplicateItemTimeLeft` | ✓ | ✓ | ✓ | ✓ | ✓ | `AuctioniteAuctions/AH.lua` |
+| `C_AuctionHouse.HasFavorites` | ✓ | ✓ | ✓ | ✓ | ✓ | `AuctioniteAuctions/AH.lua` |
+| `C_AuctionHouse.HasFullBidResults` | ✓ | ✓ | ✓ | ✓ | ✓ | `AuctioniteAuctions/AH.lua` |
+| `C_AuctionHouse.HasFullBrowseResults` | ✓ | ✓ | ✓ | ✓ | ✓ | `AuctioniteAuctions/AH.lua` |
+| `C_AuctionHouse.HasFullCommoditySearchResults` | ✓ | ✓ | ✓ | ✓ | ✓ | `AuctioniteAuctions/AH.lua` |
+| `C_AuctionHouse.HasFullItemSearchResults` | ✓ | ✓ | ✓ | ✓ | ✓ | `AuctioniteAuctions/AH.lua` |
+| `C_AuctionHouse.HasFullOwnedAuctionResults` | ✓ | ✓ | ✓ | ✓ | ✓ | `AuctioniteAuctions/AH.lua` |
+| `C_AuctionHouse.HasMaxFavorites` | ✓ | ✓ | ✓ | ✓ | ✓ | `AuctioniteAuctions/AH.lua` |
+| `C_AuctionHouse.HasSearchResults` | ✓ | ✓ | ✓ | ✓ | ✓ | `AuctioniteAuctions/AH.lua` |
+| `C_AuctionHouse.IsFavoriteItem` | ✓ | ✓ | ✓ | ✓ | ✓ | `AuctioniteAuctions/AH.lua` |
+| `C_AuctionHouse.IsSellItemValid` | ✓ | ✓ | ✓ | ✓ | ✓ | `AuctioniteAuctions/AH.lua` |
+| `C_AuctionHouse.IsThrottledMessageSystemReady` | ✓ | ✓ | ✓ | ✓ | ✓ | `AuctioniteAuctions/AH.lua` |
+| `C_AuctionHouse.MakeItemKey` | ✓ | ✓ | ✓ | ✓ | ✓ | `AuctioniteAuctions/AH.lua` |
+| `C_AuctionHouse.PlaceBid` | ✓ | ✓ | ✓ | ✓ | ✓ | `AuctioniteAuctions/AH.lua` |
+| `C_AuctionHouse.PostCommodity` | ✓ | ✓ | ✓ | ✓ | ✓ | `AuctioniteAuctions/AH.lua` |
+| `C_AuctionHouse.PostItem` | ✓ | ✓ | ✓ | ✓ | ✓ | `AuctioniteAuctions/AH.lua` |
+| `C_AuctionHouse.QueryBids` | ✓ | ✓ | ✓ | ✓ | ✓ | `AuctioniteAuctions/AH.lua` |
+| `C_AuctionHouse.QueryOwnedAuctions` | ✓ | ✓ | ✓ | ✓ | ✓ | `AuctioniteAuctions/AH.lua` |
+| `C_AuctionHouse.RefreshCommoditySearchResults` | ✓ | ✓ | ✓ | ✓ | ✓ | `AuctioniteAuctions/AH.lua` |
+| `C_AuctionHouse.RefreshItemSearchResults` | ✓ | ✓ | ✓ | ✓ | ✓ | `AuctioniteAuctions/AH.lua` |
+| `C_AuctionHouse.ReplicateItems` | ✓ | ✓ | ✓ | ✓ | ✓ | `AuctioniteAuctions/AH.lua` |
+| `C_AuctionHouse.RequestMoreBrowseResults` | ✓ | ✓ | ✓ | ✓ | ✓ | `AuctioniteAuctions/AH.lua` |
+| `C_AuctionHouse.RequestMoreCommoditySearchResults` | ✓ | ✓ | ✓ | ✓ | ✓ | `AuctioniteAuctions/AH.lua` |
+| `C_AuctionHouse.RequestMoreItemSearchResults` | ✓ | ✓ | ✓ | ✓ | ✓ | `AuctioniteAuctions/AH.lua` |
+| `C_AuctionHouse.RequestOwnedAuctionBidderInfo` | ✓ | ✓ | ✓ | ✓ | ✓ | `AuctioniteAuctions/AH.lua` |
+| `C_AuctionHouse.SearchForFavorites` | ✓ | ✓ | ✓ | ✓ | ✓ | `AuctioniteAuctions/AH.lua` |
+| `C_AuctionHouse.SearchForItemKeys` | ✓ | ✓ | ✓ | ✓ | ✓ | `AuctioniteAuctions/AH.lua` |
+| `C_AuctionHouse.SendBrowseQuery` | ✓ | ✓ | ✓ | ✓ | ✓ | `AuctioniteAuctions/AH.lua` |
+| `C_AuctionHouse.SendSearchQuery` | ✓ | ✓ | ✓ | ✓ | ✓ | `AuctioniteAuctions/AH.lua` |
+| `C_AuctionHouse.SendSellSearchQuery` | ✓ | ✓ | ✓ | ✓ | ✓ | `AuctioniteAuctions/AH.lua` |
+| `C_AuctionHouse.SetFavoriteItem` | ✓ | ✓ | ✓ | ✓ | ✓ | `AuctioniteAuctions/AH.lua` |
+| `C_AuctionHouse.ShouldAutoPopulatePrice` | ✓ | ✓ | ✓ | ✓ | ✓ | `AuctioniteAuctions/AH.lua` |
+| `C_AuctionHouse.StartCommoditiesPurchase` | ✓ | ✓ | ✓ | ✓ | ✓ | `AuctioniteAuctions/AH.lua` |
+| `C_AuctionHouse.SupportsCopperValues` | ✓ | ✓ | ✓ | ✓ | ✓ | `AuctioniteAuctions/AH.lua` |
 | `C_AutoComplete.GetAutoCompleteRealms` | ✓ | ✓ | ✓ | ✓ | ✓ | `Auctionite/Core.lua` |
 | `C_Container.GetContainerItemInfo` | ✓ | ✓ | ✓ | ✓ | ✓ | `AuctioniteAuctions/AH.lua` |
 | `C_Container.GetContainerNumSlots` | ✓ | ✓ | ✓ | ✓ | ✓ | `AuctioniteAuctions/AH.lua` |
@@ -115,16 +115,16 @@ Every Blizzard API, template, event and global string the addon code names, as l
 | `Enum.PlayerInteractionType` | ✓ | ✓ | ✓ | ✓ | ✓ | `AuctioniteAuctions/AH.lua` |
 | `Enum.PlayerInteractionType.Auctioneer` | ✓ | ✓ | ✓ | ✓ | ✓ | `AuctioniteAuctions/AH.lua` |
 | `Enum.SendAddonMessageResult` | ✓ | ✓ | ✓ | ✓ | ✓ | `AuctioniteSync/Exchange.lua` |
-| `EVENT:ADDON_LOADED` | ✓ | ✓ | ✓ | ✓ | ✓ |  |
-| `EVENT:AUCTION_HOUSE_CLOSED` | ✓ | ✓ | ✓ | ✓ | ✓ |  |
-| `EVENT:AUCTION_HOUSE_SHOW` | ✓ | ✓ | ✓ | ✓ | ✓ |  |
-| `EVENT:CHAT_MSG_ADDON` | ✓ | ✓ | ✓ | ✓ | ✓ |  |
+| `EVENT:ADDON_LOADED` | ✓ | ✓ | ✓ | ✓ | ✓ | `Auctionite/Core.lua`, `AuctioniteAuctions/AuctionFrame.lua` |
+| `EVENT:AUCTION_HOUSE_CLOSED` | ✓ | ✓ | ✓ | ✓ | ✓ | `AuctioniteAuctions/AH.lua` |
+| `EVENT:AUCTION_HOUSE_SHOW` | ✓ | ✓ | ✓ | ✓ | ✓ | `Auctionite/Core.lua`, `AuctioniteAuctions/AH.lua`, `AuctioniteAuctions/AuctionFrame.lua` |
+| `EVENT:CHAT_MSG_ADDON` | ✓ | ✓ | ✓ | ✓ | ✓ | `AuctioniteSync/Exchange.lua` |
 | `EventFrame` | ✓ | ✓ | ✓ | ✓ | ✓ | `AuctioniteFrame/Widgets.lua` |
-| `EVENT:GROUP_ROSTER_UPDATE` | ✓ | ✓ | ✓ | ✓ | ✓ |  |
-| `EVENT:IGNORELIST_UPDATE` | ✓ | ✓ | ✓ | ✓ | ✓ |  |
-| `EVENT:PLAYER_LOGIN` | ✓ | ✓ | ✓ | ✓ | ✓ |  |
-| `EVENT:PLAYER_LOGOUT` | ✓ | ✓ | ✓ | ✓ | ✓ |  |
-| `EVENT:REPLICATE_ITEM_LIST_UPDATE` | ✓ | ✓ | ✓ | ✓ | ✓ |  |
+| `EVENT:GROUP_ROSTER_UPDATE` | ✓ | ✓ | ✓ | ✓ | ✓ | `AuctioniteSync/Exchange.lua` |
+| `EVENT:IGNORELIST_UPDATE` | ✓ | ✓ | ✓ | ✓ | ✓ | `AuctioniteBlocklist/Players.lua` |
+| `EVENT:PLAYER_LOGIN` | ✓ | ✓ | ✓ | ✓ | ✓ | `Auctionite/Core.lua` |
+| `EVENT:PLAYER_LOGOUT` | ✓ | ✓ | ✓ | ✓ | ✓ | `AuctioniteBlocklist/Players.lua` |
+| `EVENT:REPLICATE_ITEM_LIST_UPDATE` | ✓ | ✓ | ✓ | ✓ | ✓ | `AuctioniteAuctions/Debug.lua` |
 | `GameFontDisableSmall` | ✓ | ✓ | ✓ | ✓ | ✓ | `Auctionite/Frames/ConfigPanel.xml` |
 | `GameFontHighlight` | ✓ | ✓ | ✓ | ✓ | ✓ | `AuctioniteBlocklist/Players.lua`, `AuctioniteFrame/Frames/Templates.xml`, `AuctioniteFrame/Widgets.lua` |
 | `GameFontHighlightSmall` | ✓ | ✓ | ✓ | ✓ | ✓ | `AuctioniteCharts/Frames/Chart.xml`, `AuctioniteFrame/Frames/Templates.xml` |
@@ -141,7 +141,7 @@ Every Blizzard API, template, event and global string the addon code names, as l
 | `GetRealmName` | ✓ | ✓ | ✓ | ✓ | ✓ | `Auctionite/Core.lua`, `AuctioniteBlocklist/Players.lua`, `AuctioniteSync/Exchange.lua` |
 | `GetServerTime` | ✓ | ✓ | ✕ | ✕ | ✕ | `AuctioniteAuctions/Debug.lua`, `AuctioniteAuctions/ScanData.lua`, `AuctioniteSync/Exchange.lua` |
 | `GetTime` | ✓ | ✓ | ✓ | ✓ | ✓ | `AuctioniteSync/Exchange.lua` |
-| `hooksecurefunc` | ✕ | ✕ | ✕ | ✕ | ✕ | `Auctionite/Core.lua`, `AuctioniteAuctions/AuctionFrame.lua` |
+| `hooksecurefunc` | ✕ | ✕ | ✕ | ✕ | ✕ | `Auctionite/Core.lua` |
 | `InCombatLockdown` | ✕ | ✕ | ✕ | ✕ | ✕ | `AuctioniteSync/Exchange.lua` |
 | `InputBoxTemplate` | ✓ | ✓ | ✓ | ✓ | ✓ | `AuctioniteFrame/Frames/Templates.xml` |
 | `InsetFrameTemplate` | ✓ | ✓ | ✓ | ✓ | ✓ | `AuctioniteFrame/Frames/Templates.xml` |
@@ -190,7 +190,7 @@ Every Blizzard API, template, event and global string the addon code names, as l
 | `UISpecialFrames` | ✓ | ✓ | ✓ | ✓ | ✓ | `AuctioniteFrame/Widgets.lua` |
 | `UnitFactionGroup` | ✓ | ✓ | ✓ | ✓ | ✓ | `AuctioniteAuctions/AH.lua` |
 | `UnitName` | ✓ | ✓ | ✓ | ✓ | ✓ | `Auctionite/Core.lua`, `AuctioniteSync/Exchange.lua` |
-| `UpdateAddOnMemoryUsage` | ✓ | ✓ | ✓ | ✓ | ✓ | `Auctionite/Core.lua`, `AuctioniteAuctions/Debug.lua` |
+| `UpdateAddOnMemoryUsage` | ✓ | ✓ | ✓ | ✓ | ✓ | `Auctionite/Core.lua` |
 | `wipe` | ✓ | ✓ | ✓ | ✓ | ✓ | `Auctionite/Core.lua`, `AuctioniteCharts/Chart.lua`, `AuctioniteFrame/Widgets.lua`, `AuctioniteSync/Exchange.lua` |
 | `WOW_PROJECT_ID` | ✓ | ✓ | ✓ | ✓ | ✓ | `Auctionite/Core.lua` |
 | `WowStyle1DropdownTemplate` | ✓ | ✓ | ✓ | ✓ | ✓ | `Auctionite/Frames/ConfigPanel.xml`, `AuctioniteFrame/Frames/Templates.xml` |

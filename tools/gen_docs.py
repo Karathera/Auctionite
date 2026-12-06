@@ -63,6 +63,18 @@ def tokenize(source):
     return tokens
 
 
+def strip_comments(source):
+    """source with every comment blanked, so names in comments do not count as uses."""
+    parts, pos = [], 0
+    while pos < len(source):
+        m = TOKEN.match(source, pos)
+        if not m:
+            raise ValueError(f"cannot read Lua at offset {pos}: {source[pos:pos + 20]!r}")
+        parts.append(" " if m.lastgroup in ("comment", "lcomment") else m.group())
+        pos = m.end()
+    return "".join(parts)
+
+
 def unquote(text):
     if text.startswith("["):
         return text[text.index("[", 1) + 1:text.rindex("]", 0, -1)]
@@ -871,6 +883,20 @@ def overview(modules, enums, commands):
     return lines + [""]
 
 
+def symbol_pattern(symbol):
+    """How the code names a check-dumps.sh symbol: events as quoted strings, C_AuctionHouse functions also through
+    AH.lua's call("Name") or ModernAPI.Name, AUCTION_DURATION_* through the prefix AH.lua joins at runtime."""
+    forms = [r"(?<![\w.])" + re.escape(symbol) + r"(?!\w)"]
+    if symbol.startswith("EVENT:"):
+        forms = ['"' + re.escape(symbol[6:]) + '"']
+    elif symbol.startswith("C_AuctionHouse."):
+        name = re.escape(symbol.split(".", 1)[1])
+        forms += [r'\bcall\("' + name + '"', r"\bModernAPI\." + name + r"(?!\w)"]
+    elif symbol.startswith("AUCTION_DURATION_"):
+        forms.append('"AUCTION_DURATION_"')
+    return re.compile("|".join(forms))
+
+
 def blizzard_page():
     """None without extracted dumps, so the page is left as it is."""
     if not os.path.isdir(os.path.join(ROOT, "tools", "dumps")):
@@ -887,7 +913,9 @@ def blizzard_page():
     texts = {}
     for path in files:
         with open(path, encoding="utf-8") as f:
-            texts[os.path.relpath(path, ROOT).replace(os.sep, "/")] = f.read()
+            text = f.read()
+        rel = os.path.relpath(path, ROOT).replace(os.sep, "/")
+        texts[rel] = strip_comments(text) if path.endswith(".lua") else text
     lines = [MARK, "", "# Blizzard API used by Auctionite", "",
              "Every Blizzard API, template, event and global string the addon code names, as listed by "
              "`tools/check-dumps.sh`, with whether each client's extracted dump defines it (✓) or not (✕).", "",
@@ -901,7 +929,7 @@ def blizzard_page():
         if len(parts) != len(clients) + 1:
             continue
         symbol, marks = parts[0], parts[1:]
-        pattern = re.compile(r"(?<![\w.])" + re.escape(symbol) + r"(?!\w)")
+        pattern = symbol_pattern(symbol)
         used = [p for p, text in texts.items() if pattern.search(text)]
         lines.append(f"| {code(symbol)} | " + " | ".join("✓" if m == "Y" else "✕" for m in marks)
                      + f" | {code_list(used)} |")
