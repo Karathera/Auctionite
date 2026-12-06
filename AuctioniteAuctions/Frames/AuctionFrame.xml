@@ -19,6 +19,7 @@
             <Frame parentKey="BuyTab" inherits="AuctioniteTabContainerTemplate" setAllPoints="true"/>
             <Frame parentKey="SellTab" inherits="AuctioniteTabContainerTemplate" setAllPoints="true"/>
             <Frame parentKey="AuctionsTab" inherits="AuctioniteTabContainerTemplate" setAllPoints="true"/>
+            <Frame parentKey="AuctioniteTab" inherits="AuctioniteTabContainerTemplate" setAllPoints="true"/>
         </Frames>
     </Frame>
 </Ui>

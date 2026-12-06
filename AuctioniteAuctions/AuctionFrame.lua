@@ -12,12 +12,14 @@ local Auctions = nite.Module.Auctions
 ---@field blizzard Frame? AuctionHouseFrame once attached
 ---@field tabs table<string, Frame> tab key to container
 ---@field tabKeys string[] by Blizzard tab index
+---@field mergedKey string the container key while MergeTabs is on
 local AuctionFrame = Auctions:NewComponent("AuctionFrame", {
    requires = { "Auctionite.Module.Auctions.AH.ModernAPI" },
    toggleable = true,
    description = "Overlays AuctionHouseFrame and owns the tab containers",
    defaults = {
       HideBlizzardContent = true,
+      MergeTabs = true,
       -- WARN: insets derived from Blizzard's anchors (SearchBar at y = -29; MoneyFrameBorder 6 + 19 high, + 2).
       Layout = { Left = 4, Right = 4, Top = 29, Bottom = 27 },
    },
@@ -25,10 +27,12 @@ local AuctionFrame = Auctions:NewComponent("AuctionFrame", {
 
 -- WARN: the index is the Blizzard tab index (AuctionHouseFrame.Tabs = BuyTab, SellTab, AuctionsTab).
 local TAB_KEYS = { "buy", "sell", "auctions" }
+local MERGED_KEY = "auctionite"
 -- WARN: these must match the parentKeys in Frames/AuctionFrame.xml.
-local CONTAINER_KEYS = { buy = "BuyTab", sell = "SellTab", auctions = "AuctionsTab" }
+local CONTAINER_KEYS = { buy = "BuyTab", sell = "SellTab", auctions = "AuctionsTab", auctionite = "AuctioniteTab" }
 
 AuctionFrame.tabKeys = TAB_KEYS
+AuctionFrame.mergedKey = MERGED_KEY
 AuctionFrame.tabs = {}
 
 function AuctionFrame:OnInitialize()
@@ -69,7 +73,7 @@ end
 function AuctionFrame:GetFrame() return self.frame end
 ---@return Frame? # AuctionHouseFrame once attached
 function AuctionFrame:GetBlizzardFrame() return self.blizzard end
----@param key string buy, sell or auctions
+---@param key string buy, sell, auctions or auctionite
 ---@return Frame? # the tab container
 function AuctionFrame:GetTab(key) return self.tabs[key] end
 ---@return string? # the tab key
@@ -156,10 +160,22 @@ function AuctionFrame:HideBlizzardContent()
    end
 end
 
+-- WARN: Blizzard sets up its tab buttons once in OnLoad and never shows or hides them after
+-- (no PanelTemplates_HideTab or ShowTab in Blizzard_AuctionHouseUI), so a hidden button stays hidden until
+-- Auctionite shows it. Only Hide and Show are called: nothing is written into Blizzard's tables.
+---@param shown boolean
+function AuctionFrame:SetBlizzardTabsShown(shown)
+   for _, tab in ipairs(self.blizzard.Tabs) do
+      if tab:IsShown() ~= shown then tab:SetShown(shown) end
+   end
+end
+
 -- WARN: calling ah:SetDisplayMode(sameMode) would do nothing, so the current mode's frames are shown directly.
 function AuctionFrame:RestoreBlizzard()
    local ah = self.blizzard
-   local mode = ah and ah:GetDisplayMode()
+   if not ah then return end
+   self:SetBlizzardTabsShown(true)
+   local mode = ah:GetDisplayMode()
    if not mode then return end
    for _, name in ipairs(mode) do ah[name]:Show() end
 end
@@ -170,8 +186,9 @@ end
 
 -- WARN: ItemBuy and CommoditiesBuy are not in Blizzard's tabsForDisplayMode, but the Buy tab stays
 -- selected for them, so the selected tab index is the reliable source.
----@return string # the tab key of Blizzard's selected tab
+---@return string # auctionite while MergeTabs is on, otherwise the tab key of Blizzard's selected tab
 function AuctionFrame:ResolveTab()
+   if self.config.MergeTabs then return MERGED_KEY end
    return TAB_KEYS[PanelTemplates_GetSelectedTab(self.blizzard) or 1]
 end
 
@@ -218,12 +235,13 @@ function AuctionFrame:Refresh()
    if not self:IsActive() then return self:Deactivate() end
    self.frame:Show()
    if self.config.HideBlizzardContent then self:HideBlizzardContent() end
+   self:SetBlizzardTabsShown(not self.config.MergeTabs)
    self:ActivateTab(self:ResolveTab())
 end
 
 -- WARN: each builder gets its own panel, owned by the component that registered it, so turning that
 -- component off hides what it built without touching the container or other components' panels.
----@param key string buy, sell or auctions
+---@param key string buy, sell, auctions or auctionite
 ---@param builder fun(panel: Frame, auctionFrame: Auctionite.AuctionFrame)
 ---@param owner Auctionite.Component the component that owns the panel
 ---@return Frame # the panel, built once per builder

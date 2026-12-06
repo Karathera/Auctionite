@@ -30,6 +30,13 @@ env.PanelTemplates_GetSelectedTab = function(frame) return frame.selected end
 env.AuctionHouseFrame = ah
 -- the mock ignores the XML hidden="true" of AuctioniteTabContainerTemplate
 for _, container in pairs(AuctionFrame.tabs) do container:Hide() end
+local function ActiveTab() return nite:GetState("Auctions.AuctionFrame.ActiveTab") end
+local function TabButtonsShown(shown)
+   for i, tab in ipairs(ah.Tabs) do
+      if tab:IsShown() ~= shown then return false, "Blizzard tab button " .. i end
+   end
+   return true
+end
 local tabEvents = {}
 nite:RegisterMessage("TabShown", function(key) tabEvents[#tabEvents + 1] = "shown " .. key end)
 nite:RegisterMessage("TabHidden", function(key) tabEvents[#tabEvents + 1] = "hidden " .. key end)
@@ -43,12 +50,28 @@ ah:SetDisplayMode(env.AuctionHouseFrameDisplayMode.Buy)
 assert(not ah.BrowseResultsFrame:IsShown() and not AuctionFrame.frame:IsShown(), "hooks leave Blizzard alone")
 ah.BrowseResultsFrame:Show()
 assert(#tabEvents == 0, "no tab messages outside debug mode")
+assert(TabButtonsShown(true))
 
 env.SlashCmdList.AUCTIONITE("enable debug")
 assert(AuctionFrame.frame:IsShown(), "debug mode shows the overlay")
 assert(not ah.BrowseResultsFrame:IsShown(), "Blizzard content hidden")
-assert(table.concat(tabEvents, ",") == "shown buy" and nite:GetState("Auctions.AuctionFrame.ActiveTab") == "buy",
-   "buy tab shown")
+
+-- MergeTabs is on by default: one auctionite container whatever Blizzard's selected tab, tab buttons hidden
+assert(table.concat(tabEvents, ",") == "shown auctionite" and ActiveTab() == "auctionite", "auctionite tab shown")
+assert(TabButtonsShown(false))
+local mergedPanel = AuctionFrame.tabs.auctionite.panels[Tabs.Auctionite]
+assert(mergedPanel and mergedPanel:IsShown() and Tabs.frames[mergedPanel] ~= nil, "Tabs owns its auctionite panel")
+ah.selected = 2
+ah:SetDisplayMode(env.AuctionHouseFrameDisplayMode.Sell)
+assert(ActiveTab() == "auctionite" and #tabEvents == 1, "Blizzard's selected tab is ignored")
+ah.selected = 1
+ah:SetDisplayMode(env.AuctionHouseFrameDisplayMode.Buy)
+
+-- MergeTabs off: Blizzard's tab buttons come back, each with its own container
+tabEvents = {}
+env.SlashCmdList.AUCTIONITE("config Auctions.AuctionFrame.MergeTabs false")
+assert(table.concat(tabEvents, ",") == "hidden auctionite,shown buy" and ActiveTab() == "buy", "buy tab shown")
+assert(TabButtonsShown(true))
 local buyPanel = AuctionFrame.tabs.buy.panels[Tabs.Buy]
 assert(buyPanel and buyPanel:IsShown() and Tabs.frames[buyPanel] ~= nil, "Tabs owns its buy panel")
 
@@ -74,11 +97,20 @@ assert(Tabs.isEnabled and buyPanel:IsShown(), "Tabs came back with its panel")
 ah.ItemSellFrame:Show()
 assert(not ah.ItemSellFrame:IsShown(), "OnShow hook active again, installed once")
 
--- debug mode off hides the overlay, sends TabHidden and gives Blizzard's content back
+-- MergeTabs on again hides the tab buttons; turning AuctionFrame off shows them
+env.SlashCmdList.AUCTIONITE("config Auctions.AuctionFrame.MergeTabs true")
+assert(ActiveTab() == "auctionite" and TabButtonsShown(false), "merged again")
+env.SlashCmdList.AUCTIONITE("disable AuctionFrame")
+assert(TabButtonsShown(true))
+env.SlashCmdList.AUCTIONITE("enable AuctionFrame")
+assert(ActiveTab() == "auctionite" and TabButtonsShown(false), "merged after enable")
+
+-- debug mode off hides the overlay, sends TabHidden and gives Blizzard's content and tab buttons back
 tabEvents = {}
 env.SlashCmdList.AUCTIONITE("disable debug")
 assert(not AuctionFrame.frame:IsShown() and ah.BrowseResultsFrame:IsShown(), "overlay hidden, Blizzard restored")
-assert(tabEvents[1] == "hidden buy" and #tabEvents == 1, "TabHidden for the open tab")
+assert(tabEvents[1] == "hidden auctionite" and #tabEvents == 1, "TabHidden for the open tab")
+assert(TabButtonsShown(true))
 assert(nite:GetState("Auctions.AuctionFrame.ActiveTab") == nil, "no active tab")
 ah.ItemSellFrame:Show()
 ah:SetDisplayMode(env.AuctionHouseFrameDisplayMode.Sell)

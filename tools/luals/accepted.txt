@@ -9,7 +9,6 @@ Auctionite/Config.lua	param-type-mismatch	local value = ParseValue(path, current
 Auctionite/Config.lua	param-type-mismatch	self:Print(path .. " = " .. FormatValue(path, value))
 Auctionite/Core.lua	cast-local-type	if type(component) == "string" then component = self:FindComponent(component) end
 Auctionite/Core.lua	need-check-nil	local old = parent[key]
-AuctioniteAuctions/AuctionFrame.lua	need-check-nil	for _, name in ipairs(mode) do ah[name]:Show() end
 AuctioniteAuctions/AuctionFrame.lua	need-check-nil	for _, name in ipairs(names) do self:HookScript(ah[name], "OnShow", HideIfHiding) end
 AuctioniteAuctions/AuctionFrame.lua	need-check-nil	if ah[name]:IsShown() then ah[name]:Hide() end
 AuctioniteAuctions/AuctionFrame.lua	param-type-mismatch	AuctionFrame:SetLayout(side, tonumber(pixels))
