@@ -509,7 +509,7 @@ def read_commands(modules):
         for lua in module.lua:
             t = lua.tokens
             for names, line, args, i in named_calls(lua, "RegisterCommand"):
-                if t[i - 3].text not in ("nite", CORE) or not names:
+                if t[i - 4].text not in ("nite", CORE) or not names:
                     continue
                 owner = components.get(t[args[3][0]].text) if len(args) > 3 else None
                 var = t[args[0][0]].text
