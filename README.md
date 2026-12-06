@@ -46,15 +46,20 @@ Copy every `Auctionite*` folder into the client's `Interface/AddOns` folder, or 
 
 ### Supported clients
 
-| Client | Interface | State |
-|---|---|---|
-| Retail | 120107 | supported |
-| WoW Forever | 16001 | supported |
-| TBC Anniversary | 20506 | loads; Auction House window and API wrappers wait for the Legacy backend (0.9) |
-| MoP Classic | 50500 | loads; tested only for client detection |
-| Classic Era | 11509 | loads; Auction House window and API wrappers wait for the Legacy backend (0.9) |
+Clients are grouped by the Auction House backend they run:
 
-The MoP Classic Interface number is not verified against a client.
+- **Modern:** the `C_AuctionHouse` API and Blizzard's current Auction House window.
+- **Legacy:** Blizzard's older Auction House window and API, supported from version 0.9.
+
+| Client | Interface | Backend | State |
+|---|---|---|---|
+| Retail | 120107 | Modern | supported |
+| WoW Forever | 16001 | Modern | supported |
+| MoP Classic | 50500 | Modern | loads; tested only for client detection |
+| TBC Anniversary | 20506 | Legacy | loads; Auction House window and API wrappers wait for the Legacy backend (0.9) |
+| Classic Era | 11509 | Legacy | loads; Auction House window and API wrappers wait for the Legacy backend (0.9) |
+
+The MoP Classic Interface number is not verified against a client. Wrath and Cataclysm Classic are not supported: Blizzard does not provide those clients, so they cannot be tested.
 
 ## Testing
 
@@ -64,15 +69,16 @@ Functional tests, run by hand in each client with the steps logged;
 - "–" implemented but not tested
 - $\color{#D55E00}{\times}$ not available on that client.
 
-| Feature | Retail | WoW Forever | TBC Anniversary | MoP Classic | Classic Era |
+| Feature | Retail | WoW Forever | MoP Classic | TBC Anniversary | Classic Era |
 |---|:-:|:-:|:-:|:-:|:-:|
+| Backend | Modern | Modern | Modern | Legacy | Legacy |
 | Detection | $\color{#009E73}{\checkmark}$ | $\color{#009E73}{\checkmark}$ | $\color{#009E73}{\checkmark}$ | $\color{#009E73}{\checkmark}$ | $\color{#009E73}{\checkmark}$ |
-| Houses | $\color{#009E73}{\checkmark}$ | $\color{#009E73}{\checkmark}$ | $\color{#009E73}{\checkmark}$ | – | – |
-| Items | – | $\color{#009E73}{\checkmark}$ | $\color{#009E73}{\checkmark}$ | – | – |
-| Overlay | – | $\color{#009E73}{\checkmark}$ | $\color{#D55E00}{\times}$ | – | $\color{#D55E00}{\times}$ |
+| Houses | $\color{#009E73}{\checkmark}$ | $\color{#009E73}{\checkmark}$ | – | $\color{#009E73}{\checkmark}$ | – |
+| Items | – | $\color{#009E73}{\checkmark}$ | – | $\color{#009E73}{\checkmark}$ | – |
+| Overlay | – | $\color{#009E73}{\checkmark}$ | – | $\color{#D55E00}{\times}$ | $\color{#D55E00}{\times}$ |
 | Packing | – | $\color{#009E73}{\checkmark}$ | – | – | – |
 | Hashing | – | $\color{#009E73}{\checkmark}$ | – | – | – |
-| Ignore | $\color{#009E73}{\checkmark}$ | $\color{#009E73}{\checkmark}$ | $\color{#009E73}{\checkmark}$ | – | – |
+| Ignore | $\color{#009E73}{\checkmark}$ | $\color{#009E73}{\checkmark}$ | – | $\color{#009E73}{\checkmark}$ | – |
 | Blocklist | – | $\color{#009E73}{\checkmark}$ | – | – | – |
 | Icons | $\color{#009E73}{\checkmark}$ | – | – | – | – |
 | Sync | – | – | – | – | – |
