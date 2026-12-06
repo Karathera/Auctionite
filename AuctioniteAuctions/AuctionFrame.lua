@@ -3,6 +3,12 @@
 local nite = Auctionite
 local Auctions = nite.Module.Auctions
 
+-- WARN: the values are the Blizzard tab indexes, so TAB_KEYS[value] is the tab key.
+local Enums = {
+   AuctionTab = { Buy = 1, Sell = 2, Auctions = 3 },
+}
+nite:AddEnums(Enums)
+
 -- WARN: the overlay targets Blizzard_AuctionHouseUI, which only Modern-backend clients load. Classic Era and
 -- TBC Anniversary keep Blizzard's legacy AuctionFrame until a Legacy overlay exists.
 -- WARN: the tab containers are empty, so the overlay shows only in debug mode; Blizzard's Auction House works
@@ -23,6 +29,7 @@ local AuctionFrame = Auctions:NewComponent("AuctionFrame", {
       MergeTabs = true,
       SubTabsAtBottom = false,
       RememberTab = true,
+      LastTab = Enums.AuctionTab.Buy,
       -- WARN: insets derived from Blizzard's anchors (SearchBar at y = -29; MoneyFrameBorder 6 + 19 high, + 2).
       Layout = { Left = 4, Right = 4, Top = 29, Bottom = 27 },
    },
@@ -37,6 +44,8 @@ local SUB_TAB_HEIGHT = 32
 AuctionFrame.tabKeys = TAB_KEYS
 AuctionFrame.tabs = {}
 AuctionFrame.subTabs = {}
+
+nite:RegisterEnumOption(AuctionFrame.fullName .. ".LastTab", "AuctionTab")
 
 function AuctionFrame:OnInitialize()
    -- WARN: the one unnamed Auctionite frame: it is re-parented into Blizzard's AuctionHouseFrame, and
@@ -193,7 +202,9 @@ end
 -- selected for them, so the selected tab index is the reliable source.
 ---@return string # the selected sub-tab while MergeTabs is on, otherwise the tab key of Blizzard's selected tab
 function AuctionFrame:ResolveTab()
-   if self.config.MergeTabs then return self.state.MergedTab or TAB_KEYS[1] end
+   if self.config.MergeTabs then
+      return self.state.MergedTab or (self.config.RememberTab and TAB_KEYS[self.config.LastTab]) or TAB_KEYS[1]
+   end
    return TAB_KEYS[PanelTemplates_GetSelectedTab(self.blizzard) or 1]
 end
 
@@ -246,7 +257,9 @@ function AuctionFrame:Refresh()
    self:SetBlizzardTabsShown(not self.config.MergeTabs)
    self:PlaceContainers()
    self:ShowSubTabs(self.config.MergeTabs)
-   self:ActivateTab(self:ResolveTab())
+   local key = self:ResolveTab()
+   if self.config.MergeTabs then self:SetState("MergedTab", key) end
+   self:ActivateTab(key)
 end
 
 ---------------------------------------------------------------------------
@@ -306,7 +319,7 @@ end
 
 -- WARN: on close, not on open: Blizzard's OnShow switches to its Buy display mode before an OnShow hook runs,
 -- so forgetting on open would show the old sub-tab first and send an extra TabShown and TabHidden.
--- INFO: the sub-tab is kept in state, so RememberTab holds it until /reload.
+-- INFO: MergedTab (state) is the sub-tab of this session; LastTab (AuctioniteCFG) brings it back after a /reload.
 function AuctionFrame:ForgetTab()
    if not self.config.RememberTab then self:SetState("MergedTab", nil) end
 end
@@ -314,6 +327,11 @@ end
 ---@param key string buy, sell or auctions
 function AuctionFrame:SelectMergedTab(key)
    self:SetState("MergedTab", key)
+   if self.config.RememberTab then
+      for index, tabKey in ipairs(TAB_KEYS) do
+         if tabKey == key then self:SetConfig("LastTab", index) end
+      end
+   end
    if self:IsActive() then self:ActivateTab(key) end
 end
 
