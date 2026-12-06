@@ -1,0 +1,153 @@
+<img src="images/Icon.png" alt="Auctionite icon" width="96" align="right">
+
+# Auctionite
+
+Auctionite is an Auction House UI Addon suite for the Modern Auctioneer with integrated price statistics, price normalization, charts & data synchronization.
+
+It hooks Blizzard's Auction House window, wraps the Auction House API, stores scan data and shares it with guild and group members. One codebase runs on every supported client.
+
+Status: in development (0.5.4). The Auction House tabs are empty containers, and scanning, price statistics and price normalization are not written yet.
+
+## Commands
+
+`/nite help` lists every command. The main ones:
+
+- `/nite modules`: modules and their components, with their state.
+- `/nite config`: opens the settings; `/nite config <path> [value]` reads or sets one.
+- `/nite enable|disable|toggle <Component>`: switches a component; `debug` switches debug mode.
+- `/nite load <Module>`: loads a load-on-demand module now.
+- `/nite show`, `/nite gallery`: the Auctionite window and the widget gallery.
+- `/nite sync [now|on|off]`: runs or switches Sync.
+
+## Modules
+
+- **Auctionite** (core): loads the modules, runs `/auctionite` (alias `/nite`) and the settings.
+- **AuctioniteAuctions:** Auction House API wrappers, the overlay that replaces Blizzard's three tabs with empty containers, and scan data storage. Loads when the Auction House opens.
+- **AuctioniteFrame:** widget toolkit (scroll tables, tree groups, search boxes, dropdowns, money inputs), a widget gallery and the Auctionite window.
+- **AuctioniteCharts:** braille chart widget sized from its parent container.
+- **AuctioniteSync:** peer-to-peer sync of scan data with guild and group members.
+- **AuctioniteBlocklist** (optional): cuts off Sync with players on the ignore list, with an optional purge of their data.
+
+Modules without their own load trigger (AuctioniteFrame, AuctioniteCharts) load by the load policy setting: when the Auction House opens (default), at login, or only by hand.
+
+## Installation
+
+Copy every `Auctionite*` folder into the client's `Interface/AddOns` folder, or build the zip (see Development) and extract it there.
+
+### Supported clients
+
+| Client | Interface | State |
+|---|---|---|
+| Retail | 120107 | supported |
+| WoW Forever | 16001 | supported |
+| TBC Anniversary | 20506 | loads; Auction House window and API wrappers wait for the Legacy backend (0.9) |
+| MoP Classic | 50500 | loads; tested only for client detection |
+| Classic Era | 11509 | loads; Auction House window and API wrappers wait for the Legacy backend (0.9) |
+
+The MoP Classic Interface number is not verified against a client.
+
+## Tested in game
+
+Functional tests, run by hand in each client with the steps logged.
+
+- **Retail:** client detection; commodity and gear house keys; the ignore list name format; module icons in the AddOns list.
+- **WoW Forever:** client detection; the overlay attaches to the Auction House window; packed scan history and pruning over frames; hashing a 7,000-point scan over frames; Blocklist settings, purge and ignore list; item keys of random-suffix items.
+- **TBC Anniversary:** client detection; the house of a neutral auctioneer; the item key from an item link; the ignore list name format.
+- **MoP Classic, Classic Era:** client detection only.
+
+Not tested yet: a Sync exchange between two characters, the module icons on Forever and TBC Anniversary, and anything on the Legacy backend (not written).
+
+## Development
+
+```mermaid
+flowchart TD
+    Events(("PLAYER_LOGIN<br/>AUCTION_HOUSE_SHOW")):::event
+    Core{{"Auctionite core<br/>module loader, /nite, settings"}}:::core
+    CFG[("AuctioniteCFG")]:::data
+
+    subgraph Blocklist["AuctioniteBlocklist"]
+        Players["Players"]:::component
+    end
+    subgraph Frame["AuctioniteFrame"]
+        Widgets["Widgets, Window, Gallery"]:::component
+    end
+    subgraph Auctions["AuctioniteAuctions"]
+        AH["AH"]:::component
+        Overlay["AuctionFrame, Tabs"]:::component
+        ScanData["ScanData"]:::component
+    end
+    subgraph Sync["AuctioniteSync"]
+        Exchange["Exchange"]:::component
+    end
+    subgraph Charts["AuctioniteCharts"]
+        Chart["Chart"]:::component
+    end
+
+    CAH[/"C_AuctionHouse"/]:::api
+    AHF[/"AuctionHouseFrame"/]:::api
+    Ignore[/"C_FriendList.IsIgnored"/]:::api
+    Chat[/"C_ChatInfo.SendAddonMessage<br/>GUILD, PARTY, RAID, WHISPER"/]:::api
+    DB[("AuctioniteDB")]:::data
+
+    Events --> Core
+    Core --> CFG
+    Core -->|"LoadAddOn on PLAYER_LOGIN"| Blocklist
+    Core -->|"LoadAddOn on AUCTION_HOUSE_SHOW"| Auctions
+    Core -->|"LoadAddOn as a dependency or by the load policy"| Frame
+    Core -->|"LoadAddOn after AuctioniteAuctions"| Sync
+    Core -->|"LoadAddOn by the load policy"| Charts
+    AH -->|"call(name, ...)"| CAH
+    Overlay -->|"hooks, tab containers"| AHF
+    ScanData --> DB
+    Exchange -->|"reads and stores scans"| ScanData
+    Exchange -->|"Send"| Chat
+    Exchange -->|"Players:IsBlocked"| Players
+    Players --> Ignore
+
+    subgraph Legend
+        L1{{"core"}}:::core
+        L2["component"]:::component
+        L3[/"Blizzard API or frame"/]:::api
+        L4[("saved variables")]:::data
+        L5(("game events")):::event
+    end
+
+    classDef core fill:#0072B2,stroke:#000,color:#fff
+    classDef component fill:#56B4E9,stroke:#000,color:#000
+    classDef api fill:#E69F00,stroke:#000,color:#000
+    classDef data fill:#009E73,stroke:#000,color:#000
+    classDef event fill:#F0E442,stroke:#000,color:#000
+    style Blocklist fill:none
+    style Frame fill:none
+    style Auctions fill:none
+    style Sync fill:none
+    style Charts fill:none
+    style Legend fill:none
+```
+
+Tests are plain Lua 5.1 with a WoW API mock:
+
+```bash
+for t in tests/test_*.lua; do lua5.1 "$t" || echo "FAIL $t"; done
+```
+
+The API reference is generated from the code and its LuaLS annotations into `docs/`, which is not tracked:
+
+```bash
+python3 tools/gen_docs.py generate
+```
+
+`python3 tools/gen_docs.py check` exits 1 when a page is out of date.
+
+Other tools in `tools/`:
+
+- `check-luals.sh`: runs lua-language-server over every addon file and fails on a warning not in `tools/luals/accepted.txt`.
+- `build-zip.sh`: builds `tools/Auctionite-<version>-<commit>.zip` with every addon folder.
+- `link-addons.sh add|remove|status`: links the addon folders into each installed client (`link-addons.ps1` on Windows).
+- `bump-version.sh`: sets the version in every toc (`bump-version.ps1` on Windows).
+- `build-icon.sh`: renders the icons from `images/` (needs rsvg-convert and ImageMagick 7).
+- `check-dumps.sh`, `extract-dumps.sh`: check the code against Blizzard's interface code dumps, which are not in the repository.
+
+## License
+
+MIT. See [LICENSE](LICENSE).
