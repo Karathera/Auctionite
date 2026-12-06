@@ -158,6 +158,7 @@ function AH:GetItemHouseKey(itemKey)
 end
 function AH:Close() call("CloseAuctionHouse") end
 -- WARN: false means a query now would be queued or dropped by the server throttle.
+--- AUCTION_HOUSE_THROTTLED_SYSTEM_READY fires when it turns true.
 ---@return boolean
 function AH:IsReady() return call("IsThrottledMessageSystemReady") end
 -- WARN: when false, Blizzard rounds deposits up to a whole silver before showing them
@@ -301,6 +302,7 @@ local function defaultSorts()
    return { AH:MakeSort(AH.SortOrder.Price, false) }
 end
 
+--- Results: AUCTION_HOUSE_BROWSE_RESULTS_UPDATED, or AUCTION_HOUSE_BROWSE_FAILURE.
 ---@param opts table? text, minLevel, maxLevel, sorts, filters and categories (item class filters)
 function AH:Browse(opts)
    opts = opts or {}
@@ -314,12 +316,14 @@ function AH:Browse(opts)
    })
 end
 
+--- Results: AUCTION_HOUSE_BROWSE_RESULTS_ADDED.
 function AH:BrowseMore() call("RequestMoreBrowseResults") end
 ---@return boolean
 function AH:HasFullBrowseResults() return call("HasFullBrowseResults") end
 ---@return BrowseResultInfo[]
 function AH:GetBrowseResults() return call("GetBrowseResults") end
 
+--- Results: AUCTION_HOUSE_BROWSE_RESULTS_UPDATED, as for Browse.
 ---@param sorts AuctionHouseSortType[]? price ascending when nil
 function AH:SearchFavorites(sorts) call("SearchForFavorites", sorts or defaultSorts()) end
 ---@param itemKeys ItemKey[]
@@ -331,6 +335,7 @@ function AH:SearchItemKeys(itemKeys, sorts) call("SearchForItemKeys", itemKeys, 
 ---------------------------------------------------------------------------
 
 -- WARN: the server allows 100 search queries per minute (see the API docs on SendSearchQuery).
+--- Results: ITEM_SEARCH_RESULTS_UPDATED, or COMMODITY_SEARCH_RESULTS_UPDATED for a commodity.
 ---@param itemKey ItemKey
 ---@param opts { sorts: table?, separateOwnerItems: boolean?, minLevel: number?, maxLevel: number? }?
 function AH:SearchItem(itemKey, opts)
@@ -340,6 +345,7 @@ function AH:SearchItem(itemKey, opts)
 end
 
 -- WARN: Blizzard clears itemLevel and itemSuffix on the key before a sell search (see the API docs).
+--- Results: ITEM_SEARCH_RESULTS_UPDATED, or COMMODITY_SEARCH_RESULTS_UPDATED for a commodity.
 ---@param itemKey ItemKey
 ---@param sorts AuctionHouseSortType[]? price ascending when nil
 ---@param separateOwnerItems boolean?
@@ -347,6 +353,7 @@ function AH:SearchItemForSell(itemKey, sorts, separateOwnerItems)
    call("SendSellSearchQuery", itemKey, sorts or defaultSorts(), separateOwnerItems or false)
 end
 
+--- Results: ITEM_SEARCH_RESULTS_UPDATED, or COMMODITY_SEARCH_RESULTS_UPDATED for a commodity.
 ---@param itemKey ItemKey
 ---@param minLevel number?
 ---@param maxLevel number?
@@ -369,6 +376,7 @@ function AH:HasFullResults(itemKey)
    return call("HasFullItemSearchResults", itemKey)
 end
 
+--- Results: ITEM_SEARCH_RESULTS_ADDED, or COMMODITY_SEARCH_RESULTS_ADDED for a commodity.
 ---@param itemKey ItemKey
 ---@return boolean # has full results
 function AH:RequestMoreResults(itemKey)
@@ -419,6 +427,7 @@ function AH:GetAuctionInfo(auctionID) return call("GetAuctionInfoByID", auctionI
 ---@param bidAmount number copper
 function AH:PlaceBid(auctionID, bidAmount) call("PlaceBid", auctionID, bidAmount) end
 -- WARN: a buyout is PlaceBid with the buyout amount (Blizzard's BUYOUT_AUCTION popup does the same).
+--- Results: AUCTION_HOUSE_PURCHASE_COMPLETED, or AUCTION_HOUSE_SHOW_ERROR.
 ---@param auctionID number
 ---@param buyoutAmount number copper
 function AH:Buyout(auctionID, buyoutAmount) call("PlaceBid", auctionID, buyoutAmount) end
@@ -428,6 +437,7 @@ function AH:Buyout(auctionID, buyoutAmount) call("PlaceBid", auctionID, buyoutAm
 ---@param itemID number
 ---@param quantity number
 function AH:StartCommodityPurchase(itemID, quantity) call("StartCommoditiesPurchase", itemID, quantity) end
+--- Results: COMMODITY_PURCHASE_SUCCEEDED, or COMMODITY_PURCHASE_FAILED.
 ---@param itemID number
 ---@param quantity number
 function AH:ConfirmCommodityPurchase(itemID, quantity) call("ConfirmCommoditiesPurchase", itemID, quantity) end
@@ -465,6 +475,7 @@ end
 
 -- WARN: both Post functions return needsConfirmation; when true, nothing is posted until the
 -- matching Confirm* call (the AUCTION_HOUSE_POST_WARNING event is Blizzard's cue to ask the player).
+--- Results: AUCTION_HOUSE_AUCTION_CREATED, or AUCTION_HOUSE_POST_WARNING when it needs confirmation.
 ---@param itemLocation ItemLocation
 ---@param duration integer Enums.AuctionDuration
 ---@param quantity number
@@ -474,6 +485,7 @@ end
 function AH:PostItem(itemLocation, duration, quantity, bid, buyout)
    return call("PostItem", itemLocation, duration, quantity, bid, buyout)
 end
+--- Results: AUCTION_HOUSE_AUCTION_CREATED, or AUCTION_HOUSE_POST_WARNING when it needs confirmation.
 ---@param itemLocation ItemLocation
 ---@param duration integer Enums.AuctionDuration
 ---@param quantity number
@@ -482,6 +494,7 @@ end
 function AH:PostCommodity(itemLocation, duration, quantity, unitPrice)
    return call("PostCommodity", itemLocation, duration, quantity, unitPrice)
 end
+--- Results: AUCTION_HOUSE_AUCTION_CREATED.
 ---@param itemLocation ItemLocation
 ---@param duration integer Enums.AuctionDuration
 ---@param quantity number
@@ -490,6 +503,7 @@ end
 function AH:ConfirmPostItem(itemLocation, duration, quantity, bid, buyout)
    call("ConfirmPostItem", itemLocation, duration, quantity, bid, buyout)
 end
+--- Results: AUCTION_HOUSE_AUCTION_CREATED.
 ---@param itemLocation ItemLocation
 ---@param duration integer Enums.AuctionDuration
 ---@param quantity number
@@ -529,6 +543,7 @@ end
 -- Owned auctions and bids
 ---------------------------------------------------------------------------
 
+--- Results: OWNED_AUCTIONS_UPDATED.
 ---@param sorts AuctionHouseSortType[]? price ascending when nil
 function AH:QueryOwnedAuctions(sorts) call("QueryOwnedAuctions", sorts or defaultSorts()) end
 ---@return OwnedAuctionInfo[]
@@ -543,16 +558,19 @@ function AH:HasFullOwnedAuctionResults() return call("HasFullOwnedAuctionResults
 ---@param ownedAuctionID number
 ---@return boolean
 function AH:CanCancelAuction(ownedAuctionID) return call("CanCancelAuction", ownedAuctionID) end
+--- Results: AUCTION_CANCELED.
 ---@param ownedAuctionID number
 function AH:CancelAuction(ownedAuctionID) call("CancelAuction", ownedAuctionID) end
 ---@param ownedAuctionID number
 ---@return number # copper
 function AH:GetCancelCost(ownedAuctionID) return call("GetCancelCost", ownedAuctionID) end
+--- When it returns nil: OWNED_AUCTION_BIDDER_INFO_RECEIVED.
 ---@param auctionID number
 ---@return string # bidder name
 function AH:RequestOwnedAuctionBidderInfo(auctionID) return call("RequestOwnedAuctionBidderInfo", auctionID) end
 
 -- WARN: QueryBids requires the list of auction IDs the player already holds bids on ({} to ask for none).
+--- Results: BIDS_UPDATED.
 ---@param sorts AuctionHouseSortType[]? price ascending when nil
 ---@param auctionIDs number[]? the auctions the player holds bids on
 function AH:QueryBids(sorts, auctionIDs) call("QueryBids", sorts or defaultSorts(), auctionIDs or {}) end
@@ -588,7 +606,7 @@ function AH:SetFavorite(itemKey, isFavorite) call("SetFavoriteItem", itemKey, is
 ---------------------------------------------------------------------------
 
 -- WARN: the replicate list is indexed from 0 (the dump types index as number, not luaIndex like other lists).
--- Results arrive with REPLICATE_ITEM_LIST_UPDATE.
+--- Results: REPLICATE_ITEM_LIST_UPDATE.
 function AH:ReplicateItems() call("ReplicateItems") end
 ---@return number
 function AH:GetNumReplicateItems() return call("GetNumReplicateItems") end
