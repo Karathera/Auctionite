@@ -81,6 +81,12 @@ The Legacy backend (TBC Anniversary, Classic Era) is not written yet, so those c
 
 ## Development
 
+Claude was used to generate:
+
+1. the automation scripts in `tools/`;
+2. the API documentation, through those scripts;
+3. the LuaLS annotations.
+
 ```mermaid
 flowchart TD
     subgraph Side[" "]
