@@ -658,7 +658,7 @@ local ModuleMethods = {}
 ---@field enabledByDefault boolean
 ---@field defaults table?
 ---@field description string
----@field missing string? the first required global this client lacks
+---@field unsupportedReason string? why this client cannot run it, from requires or supported
 ---@field isEnabled boolean
 ---@field state table
 ---@field config table set by InitializeComponents
@@ -733,9 +733,11 @@ end
 ---@field defaults table? its settings in AuctioniteCFG.<Module>.<Component>
 ---@field description string?
 ---@field requires string[]? client globals it needs, as C_AuctionHouse
+---@field supported (fun(): boolean, string?)? false and a reason when this client cannot run it
 
 local COMPONENT_OPTIONS = {
    deps = true, toggleable = true, enabledByDefault = true, defaults = true, description = true, requires = true,
+   supported = true,
 }
 
 -- WARN: requires names client globals that exist when the client starts (C_AuctionHouse,
@@ -768,32 +770,38 @@ function ModuleMethods:NewComponent(name, opts)
    end
    assert(opts.enabledByDefault ~= false or opts.toggleable, where .. ": enabledByDefault = false needs toggleable")
    assert(opts.defaults == nil or opts.defaults.Enabled == nil, where .. ": Enabled is reserved in defaults")
-   local missing
+   local unsupportedReason
    assert(opts.requires == nil or type(opts.requires) == "table", where .. ": requires must be a list of global names")
    for _, path in ipairs(opts.requires or {}) do
       assert(type(path) == "string", where .. ": requires must be a list of global names")
-      if not missing and FindGlobal(path) == nil then missing = path end
+      if not unsupportedReason and FindGlobal(path) == nil then unsupportedReason = "needs " .. path end
+   end
+   -- WARN: called once, like requires: what it reads must be settled when the component is created.
+   assert(opts.supported == nil or type(opts.supported) == "function", where .. ": supported must be a function")
+   if opts.supported and not unsupportedReason then
+      local ok, reason = opts.supported()
+      if not ok then unsupportedReason = reason or "not supported on this client" end
    end
    local deps = {}
    for i, dep in ipairs(opts.deps or {}) do
       deps[i] = dep:find(".", 1, true) and dep or (self.name .. "." .. dep)
    end
    local component = {
-      name             = name,
-      fullName         = self.name .. "." .. name,
-      module           = self,
-      deps             = deps,
-      toggleable       = opts.toggleable and true or false,
-      enabledByDefault = opts.enabledByDefault ~= false,
-      defaults         = opts.defaults,
-      description      = opts.description or "",
-      missing          = missing,
-      isEnabled        = false,
-      events           = {},
-      messages         = {},
-      timers           = {},
-      frames           = {},
-      hooks            = {},
+      name              = name,
+      fullName          = self.name .. "." .. name,
+      module            = self,
+      deps              = deps,
+      toggleable        = opts.toggleable and true or false,
+      enabledByDefault  = opts.enabledByDefault ~= false,
+      defaults          = opts.defaults,
+      description       = opts.description or "",
+      unsupportedReason = unsupportedReason,
+      isEnabled         = false,
+      events            = {},
+      messages          = {},
+      timers            = {},
+      frames            = {},
+      hooks             = {},
    }
    for key, fn in pairs(ComponentMethods) do component[key] = fn end
    nite.State[self.name][name] = nite.State[self.name][name] or {}
@@ -1029,7 +1037,7 @@ local function SortComponents()
       end
       visiting[component] = true
       component.broken = nil
-      component.unsupported = component.missing and ("needs " .. component.missing) or nil
+      component.unsupported = component.unsupportedReason
       for _, depName in ipairs(component.deps) do
          local dep = nite:GetComponent(depName)
          if not dep then

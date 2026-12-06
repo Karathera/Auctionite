@@ -16,6 +16,7 @@
 ## IconTexture: Interface\AddOns\AuctioniteAuctions\Icon
 
 Frames\AuctionFrame.xml
+Backend.lua
 AH.lua
 AuctionFrame.lua
 Tabs.lua

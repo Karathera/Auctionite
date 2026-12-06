@@ -45,6 +45,13 @@ local OldUser = Test:NewComponent("OldUser", { deps = { "Old" }, toggleable = tr
 Test:NewComponent("EarlyUser", { deps = { "OldLate" }, toggleable = true })
 Test:NewComponent("OldLate", { requires = { "C_NoSuchApi.Thing" }, toggleable = true })
 local Has = Test:NewComponent("Has", { requires = { "C_Timer", "C_Timer.After" } })
+Test.supportedCalls = 0
+Test:NewComponent("Unsup", { supported = function() return false, "needs the moon" end, toggleable = true })
+Test:NewComponent("UnsupUser", { deps = { "Unsup" }, toggleable = true })
+Test:NewComponent("UnsupQuiet", { supported = function() return false end, toggleable = true })
+Test:NewComponent("Sup", { supported = function() Test.supportedCalls = Test.supportedCalls + 1 return true end })
+Test:NewComponent("Both", { requires = { "C_NoSuchApi" }, toggleable = true,
+   supported = function() Test.bothCalled = true return true end })
 nite:RegisterCommand("oldcmd", function() end, "old", Old)
 local Throws = Test:NewComponent("Throws", { toggleable = true, enabledByDefault = false })
 Test:NewComponent("Trigger", { toggleable = true, enabledByDefault = false })
@@ -219,6 +226,16 @@ local setOk, setWhy = nite:SetConfig("Test.Old.Enabled", true)
 assert(not setOk and setWhy:find("unsupported", 1, true), "SetConfig on an unsupported component")
 assert(not nite:DisableComponent(Old), "an unsupported component cannot be toggled")
 assert(not pcall(Test.NewComponent, Test, "BadReq", { requires = "C_Timer" }), "requires must be a list")
+
+-- supported: a false result makes a component and its dependants unsupported, with its reason
+assert(Test.Unsup.unsupported == "needs the moon" and not Test.Unsup.broken and not Test.Unsup.isEnabled,
+   tostring(Test.Unsup.unsupported))
+assert(Test.UnsupUser.unsupported == "needs unsupported component Test.Unsup", tostring(Test.UnsupUser.unsupported))
+assert(Test.UnsupQuiet.unsupported == "not supported on this client", tostring(Test.UnsupQuiet.unsupported))
+assert(Test.Sup.isEnabled and not Test.Sup.unsupported and Test.supportedCalls == 1, "supported is called once")
+assert(Test.Both.unsupported == "needs C_NoSuchApi" and not Test.bothCalled, "a missing global wins over supported")
+local supOk, supErr = pcall(Test.NewComponent, Test, "BadSup", { supported = true })
+assert(not supOk and supErr:find("supported must be a function", 1, true), tostring(supErr))
 env.printed = {}
 env.SlashCmdList.AUCTIONITE("modules")
 local listed = table.concat(env.printed, "\n")

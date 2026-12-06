@@ -1,36 +1,21 @@
-local addonName = ...
 local nite = Auctionite
 
 local Enums = {
    -- WARN: durations are luaIndex values (1-3); the labels are the client's AUCTION_DURATION_* strings.
    AuctionDuration = { Short = 1, Medium = 2, Long = 3 },
-   AuctionHouseBackend = { Modern = 1, Legacy = 2 },
    AuctionHouse = { Shared = 1, Alliance = 2, Horde = 3, Neutral = 4, Commodity = 5 },
 }
 nite:AddEnums(Enums)
 
-local Auctions = nite:RegisterModule(addonName, {
-   description = "Auction House: API wrappers, AuctionFrame overlay, tab containers, scan data",
-})
+local Auctions = nite.Module.Auctions --[[@as Auctionite.AuctionsModule]]
 
 ---@class Auctionite.AH : Auctionite.Component
----@field Backend integer Enums.AuctionHouseBackend
----@field ModernAPI table? C_AuctionHouse on the Modern backend
 ---@field SplitHouses boolean the client splits the Auction House by faction
 ---@field RegionCommodities boolean commodities trade on one house per region
 local AH = Auctions:NewComponent("AH", { description = "Auction House API wrappers and helpers" })
 
--- WARN: the backend follows the game type, not the presence of C_AuctionHouse: Classic Era and TBC Anniversary
--- use the legacy AuctionFrame API whatever part of C_AuctionHouse they carry. Only an unknown game type falls
--- back to the presence check. The Legacy backend is not implemented yet; there every wrapper errors.
 local GameClient = nite.Enums.GameClient
--- INFO: Cata Classic was a Modern client here; its support is removed until Blizzard provides the client again.
-local MODERN_CLIENTS = { [GameClient.Mainline] = true, [GameClient.Forever] = true, [GameClient.Mists] = true }
 local client = nite.API.Client
-local modern = C_AuctionHouse ~= nil and (client == nil or MODERN_CLIENTS[client] == true)
-AH.Backend = modern and Enums.AuctionHouseBackend.Modern or Enums.AuctionHouseBackend.Legacy
--- WARN: nil on the Legacy backend, so components that need the Modern API name it in requires.
-AH.ModernAPI = modern and C_AuctionHouse or nil
 
 -- WARN: which clients split the Auction House by faction is not in the dumps. TBC Anniversary and Forever have
 -- Alliance, Horde and neutral houses (checked in game); Classic Era has them too (player guides). Mists Classic is
@@ -60,10 +45,11 @@ end
 ---@param ... any
 ---@return any ...
 local function call(name, ...)
-   if not AH.ModernAPI then
+   local api = Auctions.ModernAPI
+   if not api then
       error("Auctionite: the legacy Auction House backend is not implemented yet (AH:" .. name .. ")", 2)
    end
-   return AH.ModernAPI[name](...)
+   return api[name](...)
 end
 
 -- WARN: these Blizzard enums are nil on clients without C_AuctionHouse.
@@ -73,11 +59,6 @@ AH.TimeLeftBand = Enum.AuctionHouseTimeLeftBand
 AH.ItemCommodityStatus = Enum.ItemCommodityStatus
 AH.Error = Enum.AuctionHouseError
 AH.Duration = Enums.AuctionDuration
-
----@return boolean # the Modern backend is in use
-function AH:IsSupported()
-   return self.Backend == Enums.AuctionHouseBackend.Modern
-end
 
 -- WARN: this module is normally loaded BY the AUCTION_HOUSE_SHOW event, so that event has already been
 -- dispatched when OnInitialize runs and the callback below never sees it. The initial state is queried instead.
@@ -92,7 +73,7 @@ function AH:OnInitialize()
       self:SetState("IsOpen", true)
    end)
    nite:RegisterEvent("AUCTION_HOUSE_CLOSED", function() self:SetState("IsOpen", false) end)
-   if not self:IsSupported() then
+   if not Auctions:IsBackend(nite.Enums.Backend.Modern) then
       nite:Warn("AuctioniteAuctions: this client has the legacy Auction House; AH wrappers are not available yet")
    end
 end
@@ -272,7 +253,7 @@ function AH:GetItemKeyRequiredLevel(itemKey) return call("GetItemKeyRequiredLeve
 ---@param itemKey ItemKey
 ---@return string?
 function AH:GetItemKeySampleLink(itemKey)
-   if self.ModernAPI and not self.ModernAPI.GetItemKeySampleLink then
+   if Auctions.ModernAPI and not Auctions.ModernAPI.GetItemKeySampleLink then
       return (select(2, nite.API.GetItemInfo(itemKey.itemID)))
    end
    return call("GetItemKeySampleLink", itemKey)

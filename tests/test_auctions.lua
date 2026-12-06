@@ -5,8 +5,9 @@ dofile(ROOT .. "tests/harness.lua")
 local files = {
    Auctionite = { "Auctionite/Core.lua", "Auctionite/Config.lua" },
    AuctioniteFrame = { "AuctioniteFrame/Widgets.lua" },
-   AuctioniteAuctions = { "AuctioniteAuctions/AH.lua", "AuctioniteAuctions/AuctionFrame.lua",
-                          "AuctioniteAuctions/Tabs.lua", "AuctioniteAuctions/Debug.lua" },
+   AuctioniteAuctions = { "AuctioniteAuctions/Backend.lua", "AuctioniteAuctions/AH.lua",
+                          "AuctioniteAuctions/AuctionFrame.lua", "AuctioniteAuctions/Tabs.lua",
+                          "AuctioniteAuctions/Debug.lua" },
 }
 local env = H.NewPeer("Alice", {
    files = files,
@@ -218,7 +219,7 @@ local ui = H.NewPeer("Cara", {
    files = {
       Auctionite = files.Auctionite,
       AuctioniteFrame = { "AuctioniteFrame/Widgets.lua" },
-      AuctioniteAuctions = { "AuctioniteAuctions/AH.lua" },
+      AuctioniteAuctions = { "AuctioniteAuctions/Backend.lua", "AuctioniteAuctions/AH.lua" },
    },
    addons = { { name = "AuctioniteFrame", module = "1" }, { name = "AuctioniteAuctions", module = "1" } },
    cfg = { version = 1 },
@@ -234,7 +235,7 @@ button:SetItemKey({ itemID = 5 }, 2)
 assert(set.texture == 7 and set.quality == 3 and set.count == 2, "item button uses the globals every client has")
 
 -- a client without C_AuctionHouse: the overlay and what builds on it are unsupported, AH still runs
-local NEEDS_MODERN = "needs Auctionite.Module.Auctions.AH.ModernAPI"
+local NEEDS_MODERN = "needs the Modern backend"
 local old = H.NewPeer("Bob", {
    files = files,
    addons = { { name = "AuctioniteAuctions", module = "1" } },
@@ -243,7 +244,9 @@ local old = H.NewPeer("Bob", {
    projectID = 2,
 })
 local legacy = old.Auctionite.Module.Auctions
-assert(legacy.AH.Backend == old.Auctionite.Enums.AuctionHouseBackend.Legacy and legacy.AH.ModernAPI == nil)
+assert(legacy.Backend == old.Auctionite.Enums.Backend.Legacy and legacy.ModernAPI == nil)
+local Backend = old.Auctionite.Enums.Backend
+assert(legacy:IsBackend(Backend.Legacy) and not legacy:IsBackend(Backend.Modern), "IsBackend is the switch")
 assert(legacy.AuctionFrame.unsupported == NEEDS_MODERN and not legacy.AuctionFrame.isEnabled)
 assert(legacy.Tabs.unsupported == "needs unsupported component Auctions.AuctionFrame" and not legacy.Tabs.isEnabled)
 assert(legacy.Debug.unsupported and legacy.AH.isEnabled, "AH runs without C_AuctionHouse")
@@ -261,7 +264,7 @@ local function backendFor(peerName, projectID, legacyAH)
       legacyAH = legacyAH,
    })
    local module = peer.Auctionite.Module.Auctions
-   return peer.Auctionite:GetEnumKey(peer.Auctionite.Enums.AuctionHouseBackend, module.AH.Backend), module
+   return peer.Auctionite:GetEnumKey(peer.Auctionite.Enums.Backend, module.Backend), module
 end
 for projectID, expected in pairs({ [1] = "Modern", [18] = "Modern", [19] = "Modern", [2] = "Legacy",
                                    [5] = "Legacy", [99] = "Modern" }) do
@@ -269,6 +272,9 @@ for projectID, expected in pairs({ [1] = "Modern", [18] = "Modern", [19] = "Mode
    assert(backend == expected, "project " .. projectID .. ": " .. tostring(backend))
 end
 assert(backendFor("Q99old", 99, true) == "Legacy", "unknown game type without C_AuctionHouse")
+assert(backendFor("Q1old", 1, true) == "Legacy", "a Modern game type without C_AuctionHouse")
+local _, retailModule = backendFor("Retail", 1)
+assert(retailModule.ModernAPI ~= nil and retailModule.AuctionFrame.unsupported == nil, "Modern runs the overlay")
 local _, era = backendFor("Era", 2)
 assert(era.AuctionFrame.unsupported == NEEDS_MODERN and era.Tabs.unsupported, "no overlay on the legacy backend")
 local ok, err = pcall(era.AH.IsReady, era.AH)
@@ -337,7 +343,8 @@ env.SlashCmdList.AUCTIONITE("disable Auctions.Debug")
 
 -- house key: realm plus house; split clients take the house from the auctioneer's faction
 local houseFiles = { Auctionite = files.Auctionite,
-                     AuctioniteAuctions = { "AuctioniteAuctions/AH.lua", "AuctioniteAuctions/ScanData.lua" } }
+                     AuctioniteAuctions = { "AuctioniteAuctions/Backend.lua", "AuctioniteAuctions/AH.lua",
+                                            "AuctioniteAuctions/ScanData.lua" } }
 local function housePeer(peerName, opts)
    opts.files = houseFiles
    opts.addons = { { name = "AuctioniteAuctions", module = "1" } }

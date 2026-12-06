@@ -132,7 +132,6 @@ end
 
 function Debug:StartDump()
    if self.dump then return nite:Print("a dump is already running") end
-   if not AH:IsSupported() then return nite:Print("dump needs the modern Auction House (C_AuctionHouse)") end
    if not AH:IsOpen() then return nite:Print("open the Auction House first") end
    local dump = { Events = 0, WaitTimer = nite:StartTimer("Auctions.Debug.Dump.Wait") }
    self.dump = dump
