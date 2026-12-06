@@ -242,6 +242,7 @@ class Function:
     def __init__(self, lua, kind, var, sep, name, params, pos):
         self.lua, self.kind, self.var, self.sep, self.name, self.params = lua, kind, var, sep, name, params
         self.line = lua.line_of(pos)
+        self.end = self.line
         self.doc = Doc(lua.comment_above(self.line))
         self.children = []
 
@@ -312,7 +313,9 @@ class LuaFile:
             elif tok.text in ("if", "do", "repeat"):
                 stack.append(None)
             elif tok.text in CLOSERS:
-                stack.pop()
+                closed = stack.pop()
+                if closed:
+                    closed.end = self.line_of(tok.pos)
         if stack:
             raise ValueError(f"{self.path}: unbalanced blocks")
 
