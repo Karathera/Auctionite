@@ -61,47 +61,48 @@ Not tested yet: a Sync exchange between two characters, the module icons on Fore
 
 ```mermaid
 flowchart TD
-    Events(("PLAYER_LOGIN<br/>AUCTION_HOUSE_SHOW")):::event
-    Core{{"Auctionite core<br/>module loader, /nite, settings"}}:::core
+    Core{{"Auctionite core<br/>LoadAddOn, /nite, settings"}}:::core
     CFG[("AuctioniteCFG")]:::data
 
-    subgraph Blocklist["AuctioniteBlocklist"]
-        Players["Players"]:::component
+    subgraph Charts["AuctioniteCharts"]
+        Chart["Chart"]:::component
     end
     subgraph Frame["AuctioniteFrame"]
         Widgets["Widgets, Window, Gallery"]:::component
     end
     subgraph Auctions["AuctioniteAuctions"]
-        AH["AH"]:::component
         Overlay["AuctionFrame, Tabs"]:::component
+        AH["AH"]:::component
         ScanData["ScanData"]:::component
     end
     subgraph Sync["AuctioniteSync"]
         Exchange["Exchange"]:::component
     end
-    subgraph Charts["AuctioniteCharts"]
-        Chart["Chart"]:::component
+    subgraph Blocklist["AuctioniteBlocklist"]
+        Players["Players"]:::component
     end
 
-    CAH[/"C_AuctionHouse"/]:::api
-    AHF[/"AuctionHouseFrame"/]:::api
-    Ignore[/"C_FriendList.IsIgnored"/]:::api
-    Chat[/"C_ChatInfo.SendAddonMessage<br/>GUILD, PARTY, RAID, WHISPER"/]:::api
+    Core -->|"PLAYER_LOGIN"| Players
+    Core -->|"after AuctioniteAuctions"| Exchange
+    Core -->|"AUCTION_HOUSE_SHOW"| Auctions
+    Core -->|"dependency, load policy"| Frame
+    Core -->|"load policy"| Charts
+    Core --> CFG
+    ScanData <-->|"scans"| Exchange
+    Exchange -->|"IsBlocked"| Players
+
+    subgraph WoW["WoW client"]
+        AHF[/"AuctionHouseFrame"/]:::api
+        CAH[/"C_AuctionHouse"/]:::api
+        Chat[/"C_ChatInfo.SendAddonMessage<br/>GUILD, PARTY, RAID, WHISPER"/]:::api
+        Ignore[/"C_FriendList.IsIgnored"/]:::api
+    end
     DB[("AuctioniteDB")]:::data
 
-    Events --> Core
-    Core --> CFG
-    Core -->|"LoadAddOn on PLAYER_LOGIN"| Blocklist
-    Core -->|"LoadAddOn on AUCTION_HOUSE_SHOW"| Auctions
-    Core -->|"LoadAddOn as a dependency or by the load policy"| Frame
-    Core -->|"LoadAddOn after AuctioniteAuctions"| Sync
-    Core -->|"LoadAddOn by the load policy"| Charts
-    AH -->|"call(name, ...)"| CAH
-    Overlay -->|"hooks, tab containers"| AHF
+    Overlay -->|"hooks"| AHF
+    AH -->|"call"| CAH
     ScanData --> DB
-    Exchange -->|"reads and stores scans"| ScanData
     Exchange -->|"Send"| Chat
-    Exchange -->|"Players:IsBlocked"| Players
     Players --> Ignore
 
     subgraph Legend
@@ -109,19 +110,20 @@ flowchart TD
         L2["component"]:::component
         L3[/"Blizzard API or frame"/]:::api
         L4[("saved variables")]:::data
-        L5(("game events")):::event
+        L1 ~~~ L2 ~~~ L3 ~~~ L4
     end
+    WoW ~~~ Legend
 
     classDef core fill:#0072B2,stroke:#000,color:#fff
     classDef component fill:#56B4E9,stroke:#000,color:#000
     classDef api fill:#E69F00,stroke:#000,color:#000
     classDef data fill:#009E73,stroke:#000,color:#000
-    classDef event fill:#F0E442,stroke:#000,color:#000
-    style Blocklist fill:none
     style Frame fill:none
+    style Charts fill:none
     style Auctions fill:none
     style Sync fill:none
-    style Charts fill:none
+    style Blocklist fill:none
+    style WoW fill:none
     style Legend fill:none
 ```
 
