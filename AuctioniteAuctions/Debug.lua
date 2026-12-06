@@ -22,7 +22,6 @@ local TINTS = {
    buy = { 0.2, 0.6, 1, 0.15 },
    sell = { 0.2, 1, 0.4, 0.15 },
    auctions = { 1, 0.6, 0.2, 0.15 },
-   auctionite = { 0.8, 0.47, 0.65, 0.15 },
 }
 
 ---@param shown boolean

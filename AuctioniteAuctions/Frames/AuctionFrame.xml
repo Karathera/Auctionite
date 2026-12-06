@@ -13,13 +13,13 @@
 
     <!-- WARN: a virtual template, instantiated unnamed by AuctionFrame.lua, so it adds no globals.
          No anchors here: the component re-parents it to AuctionHouseFrame and anchors it after
-         Blizzard_AuctionHouseUI has loaded. The child parentKeys must match CONTAINER_KEYS in AuctionFrame.lua. -->
+         Blizzard_AuctionHouseUI has loaded. The child parentKeys must match CONTAINER_KEYS in AuctionFrame.lua; MergedTab holds the sub-tab row. -->
     <Frame name="AuctioniteAuctionFrameTemplate" virtual="true">
         <Frames>
             <Frame parentKey="BuyTab" inherits="AuctioniteTabContainerTemplate" setAllPoints="true"/>
             <Frame parentKey="SellTab" inherits="AuctioniteTabContainerTemplate" setAllPoints="true"/>
             <Frame parentKey="AuctionsTab" inherits="AuctioniteTabContainerTemplate" setAllPoints="true"/>
-            <Frame parentKey="AuctioniteTab" inherits="AuctioniteTabContainerTemplate" setAllPoints="true"/>
+            <Frame parentKey="MergedTab" inherits="AuctioniteTabContainerTemplate" setAllPoints="true"/>
         </Frames>
     </Frame>
 </Ui>

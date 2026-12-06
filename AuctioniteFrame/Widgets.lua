@@ -430,8 +430,10 @@ W:Register("Window", function(parent, opts)
    return W.Finish(frame, { point = opts.point, on = opts.on }, true)
 end)
 
+-- INFO: opts.side "top" uses Blizzard's top tab buttons; otherwise the bottom ones.
 W:Register("TabGroup", function(parent, opts)
    local frame = CreateFrame("Frame", W:NextName("TabGroup"), parent)
+   local template = opts.side == "top" and "AuctioniteTopTabButtonTemplate" or "AuctioniteTabButtonTemplate"
    frame:SetSize(opts.width or 300, opts.height or 32)
    frame.tabButtons = {}
    frame.selectedKey = nil
@@ -459,7 +461,7 @@ W:Register("TabGroup", function(parent, opts)
       local previous
       for index, def in ipairs(tabs) do
          def.key = def.key or def.text
-         local button = CreateFrame("Button", W:NextName("Tab"), self, "AuctioniteTabButtonTemplate")
+         local button = CreateFrame("Button", W:NextName("Tab"), self, template)
          button.def = def
          button:SetID(index)
          button:SetText(def.text or tostring(def.key))

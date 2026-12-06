@@ -6,7 +6,7 @@ local AuctionFrame = Auctions.AuctionFrame
 local Tabs = Auctions:NewComponent("Tabs", {
    deps = { "AuctionFrame" },
    toggleable = true,
-   description = "Builders for the buy, sell, auctions and auctionite tab containers",
+   description = "Builders for the buy, sell and auctions tab containers",
 })
 
 ---@param panel Frame
@@ -24,14 +24,8 @@ end
 function Tabs.Auctions(panel, frame)
 end
 
----@param panel Frame
----@param frame Auctionite.AuctionFrame
-function Tabs.Auctionite(panel, frame)
-end
-
 function Tabs:OnEnable()
    AuctionFrame:OnTabInit("buy", self.Buy, self)
    AuctionFrame:OnTabInit("sell", self.Sell, self)
    AuctionFrame:OnTabInit("auctions", self.Auctions, self)
-   AuctionFrame:OnTabInit("auctionite", self.Auctionite, self)
 end

@@ -16,6 +16,7 @@
     <Slider name="AuctioniteSliderTemplate" inherits="OptionsSliderTemplate" virtual="true"/>
     <Frame name="AuctioniteMoneyInputTemplate" inherits="MoneyInputFrameTemplate" virtual="true"/>
     <Button name="AuctioniteTabButtonTemplate" inherits="PanelTabButtonTemplate" virtual="true"/>
+    <Button name="AuctioniteTopTabButtonTemplate" inherits="PanelTopTabButtonTemplate" virtual="true"/>
     <ScrollFrame name="AuctioniteScrollFrameTemplate" inherits="ScrollFrameTemplate" virtual="true"/>
 
     <ItemButton name="AuctioniteItemButtonTemplate" virtual="true">

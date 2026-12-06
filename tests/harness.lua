@@ -86,7 +86,7 @@ function H.NewPeer(name, opts)
       if template == "UICheckButtonTemplate" then f.Text = NewFrame() end
       if template == "AuctioniteWindowTemplate" then f.TitleText = NewFrame(); f.Content = NewFrame() end
       if template == "AuctioniteAuctionFrameTemplate" then
-         for _, key in ipairs({ "BuyTab", "SellTab", "AuctionsTab", "AuctioniteTab" }) do f[key] = NewFrame(); f[key].DebugBackground = NewFrame() end
+         for _, key in ipairs({ "BuyTab", "SellTab", "AuctionsTab", "MergedTab" }) do f[key] = NewFrame(); f[key].DebugBackground = NewFrame() end
       end
       return f
    end

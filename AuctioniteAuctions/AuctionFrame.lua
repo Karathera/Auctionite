@@ -12,7 +12,8 @@ local Auctions = nite.Module.Auctions
 ---@field blizzard Frame? AuctionHouseFrame once attached
 ---@field tabs table<string, Frame> tab key to container
 ---@field tabKeys string[] by Blizzard tab index
----@field mergedKey string the container key while MergeTabs is on
+---@field merged Frame holds the sub-tab row while MergeTabs is on
+---@field subTabs table<string, Auctionite.Widget> TabGroup by side (top, bottom), each built on first use
 local AuctionFrame = Auctions:NewComponent("AuctionFrame", {
    requires = { "Auctionite.Module.Auctions.AH.ModernAPI" },
    toggleable = true,
@@ -20,6 +21,7 @@ local AuctionFrame = Auctions:NewComponent("AuctionFrame", {
    defaults = {
       HideBlizzardContent = true,
       MergeTabs = true,
+      SubTabsAtBottom = false,
       -- WARN: insets derived from Blizzard's anchors (SearchBar at y = -29; MoneyFrameBorder 6 + 19 high, + 2).
       Layout = { Left = 4, Right = 4, Top = 29, Bottom = 27 },
    },
@@ -27,13 +29,13 @@ local AuctionFrame = Auctions:NewComponent("AuctionFrame", {
 
 -- WARN: the index is the Blizzard tab index (AuctionHouseFrame.Tabs = BuyTab, SellTab, AuctionsTab).
 local TAB_KEYS = { "buy", "sell", "auctions" }
-local MERGED_KEY = "auctionite"
 -- WARN: these must match the parentKeys in Frames/AuctionFrame.xml.
-local CONTAINER_KEYS = { buy = "BuyTab", sell = "SellTab", auctions = "AuctionsTab", auctionite = "AuctioniteTab" }
+local CONTAINER_KEYS = { buy = "BuyTab", sell = "SellTab", auctions = "AuctionsTab" }
+local SUB_TAB_HEIGHT = 32
 
 AuctionFrame.tabKeys = TAB_KEYS
-AuctionFrame.mergedKey = MERGED_KEY
 AuctionFrame.tabs = {}
+AuctionFrame.subTabs = {}
 
 function AuctionFrame:OnInitialize()
    -- WARN: the one unnamed Auctionite frame: it is re-parented into Blizzard's AuctionHouseFrame, and
@@ -41,6 +43,7 @@ function AuctionFrame:OnInitialize()
    self.frame = self:OwnFrame(CreateFrame("Frame", nil, UIParent, "AuctioniteAuctionFrameTemplate"))
    self.frame:Hide()
    for key, parentKey in pairs(CONTAINER_KEYS) do self.tabs[key] = self.frame[parentKey] end
+   self.merged = self.frame.MergedTab
 end
 
 function AuctionFrame:OnEnable()
@@ -73,7 +76,7 @@ end
 function AuctionFrame:GetFrame() return self.frame end
 ---@return Frame? # AuctionHouseFrame once attached
 function AuctionFrame:GetBlizzardFrame() return self.blizzard end
----@param key string buy, sell, auctions or auctionite
+---@param key string buy, sell or auctions
 ---@return Frame? # the tab container
 function AuctionFrame:GetTab(key) return self.tabs[key] end
 ---@return string? # the tab key
@@ -186,9 +189,9 @@ end
 
 -- WARN: ItemBuy and CommoditiesBuy are not in Blizzard's tabsForDisplayMode, but the Buy tab stays
 -- selected for them, so the selected tab index is the reliable source.
----@return string # auctionite while MergeTabs is on, otherwise the tab key of Blizzard's selected tab
+---@return string # the selected sub-tab while MergeTabs is on, otherwise the tab key of Blizzard's selected tab
 function AuctionFrame:ResolveTab()
-   if self.config.MergeTabs then return MERGED_KEY end
+   if self.config.MergeTabs then return self.state.MergedTab or TAB_KEYS[1] end
    return TAB_KEYS[PanelTemplates_GetSelectedTab(self.blizzard) or 1]
 end
 
@@ -202,6 +205,8 @@ function AuctionFrame:ActivateTab(key)
       end
    end
    self:SetState("ActiveTab", key)
+   local group = self.config.MergeTabs and self.subTabs[self:GetSubTabSide()]
+   if group and group:GetSelected() ~= key then group:SelectTab(key, true) end
    local container = self.tabs[key]
    if not container:IsShown() then
       container:Show()
@@ -209,8 +214,9 @@ function AuctionFrame:ActivateTab(key)
    end
 end
 
----@param key string
+---@param key string buy, sell or auctions
 function AuctionFrame:SelectTab(key)
+   if self.config.MergeTabs then return self:SelectMergedTab(key) end
    for index, tabKey in ipairs(TAB_KEYS) do
       if tabKey == key then self.blizzard.Tabs[index]:Click() end
    end
@@ -236,12 +242,76 @@ function AuctionFrame:Refresh()
    self.frame:Show()
    if self.config.HideBlizzardContent then self:HideBlizzardContent() end
    self:SetBlizzardTabsShown(not self.config.MergeTabs)
+   self:PlaceContainers()
+   self:ShowSubTabs(self.config.MergeTabs)
    self:ActivateTab(self:ResolveTab())
+end
+
+---------------------------------------------------------------------------
+-- Merged tab: one sub-tab row over the same buy, sell and auctions containers
+---------------------------------------------------------------------------
+
+---@return string # top or bottom
+function AuctionFrame:GetSubTabSide()
+   return self.config.SubTabsAtBottom and "bottom" or "top"
+end
+
+-- WARN: the containers stay children of the overlay; only their anchors leave room for the sub-tab row.
+function AuctionFrame:PlaceContainers()
+   local merged, bottom = self.config.MergeTabs, self.config.SubTabsAtBottom
+   local topInset = (merged and not bottom) and -SUB_TAB_HEIGHT or 0
+   local bottomInset = (merged and bottom) and SUB_TAB_HEIGHT or 0
+   for _, container in pairs(self.tabs) do
+      container:ClearAllPoints()
+      container:SetPoint("TOPLEFT", self.frame, "TOPLEFT", 0, topInset)
+      container:SetPoint("BOTTOMRIGHT", self.frame, "BOTTOMRIGHT", 0, bottomInset)
+   end
+end
+
+-- INFO: Blizzard's own tab strings, so the labels follow the client language.
+---@return table[] # TabGroup tab definitions
+local function SubTabDefs()
+   local function Label(symbol, text) return symbol .. " " .. text end
+   return {
+      { key = "buy", text = Label(CreateAtlasMarkup("common-search-magnifyingglass", 14, 14), AUCTION_HOUSE_BUY_TAB) },
+      { key = "sell", text = Label(CreateSimpleTextureMarkup("Interface\\Icons\\INV_Misc_Coin_01", 14, 14),
+         AUCTION_HOUSE_SELL_TAB) },
+      { key = "auctions", text = Label(CreateSimpleTextureMarkup("Interface\\Icons\\INV_Misc_Note_02", 14, 14),
+         AUCTION_HOUSE_AUCTIONS_SUB_TAB) },
+   }
+end
+
+-- WARN: WoW cannot delete frames, so each side's TabGroup is built once and kept; switching sides shows the other.
+---@param side string top or bottom
+---@return Auctionite.Widget # the TabGroup
+function AuctionFrame:CreateSubTabs(side)
+   local W = nite.Module.Frame.Widgets
+   local group = W:Create("TabGroup", self.merged, { side = side, height = SUB_TAB_HEIGHT, tabs = SubTabDefs() })
+   local edge = side == "top" and "TOP" or "BOTTOM"
+   group:SetPoint(edge .. "LEFT", self.merged, edge .. "LEFT")
+   group:SetPoint(edge .. "RIGHT", self.merged, edge .. "RIGHT")
+   group:On("Selected", function(_, key) self:SelectMergedTab(key) end)
+   return group
+end
+
+---@param shown boolean
+function AuctionFrame:ShowSubTabs(shown)
+   self.merged:SetShown(shown)
+   local side = self:GetSubTabSide()
+   if shown and not self.subTabs[side] then self.subTabs[side] = self:CreateSubTabs(side) end
+   for groupSide, group in pairs(self.subTabs) do group:SetShown(groupSide == side) end
+end
+
+-- WARN: the sub-tab is kept in state, so it comes back when the Auction House opens again, until /reload.
+---@param key string buy, sell or auctions
+function AuctionFrame:SelectMergedTab(key)
+   self:SetState("MergedTab", key)
+   if self:IsActive() then self:ActivateTab(key) end
 end
 
 -- WARN: each builder gets its own panel, owned by the component that registered it, so turning that
 -- component off hides what it built without touching the container or other components' panels.
----@param key string buy, sell, auctions or auctionite
+---@param key string buy, sell or auctions
 ---@param builder fun(panel: Frame, auctionFrame: Auctionite.AuctionFrame)
 ---@param owner Auctionite.Component the component that owns the panel
 ---@return Frame # the panel, built once per builder

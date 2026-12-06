@@ -32,7 +32,7 @@ Status: in development (0.5.6). The Auction House tabs are empty containers, and
 ## Modules
 
 - **Auctionite** (core): loads the modules, runs `/auctionite` (alias `/nite`) and the settings.
-- **AuctioniteAuctions:** Auction House API wrappers, the overlay that replaces Blizzard's Buy, Sell and Auctions tabs with one empty Auctionite container, or with one empty container per tab when `/nite config Auctions.AuctionFrame.MergeTabs false` is set (shown in debug mode only until the tabs have content), and scan data storage. Loads when the Auction House opens.
+- **AuctioniteAuctions:** Auction House API wrappers, scan data storage, and the overlay that replaces Blizzard's Buy, Sell and Auctions tabs with one Auctionite tab and its own Buy, Sell and Auctions sub-tabs over empty containers (shown in debug mode only until the tabs have content). `/nite config Auctions.AuctionFrame.SubTabsAtBottom true` moves the sub-tabs to the bottom; `/nite config Auctions.AuctionFrame.MergeTabs false` keeps Blizzard's three tabs, each with its own empty container. Loads when the Auction House opens.
 - **AuctioniteFrame:** widget toolkit (scroll tables, tree groups, search boxes, dropdowns, money inputs), a widget gallery and the Auctionite window.
 - **AuctioniteCharts:** braille chart widget sized from its parent container.
 - **AuctioniteSync:** peer-to-peer sync of scan data with guild and group members.
