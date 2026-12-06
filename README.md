@@ -14,7 +14,7 @@ Status: in development (0.5.5). The Auction House tabs are empty containers, and
 - [Modules](#modules)
 - [Installation](#installation)
     - [Supported clients](#supported-clients)
-- [Tested in game](#tested-in-game)
+- [Testing](#testing)
 - [Development](#development)
 - [License](#license)
 
@@ -56,16 +56,19 @@ Copy every `Auctionite*` folder into the client's `Interface/AddOns` folder, or 
 
 The MoP Classic Interface number is not verified against a client.
 
-## Tested in game
+## Testing
 
-Functional tests, run by hand in each client with the steps logged.
+Functional tests, run by hand in each client with the steps logged. ✓ passed in game, – not tested.
 
-- **Retail:** client detection; commodity and gear house keys; the ignore list name format; module icons in the AddOns list.
-- **WoW Forever:** client detection; the overlay attaches to the Auction House window; packed scan history and pruning over frames; hashing a 7,000-point scan over frames; Blocklist settings, purge and ignore list; item keys of random-suffix items.
-- **TBC Anniversary:** client detection; the house of a neutral auctioneer; the item key from an item link; the ignore list name format.
-- **MoP Classic, Classic Era:** client detection only.
+| Client | Detection | Houses | Items | Overlay | Packing | Hashing | Ignore | Blocklist | Icons | Sync |
+|---|:-:|:-:|:-:|:-:|:-:|:-:|:-:|:-:|:-:|:-:|
+| Retail | ✓ | ✓ | – | – | – | – | ✓ | – | ✓ | – |
+| WoW Forever | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | – | – |
+| TBC Anniversary | ✓ | ✓ | ✓ | – | – | – | ✓ | – | – | – |
+| MoP Classic | ✓ | – | – | – | – | – | – | – | – | – |
+| Classic Era | ✓ | – | – | – | – | – | – | – | – | – |
 
-Not tested yet: a Sync exchange between two characters, the module icons on Forever and TBC Anniversary, and anything on the Legacy backend (not written).
+The Legacy backend (TBC Anniversary, Classic Era) is not written yet, so nothing on it is tested.
 
 ## Development
 
