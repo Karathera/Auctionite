@@ -112,7 +112,7 @@ flowchart TD
         L4[("saved variables")]:::data
         L1 ~~~ L2 ~~~ L3 ~~~ L4
     end
-    WoW ~~~ Legend
+    Legend ~~~ CFG
 
     classDef core fill:#0072B2,stroke:#000,color:#fff
     classDef component fill:#56B4E9,stroke:#000,color:#000
