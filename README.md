@@ -82,13 +82,13 @@ flowchart TD
         Players["Players"]:::component
     end
 
-    Core -->|"PLAYER_LOGIN"| Players
-    Core -->|"after AuctioniteAuctions"| Exchange
     Core -->|"AUCTION_HOUSE_SHOW"| Auctions
-    Core -->|"dependency, load policy"| Frame
-    Core -->|"load policy"| Charts
+    Core -->|"after AuctioniteAuctions"| Exchange
+    Core -->|"PLAYER_LOGIN"| Players
+    Core --->|"dependency, load policy"| Frame
+    Core --->|"load policy"| Charts
     Core --> CFG
-    ScanData <-->|"scans"| Exchange
+    Exchange <-->|"scans"| ScanData
     Exchange -->|"IsBlocked"| Players
 
     subgraph WoW["WoW client"]
@@ -111,7 +111,7 @@ flowchart TD
         L3[/"Blizzard API or frame"/]:::api
         L4[("saved variables")]:::data
     end
-    Legend ~~~ CFG
+    Legend ~~~ Exchange
 
     classDef core fill:#0072B2,stroke:#000,color:#fff
     classDef component fill:#56B4E9,stroke:#000,color:#000
