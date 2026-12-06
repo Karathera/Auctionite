@@ -22,6 +22,7 @@ local AuctionFrame = Auctions:NewComponent("AuctionFrame", {
       HideBlizzardContent = true,
       MergeTabs = true,
       SubTabsAtBottom = false,
+      RememberTab = true,
       -- WARN: insets derived from Blizzard's anchors (SearchBar at y = -29; MoneyFrameBorder 6 + 19 high, + 2).
       Layout = { Left = 4, Right = 4, Top = 29, Bottom = 27 },
    },
@@ -134,6 +135,7 @@ function AuctionFrame:InstallHooks()
    -- WARN: SetDisplayMode returns early when the mode did not change, but post-hooks still run.
    self:Hook(ah, "SetDisplayMode", self.Refresh)
    self:HookScript(ah, "OnShow", self.Refresh)
+   self:HookScript(ah, "OnHide", self.ForgetTab)
 
    for _, names in pairs(AuctionHouseFrameDisplayMode) do
       for _, name in ipairs(names) do self:HookScript(ah[name], "OnShow", HideIfHiding) end
@@ -302,7 +304,13 @@ function AuctionFrame:ShowSubTabs(shown)
    for groupSide, group in pairs(self.subTabs) do group:SetShown(groupSide == side) end
 end
 
--- WARN: the sub-tab is kept in state, so it comes back when the Auction House opens again, until /reload.
+-- WARN: on close, not on open: Blizzard's OnShow switches to its Buy display mode before an OnShow hook runs,
+-- so forgetting on open would show the old sub-tab first and send an extra TabShown and TabHidden.
+-- INFO: the sub-tab is kept in state, so RememberTab holds it until /reload.
+function AuctionFrame:ForgetTab()
+   if not self.config.RememberTab then self:SetState("MergedTab", nil) end
+end
+
 ---@param key string buy, sell or auctions
 function AuctionFrame:SelectMergedTab(key)
    self:SetState("MergedTab", key)

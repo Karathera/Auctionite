@@ -115,6 +115,22 @@ env.SlashCmdList.AUCTIONITE("disable debug")
 env.SlashCmdList.AUCTIONITE("enable debug")
 assert(Events() == "hidden auctions,shown auctions" and ActiveTab() == "auctions", "sub-tab remembered")
 
+-- closing and opening the Auction House keeps the sub-tab; with RememberTab off it opens on buy again
+local function Reopen()
+   ah:Hide()
+   ah.scripts.OnHide(ah)
+   ah:Show()
+end
+Reopen()
+assert(ActiveTab() == "auctions" and Events() == "", "sub-tab kept through close and open")
+env.SlashCmdList.AUCTIONITE("config Auctions.AuctionFrame.RememberTab false")
+assert(ActiveTab() == "auctions" and Events() == "", "the setting changes nothing until the Auction House closes")
+Reopen()
+assert(Events() == "hidden auctions,shown buy" and ActiveTab() == "buy", "opens on buy")
+top:SelectTab("auctions")
+Events()
+env.SlashCmdList.AUCTIONITE("config Auctions.AuctionFrame.RememberTab true")
+
 -- MergeTabs off: Blizzard's tab buttons come back, each with its own container at full size
 env.SlashCmdList.AUCTIONITE("config Auctions.AuctionFrame.MergeTabs false")
 assert(Events() == "hidden auctions,shown buy" and ActiveTab() == "buy", "buy tab shown")

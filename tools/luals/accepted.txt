@@ -13,6 +13,7 @@ AuctioniteAuctions/AuctionFrame.lua	need-check-nil	for _, name in ipairs(names) 
 AuctioniteAuctions/AuctionFrame.lua	need-check-nil	if ah[name]:IsShown() then ah[name]:Hide() end
 AuctioniteAuctions/AuctionFrame.lua	param-type-mismatch	AuctionFrame:SetLayout(side, tonumber(pixels))
 AuctioniteAuctions/AuctionFrame.lua	param-type-mismatch	self:Hook(ah, "SetDisplayMode", self.Refresh)
+AuctioniteAuctions/AuctionFrame.lua	param-type-mismatch	self:HookScript(ah, "OnHide", self.ForgetTab)
 AuctioniteAuctions/AuctionFrame.lua	param-type-mismatch	self:HookScript(ah, "OnShow", self.Refresh)
 AuctioniteAuctions/Debug.lua	need-check-nil	local record = dump.Record
 AuctioniteAuctions/Debug.lua	need-check-nil	perf.ReadMs = dump.ReadTimer:Stop()
