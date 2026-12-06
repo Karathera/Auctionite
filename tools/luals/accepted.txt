@@ -1,0 +1,33 @@
+# Written by tools/check-luals.sh accept: lua-language-server warnings reviewed and kept.
+# file<TAB>diagnostic<TAB>source line
+Auctionite/Config.lua	need-check-nil	local owner = self:GetComponent(canonical:match("^([^%.]+%.[^%.]+)%.") or "")
+Auctionite/Config.lua	need-check-nil	parent[key] = value
+Auctionite/Config.lua	param-type-mismatch	if rest == "" then return self:Print(path .. " = " .. FormatValue(path, current)) end
+Auctionite/Config.lua	param-type-mismatch	local enum = EnumFor(canonical)
+Auctionite/Config.lua	param-type-mismatch	local ok, reason = self:SetConfig(path, value)
+Auctionite/Config.lua	param-type-mismatch	local value = ParseValue(path, current, rest)
+Auctionite/Config.lua	param-type-mismatch	self:Print(path .. " = " .. FormatValue(path, value))
+Auctionite/Core.lua	cast-local-type	if type(component) == "string" then component = self:FindComponent(component) end
+Auctionite/Core.lua	need-check-nil	local old = parent[key]
+AuctioniteAuctions/AuctionFrame.lua	need-check-nil	for _, name in ipairs(mode) do ah[name]:Show() end
+AuctioniteAuctions/AuctionFrame.lua	need-check-nil	for _, name in ipairs(names) do self:HookScript(ah[name], "OnShow", HideIfHiding) end
+AuctioniteAuctions/AuctionFrame.lua	need-check-nil	if ah[name]:IsShown() then ah[name]:Hide() end
+AuctioniteAuctions/AuctionFrame.lua	param-type-mismatch	AuctionFrame:SetLayout(side, tonumber(pixels))
+AuctioniteAuctions/AuctionFrame.lua	param-type-mismatch	self:Hook(ah, "SetDisplayMode", self.Refresh)
+AuctioniteAuctions/AuctionFrame.lua	param-type-mismatch	self:HookScript(ah, "OnShow", self.Refresh)
+AuctioniteAuctions/Debug.lua	need-check-nil	local record = dump.Record
+AuctioniteAuctions/Debug.lua	need-check-nil	perf.ReadMs = dump.ReadTimer:Stop()
+AuctioniteAuctions/ScanData.lua	param-type-mismatch	if ScanData.IsNewer(best, latest) then best = latest end
+AuctioniteAuctions/ScanData.lua	param-type-mismatch	if ScanData.IsNewer(view[itemKey], latest) then view[itemKey] = latest end
+AuctioniteBlocklist/Players.lua	need-check-nil	removed = removed + scanData:DropScanner(scanner)
+AuctioniteFrame/Widgets.lua	param-type-mismatch	for _, handler in ipairs(list) do nite.SafeCall(handler, self, ...) end
+AuctioniteSync/Exchange.lua	need-check-nil	if alone then self.rejected[peer] = true end
+AuctioniteSync/Exchange.lua	need-check-nil	self.blockedLogged[peer] = true
+AuctioniteSync/Exchange.lua	param-type-mismatch	if self:IsBlocked(peer) then
+AuctioniteSync/Exchange.lua	param-type-mismatch	local result = Send(text, channel, target)
+AuctioniteSync/Exchange.lua	param-type-mismatch	self:OnInventory(peer, message, channel)
+AuctioniteSync/Exchange.lua	param-type-mismatch	self:OnScan(peer, message)
+AuctioniteSync/Exchange.lua	param-type-mismatch	self:OnWant(peer, message, channel)
+AuctioniteSync/Protocol.lua	param-type-mismatch	class, count = FromB36(class), FromB36(count)
+AuctioniteSync/Protocol.lua	param-type-mismatch	time = FromB36(time)
+AuctioniteSync/Protocol.lua	param-type-mismatch	time, class = FromB36(time), FromB36(class)
