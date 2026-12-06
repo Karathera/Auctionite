@@ -61,13 +61,18 @@ Not tested yet: a Sync exchange between two characters, the module icons on Fore
 
 ```mermaid
 flowchart TD
-    subgraph Legend
+    subgraph Side[" "]
         direction TB
-        L1{{"core"}}:::core
-        L2["component"]:::component
-        L3[/"Blizzard API or frame"/]:::api
-        L4[("saved variables")]:::data
-        L1 ~~~ L2 ~~~ L3 ~~~ L4
+        subgraph Legend
+            direction TB
+            L1{{"core"}}:::core
+            L2["component"]:::component
+            L3[/"Blizzard API or frame"/]:::api
+            L4[("saved variables")]:::data
+            L1 ~~~ L2 ~~~ L3 ~~~ L4
+        end
+        LegendPad["<br/><br/><br/><br/><br/><br/><br/><br/><br/><br/><br/><br/><br/><br/><br/><br/><br/><br/><br/><br/><br/><br/><br/><br/><br/><br/>"]:::spacer
+        Legend ~~~ LegendPad
     end
     subgraph Main[" "]
         Core{{"Auctionite core<br/>LoadAddOn, /nite, settings"}}:::core
@@ -131,6 +136,7 @@ flowchart TD
     style WoW fill:none
     style Legend fill:none
     style Main fill:none,stroke:none
+    style Side fill:none,stroke:none
 ```
 
 Tests are plain Lua 5.1 with a WoW API mock:
