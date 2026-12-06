@@ -85,6 +85,8 @@ Functional tests, run by hand in each client with the steps logged;
 
 The Legacy backend (TBC Anniversary, Classic Era) is not written yet, so those clients have no overlay.
 
+Steps for each check, debug commands and `/run` lines: [TESTING.md](TESTING.md).
+
 ## Development
 
 Claude was used to generate:
@@ -189,6 +191,7 @@ python3 tools/gen_docs.py generate
 
 Other tools in `tools/`:
 
+- `mutate.py`: mutation checks. Breaks the changed addon Lua lines (or `PATH:START-END`) one change at a time, runs the tests in a copy, and lists each change no test catches.
 - `check-luals.sh`: runs lua-language-server over every addon file and fails on a warning not in `tools/luals/accepted.txt`.
 - `build-zip.sh`: builds `tools/Auctionite-<version>-<commit>.zip` with every addon folder.
 - `link-addons.sh add|remove|status`: links the addon folders into each installed client (`link-addons.ps1` on Windows).

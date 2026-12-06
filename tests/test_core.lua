@@ -449,6 +449,12 @@ Test.Base:Debug("hidden")
 nite:LogFrom("Src", nite.Enums.LogLevel.Error, "shown")
 assert(#env.printed == 1 and env.printed[1] == "|cff33ccffAuctionite Src|r: [Error] shown",
    "LogFrom keeps the threshold: " .. table.concat(env.printed, " / "))
+local level = nite.Config.Auctionite.LogLevel
+nite.Config.Auctionite.LogLevel = nite.Enums.LogLevel.Error
+env.printed = {}
+Test.Base:Warn("quiet")
+assert(#env.printed == 0, "LogLevel Error hides warnings")
+nite.Config.Auctionite.LogLevel = level
 nite.Config.Auctionite.Debug = wasDebug
 
 os.remove(testFile)
