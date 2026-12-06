@@ -5,6 +5,11 @@ local Auctions = nite.Module.Auctions
 
 -- WARN: the overlay targets Blizzard_AuctionHouseUI, which only Modern-backend clients load. Classic Era and
 -- TBC Anniversary keep Blizzard's legacy AuctionFrame until a Legacy overlay exists.
+---@class Auctionite.AuctionFrame : Auctionite.Component
+---@field frame Frame the overlay
+---@field blizzard Frame? AuctionHouseFrame once attached
+---@field tabs table<string, Frame> tab key to container
+---@field tabKeys string[] by Blizzard tab index
 local AuctionFrame = Auctions:NewComponent("AuctionFrame", {
    requires = { "Auctionite.Module.Auctions.AH.ModernAPI" },
    toggleable = true,
@@ -55,9 +60,15 @@ function AuctionFrame:ApplyConfig()
    self:Refresh()
 end
 
+---@return Frame # the overlay
 function AuctionFrame:GetFrame() return self.frame end
+---@return Frame? # AuctionHouseFrame once attached
 function AuctionFrame:GetBlizzardFrame() return self.blizzard end
+---@param key string buy, sell or auctions
+---@return Frame? # the tab container
 function AuctionFrame:GetTab(key) return self.tabs[key] end
+---@return string? # the tab key
+---@return Frame? # the tab container
 function AuctionFrame:GetActiveTab()
    local key = self.state.ActiveTab
    return key, key and self.tabs[key]
@@ -93,10 +104,14 @@ function AuctionFrame:Layout()
 end
 
 -- WARN: goes through SetConfig, so ConfigChanged is sent and ApplyConfig re-anchors the frame.
+---@param side string Left, Right, Top or Bottom
+---@param pixels number
 function AuctionFrame:SetLayout(side, pixels)
    self:SetConfig("Layout." .. side, pixels)
 end
 
+---@param component Auctionite.AuctionFrame
+---@param content Frame
 local function HideIfHiding(component, content)
    if component:IsHidingBlizzard() then content:Hide() end
 end
@@ -117,6 +132,7 @@ end
 -- Blizzard content
 ---------------------------------------------------------------------------
 
+---@return boolean
 function AuctionFrame:IsHidingBlizzard()
    return self.isEnabled and self.blizzard ~= nil and self.config.HideBlizzardContent
 end
@@ -144,10 +160,12 @@ end
 
 -- WARN: ItemBuy and CommoditiesBuy are not in Blizzard's tabsForDisplayMode, but the Buy tab stays
 -- selected for them, so the selected tab index is the reliable source.
+---@return string # the tab key of Blizzard's selected tab
 function AuctionFrame:ResolveTab()
    return TAB_KEYS[PanelTemplates_GetSelectedTab(self.blizzard) or 1]
 end
 
+---@param key string
 function AuctionFrame:ActivateTab(key)
    local previous = self.state.ActiveTab
    for otherKey, container in pairs(self.tabs) do
@@ -164,6 +182,7 @@ function AuctionFrame:ActivateTab(key)
    end
 end
 
+---@param key string
 function AuctionFrame:SelectTab(key)
    for index, tabKey in ipairs(TAB_KEYS) do
       if tabKey == key then self.blizzard.Tabs[index]:Click() end
@@ -179,6 +198,10 @@ end
 
 -- WARN: each builder gets its own panel, owned by the component that registered it, so turning that
 -- component off hides what it built without touching the container or other components' panels.
+---@param key string buy, sell or auctions
+---@param builder fun(panel: Frame, auctionFrame: Auctionite.AuctionFrame)
+---@param owner Auctionite.Component the component that owns the panel
+---@return Frame # the panel, built once per builder
 function AuctionFrame:OnTabInit(key, builder, owner)
    local container = assert(self.tabs[key], "Auctionite: unknown tab '" .. tostring(key) .. "'")
    assert(type(owner) == "table" and owner.OwnFrame, "Auctionite: OnTabInit needs the owning component")

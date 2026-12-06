@@ -13,6 +13,8 @@ local DOT_BITS = {
    [1] = { [0] = 0x08, [1] = 0x10, [2] = 0x20, [3] = 0x80 },
 }
 
+---@param mask integer 0 to 255, one bit per dot
+---@return string # the UTF-8 braille glyph
 function Braille.Encode(mask)
    return string.char(0xE2, 0xA0 + floor(mask / 64), 0x80 + mask % 64)
 end
@@ -30,16 +32,28 @@ Braille.Full   = Glyphs[255]
 -- Canvas
 ----------------------------------------------------------------------
 
+---@class Auctionite.BrailleCanvas
+---@field cols integer
+---@field rows integer
+---@field width integer dots across, cols * 2
+---@field height integer dots down, rows * 4
+---@field bits integer[] dot mask per glyph
+---@field owner table<integer, string> color per glyph
 local Canvas = {}
 Canvas.__index = Canvas
 Braille.Canvas = Canvas
 
+---@param cols integer? glyph columns
+---@param rows integer? glyph rows
+---@return Auctionite.BrailleCanvas
 function Braille.NewCanvas(cols, rows)
    local canvas = setmetatable({ bits = {}, owner = {} }, Canvas)
    canvas:Resize(cols or 0, rows or 0)
    return canvas
 end
 
+---@param cols number
+---@param rows number
 function Canvas:Resize(cols, rows)
    self.cols   = math.max(floor(cols), 0)
    self.rows   = math.max(floor(rows), 0)
@@ -61,6 +75,9 @@ function Canvas:Clear()
    end
 end
 
+---@param x number dot column, from 0
+---@param y number dot row, from 0 at the top
+---@param color string? RRGGBB of the glyph
 function Canvas:SetDot(x, y, color)
    x, y = floor(x), floor(y)
    if x < 0 or y < 0 or x >= self.width or y >= self.height then
@@ -78,6 +95,11 @@ function Canvas:SetDot(x, y, color)
    end
 end
 
+---@param x0 number
+---@param y0 number
+---@param x1 number
+---@param y1 number
+---@param color string?
 function Canvas:Line(x0, y0, x1, y1, color)
    x0, y0, x1, y1 = floor(x0), floor(y0), floor(x1), floor(y1)
    local dx, dy = abs(x1 - x0), -abs(y1 - y0)
@@ -93,6 +115,10 @@ function Canvas:Line(x0, y0, x1, y1, color)
    end
 end
 
+---@param x number
+---@param y0 number
+---@param y1 number
+---@param color string?
 function Canvas:VLine(x, y0, y1, color)
    if y0 > y1 then y0, y1 = y1, y0 end
    for y = y0, y1 do
@@ -100,6 +126,8 @@ function Canvas:VLine(x, y0, y1, color)
    end
 end
 
+---@param colorize boolean? wrap glyphs in their color codes
+---@return string # rows of glyphs joined by newlines
 function Canvas:Render(colorize)
    local lines = {}
    local parts = {}
@@ -131,6 +159,10 @@ end
 -- Plotting (values -> pixels)
 ----------------------------------------------------------------------
 
+---@param value number
+---@param min number
+---@param max number
+---@return integer # dot row, max at 0
 function Canvas:ScaleY(value, min, max)
    local h = self.height - 1
    if max == min then
@@ -141,11 +173,19 @@ function Canvas:ScaleY(value, min, max)
    return y
 end
 
+---@param i integer value index, from 1
+---@param n integer value count
+---@return integer # dot column
 function Canvas:ScaleX(i, n)
    if n <= 1 then return 0 end
    return floor((i - 1) * (self.width - 1) / (n - 1) + 0.5)
 end
 
+---@param values table values[1..n]; nil is a gap
+---@param n integer
+---@param min number
+---@param max number
+---@param color string?
 function Canvas:PlotLine(values, n, min, max, color)
    local px, py
    for i = 1, n do
@@ -164,6 +204,11 @@ function Canvas:PlotLine(values, n, min, max, color)
    end
 end
 
+---@param values table values[1..n]; nil is a gap
+---@param n integer
+---@param min number
+---@param max number
+---@param color string?
 function Canvas:PlotPoints(values, n, min, max, color)
    for i = 1, n do
       local v = values[i]
@@ -173,6 +218,11 @@ function Canvas:PlotPoints(values, n, min, max, color)
    end
 end
 
+---@param values table values[1..n]; nil is a gap
+---@param n integer
+---@param min number
+---@param max number
+---@param color string?
 function Canvas:PlotBars(values, n, min, max, color)
    if n < 1 then return end
    local width = self.width

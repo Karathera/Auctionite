@@ -21,6 +21,10 @@ local StyleMethods = {
 
 local Module = nite:RegisterModule(addonName, { description = "Braille chart widget" })
 
+---@class Auctionite.Chart : Auctionite.Component
+---@field Braille table the Braille library
+---@field FontPath string
+---@field Palette string[] RRGGBB colors for series without one
 local Chart = Module:NewComponent("Chart", {
    description = "Braille chart widget (AuctioniteChartTemplate)",
    defaults = { FontSize = 12 },
@@ -32,6 +36,8 @@ Chart.Palette = { "33CCFF", "FFCC33", "66FF66", "FF6666", "CC66FF", "FFFFFF" }
 -- WARN: only used until the font can be measured; DejaVu Sans braille glyphs are 1500/2048 em wide.
 local FALLBACK_WIDTH_RATIO = 1500 / 2048
 
+---@param color any RRGGBB text, a ColorMixin, or { r, g, b }
+---@return string? # RRGGBB
 local function ToHex(color)
    if type(color) == "string" then
       return color:sub(-6):upper()
@@ -51,14 +57,25 @@ end
 -- Chart mixin (applied to AuctioniteChartTemplate instances)
 ---------------------------------------------------------------------------
 
+---@class Auctionite.ChartFrame : Frame
+---@field series table<integer, { Values: table, Count: integer, Color: string }>
+---@field style integer Enums.ChartStyle
+---@field fontSize number
+---@field canvas Auctionite.BrailleCanvas
+---@field fixedMin number?
+---@field fixedMax number?
 local ChartMixin = {}
 Chart.ChartMixin = ChartMixin
 
+---@param frame Frame an AuctioniteChartTemplate frame
 function Chart:Attach(frame)
    Mixin(frame, ChartMixin)
    frame:Init()
 end
 
+---@param parent Frame?
+---@param style integer? Enums.ChartStyle
+---@return Auctionite.ChartFrame
 function Chart:Create(parent, style)
    local chart = CreateFrame("Frame", nite.Util.NextFrameName("Chart"), parent, "AuctioniteChartTemplate")
    if style then chart:SetStyle(style) end
@@ -88,6 +105,8 @@ function ChartMixin:ApplyFont()
 end
 
 -- WARN: measured on every layout because the bundled font may not be loaded on the first call.
+---@return number # glyph width
+---@return number # line height
 function ChartMixin:MeasureCell()
    local m, size = self.Measure, self.fontSize
 
@@ -118,6 +137,8 @@ function ChartMixin:Layout()
    self:Draw()
 end
 
+---@return number # min
+---@return number # max
 function ChartMixin:GetRange()
    if self.fixedMin and self.fixedMax then
       return self.fixedMin, self.fixedMax
@@ -162,6 +183,9 @@ end
 -- Public chart API
 ---------------------------------------------------------------------------
 
+---@param index integer
+---@param values table values[1..n]; n is values.n or #values
+---@param color string|table? RRGGBB, a ColorMixin or { r, g, b }; nil takes the palette color
 function ChartMixin:SetSeries(index, values, color)
    self.series[index] = {
       Values = values,
@@ -171,11 +195,14 @@ function ChartMixin:SetSeries(index, values, color)
    self:Draw()
 end
 
+---@param values table values[1..n]; n is values.n or #values
+---@param color string|table? RRGGBB, a ColorMixin or { r, g, b }; nil takes the palette color
 function ChartMixin:SetData(values, color)
    wipe(self.series)
    self:SetSeries(1, values, color)
 end
 
+---@param index integer
 function ChartMixin:RemoveSeries(index)
    self.series[index] = nil
    self:Draw()
@@ -186,23 +213,31 @@ function ChartMixin:ClearSeries()
    self:Draw()
 end
 
+---@param style integer Enums.ChartStyle
 function ChartMixin:SetStyle(style)
    assert(StyleMethods[style], "AuctioniteCharts: invalid ChartStyle " .. tostring(style))
    self.style = style
    self:Draw()
 end
 
+---@param min number? nil follows the data
+---@param max number? nil follows the data
 function ChartMixin:SetRange(min, max)
    self.fixedMin, self.fixedMax = min, max
    self:Draw()
 end
 
+---@param size number
 function ChartMixin:SetFontSize(size)
    self.fontSize = size
    self:ApplyFont()
    self:Layout()
 end
 
+---@return integer # glyph columns
+---@return integer # glyph rows
+---@return integer # dots across
+---@return integer # dots down
 function ChartMixin:GetGridSize()
    local c = self.canvas
    return c.cols, c.rows, c.width, c.height

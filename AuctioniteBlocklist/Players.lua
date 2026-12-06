@@ -3,6 +3,11 @@ local nite = Auctionite
 
 local Module = nite:RegisterModule(addonName, { description = "Players cut off from Sync" })
 
+---@class Auctionite.Players : Auctionite.Component
+---@field asking boolean? the purge question is open
+---@field page Frame? the settings page
+---@field check CheckButton? the purge check box on the settings page
+---@field category table? the settings category
 local Players = Module:NewComponent("Players", {
    toggleable = true,
    description = "Cuts off Sync with players on the ignore list",
@@ -17,6 +22,7 @@ local POPUP = "AUCTIONITE_PURGE_BLOCKED"
 -- neither blocks no one.
 local IsIgnored = (C_FriendList and C_FriendList.IsIgnored) or _G.IsIgnored
 
+---@return string # the own realm without spaces and hyphens
 local function PlayerRealm()
    local realm = (GetNormalizedRealmName and GetNormalizedRealmName()) or GetRealmName() or ""
    return (realm:gsub("[%s%-]", ""))
@@ -25,6 +31,8 @@ end
 -- WARN: checked in game on Retail and TBC Anniversary: the ignore list keeps a player of the own realm by short name
 -- and IsIgnored("Name-OwnRealm") is false; a player of a connected realm is kept and matched as Name-Realm.
 -- Names reach Auctionite as Name-Realm, so the short name is tried on the own realm.
+---@param name any a player name, Name-Realm
+---@return boolean
 function Players:IsBlocked(name)
    if not IsIgnored or type(name) ~= "string" then return false end
    local ok, ignored = pcall(IsIgnored, name)
@@ -41,13 +49,15 @@ end
 -- Purging stored data
 ---------------------------------------------------------------------------
 
--- ScanData, once AuctioniteAuctions has loaded; the scan data is not readable before.
+--- ScanData, once AuctioniteAuctions has loaded; the scan data is not readable before.
+---@return Auctionite.ScanData?
 function Players:ScanData()
    local auctions = nite.Module.Auctions
    return auctions and auctions.ScanData and auctions.ScanData.db and auctions.ScanData or nil
 end
 
--- Blocked scanners with stored points: { [name] = points }.
+--- Blocked scanners with stored points: { [name] = points }.
+---@return table<string, integer>
 function Players:FindBlockedData()
    local found = {}
    local scanData = self:ScanData()
@@ -58,7 +68,8 @@ function Players:FindBlockedData()
    return found
 end
 
--- Deletes the stored points of every blocked scanner; returns how many points it removed.
+--- Deletes the stored points of every blocked scanner.
+---@return integer # the points removed
 function Players:PurgeBlocked()
    local scanData = self:ScanData()
    local found = self:FindBlockedData()
@@ -159,6 +170,7 @@ function Players:IGNORELIST_UPDATE()
    self:AutoPurge()
 end
 
+---@param name string the module name
 function Players:OnModuleLoaded(name)
    if name == "Auctions" then self:AutoPurge() end
 end

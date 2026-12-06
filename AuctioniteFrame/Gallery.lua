@@ -3,6 +3,9 @@ local Util = nite.Util
 local Frame = nite.Module.Frame
 local W = Frame.Widgets
 
+---@class Auctionite.Gallery : Auctionite.Component
+---@field window Auctionite.Widget?
+---@field tree Auctionite.Widget? the category TreeGroup
 local Gallery = Frame:NewComponent("Gallery", {
    deps = { "Widgets" },
    toggleable = true,
@@ -12,20 +15,25 @@ local Gallery = Frame:NewComponent("Gallery", {
 local PLACEHOLDER_NODES = { { key = "none", text = "Open the Auction House once to load categories" } }
 
 -- WARN: AH belongs to the AuctioniteAuctions module, which may not be loaded; resolve it at call time.
+---@return Auctionite.AH?
 local function GetAH()
    return nite.Module.Auctions and nite.Module.Auctions.AH
 end
 
+---@return table[]
 local function categoryNodes()
    local AH = GetAH()
    return AH and AH:GetCategoryTree() or PLACEHOLDER_NODES
 end
 
+---@param band integer
+---@return string
 local function timeLeftText(band)
    local AH = GetAH()
    return AH and AH.TimeLeftText(band) or tostring(band)
 end
 
+---@return Auctionite.Widget # the window
 function Gallery:Build()
    local window = W:Create("Window", UIParent, {
       name = "AuctioniteGallery", title = "Auctionite widget gallery", width = 860, height = 580,

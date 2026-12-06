@@ -17,6 +17,10 @@ local Enums = {
 }
 nite:AddEnums(Enums)
 
+---@class Auctionite.ScanData : Auctionite.Component
+---@field db table AuctioniteDB
+---@field PointFields string[] the fields of a point, in wire order
+---@field scanIndex table? GetScanIndex per house key
 local ScanData = Auctions:NewComponent("ScanData", {
    deps = { "AH" },
    description = "Scan data storage in AuctioniteDB (Scan and Stats will build on it)",
@@ -33,9 +37,12 @@ function ScanData:OnInitialize()
    self.db = nite:InitSavedVariable("AuctioniteDB", DB_VERSION, { ScanData = {} }, self.Migrations)
 end
 
--- Data is kept per house key (realm and house, see AH:GetHouseKey). Local holds the player's own scans and is
--- written only by AddLocal; Remote[itemKey][scanner] holds received points under the player who scanned them and
--- is written only by AddRemote.
+--- Data is kept per house key (realm and house, see AH:GetHouseKey). Local holds the player's own scans and is
+--- written only by AddLocal; Remote[itemKey][scanner] holds received points under the player who scanned them and
+--- is written only by AddRemote.
+---@param houseKey string? the current house when nil
+---@return table # the house: { Local, Remote }
+---@return string # the house key
 function ScanData:Get(houseKey)
    houseKey = houseKey or Auctions.AH:GetHouseKey()
    local all = self.db.ScanData
@@ -51,15 +58,39 @@ end
 -- Series: one array per field, the same index in each is one point; points older than a day are in Packed
 ---------------------------------------------------------------------------
 
+---@class Auctionite.ScanPoint
+---@field Time integer server time of the scan
+---@field MinPrice number copper
+---@field MedianPrice number copper
+---@field Quantity number
+---@field Auctions number
+---@field ItemKey string? set by the scan readers
+
+---@class Auctionite.Series
+---@field Time integer[] ascending
+---@field MinPrice number[]
+---@field MedianPrice number[]
+---@field Quantity number[]
+---@field Auctions number[]
+---@field Packed string? points older than a day, newest first
+
+---@class Auctionite.Scan
+---@field Scanner string? nil for the player's own scan
+---@field Time integer
+---@field Classes table<integer, integer> item class to points
+
 ScanData.PointFields = { "Time", "MinPrice", "MedianPrice", "Quantity", "Auctions" }
 local FIELDS = ScanData.PointFields
 
+---@return Auctionite.Series
 local function NewSeries()
    local series = {}
    for _, field in ipairs(FIELDS) do series[field] = {} end
    return series
 end
 
+---@param point any
+---@return boolean # a table with a number in every point field
 local function IsPoint(point)
    if type(point) ~= "table" then return false end
    for _, field in ipairs(FIELDS) do
@@ -68,13 +99,18 @@ local function IsPoint(point)
    return true
 end
 
+---@param point Auctionite.ScanPoint
+---@return Auctionite.ScanPoint
 local function CopyPoint(point)
    local copy = {}
    for _, field in ipairs(FIELDS) do copy[field] = point[field] end
    return copy
 end
 
--- Point i of the series' arrays (the points not packed).
+--- Point i of the series' arrays (the points not packed).
+---@param series Auctionite.Series?
+---@param i integer
+---@return Auctionite.ScanPoint?
 function ScanData.GetPoint(series, i)
    if not series or not series.Time[i] then return nil end
    local point = {}
@@ -82,12 +118,17 @@ function ScanData.GetPoint(series, i)
    return point
 end
 
+---@param series Auctionite.Series?
+---@return Auctionite.ScanPoint?
 function ScanData.GetLatest(series)
    return series and ScanData.GetPoint(series, #series.Time)
 end
 
 -- WARN: a series stays in time order with one point per time, so a point received twice is stored once and an
 -- older point received later goes into its place in the history.
+---@param series Auctionite.Series
+---@param point Auctionite.ScanPoint
+---@return boolean # false when the time is taken
 local function Insert(series, point)
    local times = series.Time
    local i = #times
@@ -97,7 +138,10 @@ local function Insert(series, point)
    return true
 end
 
--- Last-writer-wins order of points: newer Time, then the first field that differs, larger wins.
+--- Last-writer-wins order of points: newer Time, then the first field that differs, larger wins.
+---@param current Auctionite.ScanPoint?
+---@param point Auctionite.ScanPoint
+---@return boolean # point wins
 function ScanData.IsNewer(current, point)
    if not current then return true end
    for _, field in ipairs(FIELDS) do
@@ -106,7 +150,10 @@ function ScanData.IsNewer(current, point)
    return false
 end
 
--- Index of the first point at or after time, by binary search; #Time + 1 if none.
+--- Index of the first point at or after time, by binary search; #Time + 1 if none.
+---@param times integer[] sorted
+---@param time integer
+---@return integer
 local function FirstAtOrAfter(times, time)
    local lo, hi = 1, #times + 1
    while lo < hi do
@@ -126,6 +173,8 @@ for i = 0, 35 do ONE[i] = DIGITS:sub(i + 1, i + 1) end
 for i = 0, 1295 do PAIR[i] = ONE[math.floor(i / 36)] .. ONE[i % 36] end
 local POW6 = 36 ^ 6
 
+---@param v integer not negative
+---@return string
 local function Unsigned36(v)
    if v < 36 then return ONE[v] end
    if v < 1296 then return PAIR[v] end
@@ -134,6 +183,8 @@ local function Unsigned36(v)
 end
 
 -- WARN: 0 is written as nothing; most differences between two points of an item are 0.
+---@param v integer
+---@return string # base 36, "" for 0
 local function ToB36(v)
    if v == 0 then return "" end
    if v < 0 then return "-" .. Unsigned36(-v) end
@@ -142,12 +193,16 @@ end
 
 -- WARN: Lua 5.1 tonumber(s, 36) goes through strtoul, which is 32 bits on Windows, so prices over 2^32 copper
 -- are read six digits (under 2^32) at a time.
+---@param text string base 36 digits
+---@return number
 local function Parse36(text)
    local n = #text
    if n <= 6 then return tonumber(text, 36) end
    return Parse36(text:sub(1, n - 6)) * POW6 + tonumber(text:sub(n - 5), 36)
 end
 
+---@param text string as ToB36 writes it
+---@return number
 local function FromB36(text)
    if text == "" then return 0 end
    if text:byte(1) == 45 then return -Parse36(text:sub(2)) end
@@ -164,7 +219,11 @@ local RECORD = "([^,;]*),([^,;]*),([^,;]*),([^,;]*),([^,;]*)"
 -- next older point as differences from the record before it (newer minus older, so times stay positive). Recent
 -- timeframes, which Stats reads for every item, decode only the start of the string.
 
--- Records for array points last down to first, the first of them absolute.
+--- Records for array points last down to first, the first of them absolute.
+---@param series Auctionite.Series
+---@param first integer
+---@param last integer
+---@return string[] # records
 local function EncodeNewestFirst(series, first, last)
    local records = {}
    for i = last, first, -1 do
@@ -178,7 +237,11 @@ local function EncodeNewestFirst(series, first, last)
    return records
 end
 
--- Appends the packed points with Time within [from, to] to the arrays of out, oldest first.
+--- Appends the packed points with Time within [from, to] to the arrays of out, oldest first.
+---@param text string a packed block
+---@param out Auctionite.Series
+---@param from integer?
+---@param to integer?
 local function DecodeInto(text, out, from, to)
    local t1, t2, t3, t4, t5, n = {}, {}, {}, {}, {}, 0
    local v1, v2, v3, v4, v5
@@ -201,6 +264,8 @@ local function DecodeInto(text, out, from, to)
    end
 end
 
+---@param series Auctionite.Series a series with Packed
+---@return number
 local function NewestPackedTime(series)
    return FromB36(series.Packed:match("^[^,;]*"))
 end
@@ -208,6 +273,9 @@ end
 -- WARN: sealing puts the new points in front and rewrites only the old first record, which becomes differences
 -- from the oldest new point; the rest of the string is kept as it is. The newest point always stays in the
 -- arrays, so reading it never decodes.
+---@param series Auctionite.Series
+---@param before integer seal points with an earlier Time
+---@return integer # the points sealed
 local function Seal(series, before)
    local times = series.Time
    local last = math.min(FirstAtOrAfter(times, before) - 1, #times - 1)
@@ -231,6 +299,7 @@ local function Seal(series, before)
    return last
 end
 
+---@param series Auctionite.Series
 local function Unpack(series)
    if not series.Packed then return end
    local full = NewSeries()
@@ -245,7 +314,11 @@ end
 
 ScanData.SealSeries, ScanData.UnpackSeries, ScanData.NewestPackedTime = Seal, Unpack, NewestPackedTime
 
--- A new series with the points of series whose Time is within [from, to]; nil bounds are open.
+--- A new series with the points of series whose Time is within [from, to]; nil bounds are open.
+---@param series Auctionite.Series?
+---@param from integer?
+---@param to integer?
+---@return Auctionite.Series
 function ScanData.SliceSeries(series, from, to)
    local slice = NewSeries()
    if not series then return slice end
@@ -266,6 +339,11 @@ end
 -- WARN: thinning keeps real points only, never averages: outside the raw window a point stays if it is the last
 -- of its day (or week, past DailyDays) among the points after it. A day still covered by a raw point keeps only
 -- that point until it ages out. Only the arrays are thinned; packed points wait for the weekly re-thin.
+---@param series Auctionite.Series
+---@param now integer server time
+---@param rawDays number
+---@param dailyDays number
+---@return integer # the points removed
 function ScanData.ThinSeries(series, now, rawDays, dailyDays)
    local times = series.Time
    local rawFrom, dailyFrom = now - rawDays * DAY, now - dailyDays * DAY
@@ -288,12 +366,16 @@ function ScanData.ThinSeries(series, now, rawDays, dailyDays)
    return removed
 end
 
+---@param series Auctionite.Series
+---@return integer # the points removed
 function ScanData:Thin(series)
    local config = self.config
    if config.Retention ~= Enums.ScanRetention.Tiered then return 0 end
    return ScanData.ThinSeries(series, GetServerTime(), config.RawDays, config.DailyDays)
 end
 
+---@param db table AuctioniteDB
+---@param fn fun(series: Auctionite.Series)
 local function EachSeries(db, fn)
    for _, house in pairs(db.ScanData) do
       for _, series in pairs(house.Local) do fn(series) end
@@ -303,8 +385,11 @@ local function EachSeries(db, fn)
    end
 end
 
--- Thins a series and seals its points older than SEAL_AGE; rethin first unpacks the block so packed points are
--- thinned to daily and weekly.
+--- Thins a series and seals its points older than SEAL_AGE; rethin first unpacks the block so packed points are
+--- thinned to daily and weekly.
+---@param series Auctionite.Series
+---@param rethin boolean?
+---@return integer # the points sealed
 function ScanData:Compact(series, rethin)
    if rethin then Unpack(series) end
    self:Thin(series)
@@ -349,6 +434,9 @@ function ScanData:ApplyConfig()
    self:Prune()
 end
 
+---@param house table
+---@param itemKey string
+---@return Auctionite.ScanPoint?
 local function Newest(house, itemKey)
    local best = ScanData.GetLatest(house.Local[itemKey])
    for _, series in pairs(house.Remote[itemKey] or {}) do
@@ -362,8 +450,11 @@ end
 -- Writing and reading
 ---------------------------------------------------------------------------
 
--- Inserts and thins; true if the point is stored. A point not newer than the newest packed point unpacks the
--- series, which stays unpacked until the next Prune.
+--- Inserts and thins; true if the point is stored. A point not newer than the newest packed point
+--- unpacks the series, which stays unpacked until the next Prune.
+---@param series Auctionite.Series
+---@param point Auctionite.ScanPoint
+---@return boolean
 function ScanData:Store(series, point)
    if series.Packed and point.Time <= NewestPackedTime(series) then Unpack(series) end
    if not Insert(series, point) then return false end
@@ -371,6 +462,10 @@ function ScanData:Store(series, point)
    return series.Time[FirstAtOrAfter(series.Time, point.Time)] == point.Time
 end
 
+---@param houseKey string? the current house when nil
+---@param itemKey string
+---@param point Auctionite.ScanPoint
+---@return boolean # the point is stored
 function ScanData:AddLocal(houseKey, itemKey, point)
    assert(IsPoint(point), "AddLocal: point needs a number in every field of ScanData.PointFields")
    local house, key = self:Get(houseKey)
@@ -382,6 +477,14 @@ function ScanData:AddLocal(houseKey, itemKey, point)
 end
 
 -- WARN: returns copies, so the previous newest point stays valid after the series changes.
+---@param houseKey string? the current house when nil
+---@param itemKey string
+---@param scanner string
+---@param point Auctionite.ScanPoint
+---@return boolean # the point is stored
+---@return boolean # the point is the item's newest now
+---@return Auctionite.ScanPoint? # the previous newest point, when newest
+---@return Auctionite.ScanPoint? # a copy of point, when newest
 function ScanData:AddRemote(houseKey, itemKey, scanner, point)
    if not IsPoint(point) then return false, false end
    local house, key = self:Get(houseKey)
@@ -398,6 +501,12 @@ function ScanData:AddRemote(houseKey, itemKey, scanner, point)
    return true, false
 end
 
+---@param houseKey string? the current house when nil
+---@param itemKey string
+---@param from integer?
+---@param to integer?
+---@param scanner string? nil for the player's own scans
+---@return Auctionite.Series
 function ScanData:GetPoints(houseKey, itemKey, from, to, scanner)
    local house = self:Get(houseKey)
    local series
@@ -409,12 +518,17 @@ function ScanData:GetPoints(houseKey, itemKey, from, to, scanner)
    return ScanData.SliceSeries(series, from, to)
 end
 
+---@param houseKey string? the current house when nil
+---@param itemKey string
+---@return Auctionite.ScanPoint?
 function ScanData:GetNewest(houseKey, itemKey)
    return Newest(self:Get(houseKey), itemKey)
 end
 
 -- WARN: the newest view orders points by IsNewer alone, never Local first, so every peer computes the same view
 -- and Sync converges. Preferring local data is for Stats.
+---@param houseKey string? the current house when nil
+---@return table<string, Auctionite.ScanPoint> # item key to newest point
 function ScanData:GetNewestAll(houseKey)
    local house = self:Get(houseKey)
    local view = {}
@@ -436,8 +550,10 @@ end
 local LOCAL = ""
 local itemClasses = {}
 
--- Item class of an item key from the client's item database (no server query); -1 when the client does not
--- know the item.
+--- Item class of an item key from the client's item database (no server query); -1 when the client does not
+--- know the item.
+---@param itemKey string
+---@return integer
 function ScanData.ItemClass(itemKey)
    local itemID = tonumber(itemKey:match("^%d+"))
    local class = itemID and itemClasses[itemID]
@@ -448,6 +564,10 @@ function ScanData.ItemClass(itemKey)
    return class
 end
 
+---@param index table
+---@param source string
+---@param time integer
+---@param class integer
 local function Count(index, source, time, class)
    local times = index[source]
    if not times then times = {} index[source] = times end
@@ -458,6 +578,8 @@ end
 
 -- WARN: points younger than RawDays are never thinned, so a peer that holds a scan holds all of it and every copy
 -- hashes alike. The index covers those points only; Sync's window cannot reach further.
+---@param houseKey string? the current house when nil
+---@return table<string, table<integer, table<integer, integer>>> # source, Time, class to points
 function ScanData:GetScanIndex(houseKey)
    local house, key = self:Get(houseKey)
    self.scanIndex = self.scanIndex or {}
@@ -481,14 +603,21 @@ function ScanData:GetScanIndex(houseKey)
    return index
 end
 
--- Counts a stored point in the house's scan index, if the index has been built.
+--- Counts a stored point in the house's scan index, if the index has been built.
+---@param houseKey string
+---@param scanner string? nil for the player's own scans
+---@param itemKey string
+---@param time integer
 function ScanData:IndexPoint(houseKey, scanner, itemKey, time)
    local index = self.scanIndex and self.scanIndex[houseKey]
    if index then Count(index, scanner or LOCAL, time, ScanData.ItemClass(itemKey)) end
 end
 
--- Scans with Time at or after from, newest first: { Scanner = name, or nil for Local, Time, Classes = { [class] =
--- points } }.
+--- Scans with Time at or after from, newest first: { Scanner = name, or nil for Local, Time, Classes = { [class] =
+--- points } }.
+---@param houseKey string? the current house when nil
+---@param from integer?
+---@return Auctionite.Scan[]
 function ScanData:GetScans(houseKey, from)
    local scans = {}
    for source, times in pairs(self:GetScanIndex(houseKey)) do
@@ -507,8 +636,12 @@ function ScanData:GetScans(houseKey, from)
    return scans
 end
 
--- The item keys holding points of one source (scanner nil for Local) in one item class (nil for all), sorted.
--- With GetScanPoint, a scan can be read in parts.
+--- The item keys holding points of one source (scanner nil for Local) in one item class (nil for all), sorted.
+--- With GetScanPoint, a scan can be read in parts.
+---@param houseKey string? the current house when nil
+---@param scanner string? nil for the player's own scans
+---@param class integer? nil for every class
+---@return string[]
 function ScanData:GetScanKeys(houseKey, scanner, class)
    local house = self:Get(houseKey)
    local keys = {}
@@ -526,10 +659,15 @@ function ScanData:GetScanKeys(houseKey, scanner, class)
    return keys
 end
 
--- The point of one scan (scanner nil for Local) at one item key, carrying its ItemKey; nil when the scan has none
--- there.
 -- WARN: in game, allocation is what a read costs (garbage collection over the whole heap), so a point in the
 -- arrays is read without building a slice.
+--- The point of one scan (scanner nil for Local) at one item key, carrying its ItemKey; nil when the scan has none
+--- there.
+---@param houseKey string? the current house when nil
+---@param scanner string? nil for the player's own scans
+---@param itemKey string
+---@param time integer
+---@return Auctionite.ScanPoint?
 function ScanData:GetScanPoint(houseKey, scanner, itemKey, time)
    local house = self:Get(houseKey)
    local series
@@ -551,8 +689,13 @@ function ScanData:GetScanPoint(houseKey, scanner, itemKey, time)
    return point
 end
 
--- The points of one scan (scanner nil for Local) in one item class (nil for all), sorted by item key; each point
--- carries its ItemKey.
+--- The points of one scan (scanner nil for Local) in one item class (nil for all), sorted by item key; each point
+--- carries its ItemKey.
+---@param houseKey string? the current house when nil
+---@param scanner string? nil for the player's own scans
+---@param time integer
+---@param class integer? nil for every class
+---@return Auctionite.ScanPoint[]
 function ScanData:GetScanPoints(houseKey, scanner, time, class)
    local points = {}
    for _, itemKey in ipairs(self:GetScanKeys(houseKey, scanner, class)) do
@@ -561,13 +704,16 @@ function ScanData:GetScanPoints(houseKey, scanner, time, class)
    return points
 end
 
+---@param series Auctionite.Series
+---@return integer
 local function CountPoints(series)
    local n = #series.Time
    if series.Packed and series.Packed ~= "" then n = n + select(2, series.Packed:gsub(";", "")) + 1 end
    return n
 end
 
--- Stored points per scanner across every house: { [scanner] = points }, packed points included.
+--- Stored points per scanner across every house: { [scanner] = points }, packed points included.
+---@return table<string, integer>
 function ScanData:GetScannerPoints()
    local points = {}
    for _, house in pairs(self.db.ScanData) do
@@ -578,8 +724,9 @@ function ScanData:GetScannerPoints()
    return points
 end
 
--- Removes every point of one scanner in every house and returns how many it removed. Local scans are never
--- touched.
+--- Removes every point of one scanner in every house. Local scans are never touched.
+---@param scanner string
+---@return integer # the points removed
 function ScanData:DropScanner(scanner)
    local removed = 0
    for _, house in pairs(self.db.ScanData) do
@@ -596,6 +743,9 @@ function ScanData:DropScanner(scanner)
    return removed
 end
 
+---@param houseKey string
+---@param count integer
+---@param source string? the sending addon
 function ScanData:NotifyUpdated(houseKey, count, source)
    nite:SendMessage("ScanDataUpdated", houseKey, count, source or addonName)
 end

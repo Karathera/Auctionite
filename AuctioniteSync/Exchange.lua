@@ -17,6 +17,12 @@ local random = math.random
 
 local Module = nite:RegisterModule(addonName, { description = "Peer-to-peer sync of scan data" })
 
+---@class Auctionite.Exchange : Auctionite.Component
+---@field houseKey string? the player's home house, set on enable
+---@field playerName string?
+---@field classes table? ParseClasses of the Classes setting
+---@field stats { Sent: integer, Received: integer, Merged: integer, Rejected: integer }
+---@field tokens number send budget, BURST at most
 local Exchange = Module:NewComponent("Exchange", {
    deps = { "Auctions.ScanData" },
    toggleable = true,
@@ -65,6 +71,10 @@ local InChatMessagingLockdown = ChatInfo.InChatMessagingLockdown
 
 -- WARN: return values differ by client: nothing (old), a boolean (8.x-10.x) or Enum.SendAddonMessageResult.
 -- A plain false is most often a throttle, so it is retried; retries are capped.
+---@param text string
+---@param channel string
+---@param target string?
+---@return integer # Enums.SyncSendResult
 local function Send(text, channel, target)
    local ok, result = pcall(SendAddonMessage, P.Prefix, text, channel, target)
    if not ok then return Enums.SyncSendResult.Failed end
@@ -118,15 +128,19 @@ Exchange.blockedLogged = {}
 Exchange.tokens   = BURST
 Exchange.stats    = { Sent = 0, Received = 0, Merged = 0, Rejected = 0 }
 
+---@return number # seconds, GetTime
 local function Now()
    return GetTime()
 end
 
+---@return string
 local function PlayerRealm()
    return (GetNormalizedRealmName and GetNormalizedRealmName()) or (GetRealmName() or ""):gsub("[%s%-]", "")
 end
 
 -- WARN: senders on the player's own realm arrive without "-Realm"; compare full names only.
+---@param name string?
+---@return string? # Name-Realm
 local function FullName(name)
    if name and not name:find("-", 1, true) then
       name = name .. "-" .. PlayerRealm()
@@ -134,28 +148,41 @@ local function FullName(name)
    return name
 end
 
+---@param scanner string
+---@param time integer
+---@return string
 local function ScanKey(scanner, time)
    return scanner .. "~" .. time
 end
 
 -- WARN: debug lines are one per action, never one per message; one Forever scan is about 600 messages.
+---@param text string a format string
+---@param ... any
 local function Log(text, ...)
    nite:Debug("Sync: " .. text:format(...))
 end
 
+---@param scanner string
+---@param time integer
+---@return string # for the debug log
 local function ScanName(scanner, time)
    return scanner .. " " .. date("%m-%d %H:%M", time)
 end
 
+---@param scanKey string
+---@param class integer
+---@return string
 local function ClassKey(scanKey, class)
    return scanKey .. "~" .. class
 end
 
+---@return Auctionite.ScanData
 function Exchange:ScanData()
    return nite.Module.Auctions.ScanData
 end
 
 -- WARN: the window never reaches past RawDays: older points are thinned, so copies of one scan would differ.
+---@return integer # server time of the oldest scan synced
 function Exchange:WindowStart()
    local days = min(self.config.WindowDays, self:ScanData().config.RawDays)
    return GetServerTime() - days * DAY
@@ -165,7 +192,9 @@ end
 -- Filters
 ---------------------------------------------------------------------------
 
--- Classes: "2,4.1" syncs class 2 and subclass 1 of class 4; empty syncs everything.
+--- Classes: "2,4.1" syncs class 2 and subclass 1 of class 4; empty syncs everything.
+---@param text string?
+---@return table<integer, true|table<integer, true>>? # nil when every class is synced
 function Exchange.ParseClasses(text)
    local classes, any = {}, false
    for token in (text or ""):gmatch("[^,%s]+") do
@@ -184,12 +213,17 @@ function Exchange.ParseClasses(text)
    return any and classes or nil
 end
 
+---@param class integer
+---@return boolean
 function Exchange:WantsClass(class)
    return not self.classes or self.classes[class] ~= nil
 end
 
 -- WARN: subclass and item level narrow what is stored, never what is requested: a copy is checked against the
 -- scanner's hash of the whole class, so it must arrive whole. An item the client does not know yet is kept.
+---@param itemKey string
+---@param class integer
+---@return boolean
 function Exchange:KeepPoint(itemKey, class)
    local itemID = tonumber(itemKey:match("^%d+"))
    local subclasses = self.classes and self.classes[class]
@@ -212,13 +246,16 @@ end
 
 -- WARN: AuctioniteBlocklist is optional and loads at login, before Sync; without it, or with its Players component
 -- off, no one is blocked.
+---@param name string
+---@return boolean
 function Exchange:IsBlocked(name)
    local blocklist = nite.Module.Blocklist
    local players = blocklist and blocklist.Players
    return players ~= nil and players.isEnabled == true and players:IsBlocked(name)
 end
 
--- Most points a scan may hold: item keys seen in the house times SCAN_POINTS_FACTOR, at least MIN_SCAN_POINTS.
+--- Most points a scan may hold: item keys seen in the house times SCAN_POINTS_FACTOR, at least MIN_SCAN_POINTS.
+---@return integer
 function Exchange:ScanPointLimit()
    local house = self:ScanData():Get(self.houseKey)
    local keys = 0
@@ -229,8 +266,10 @@ function Exchange:ScanPointLimit()
    return max(MIN_SCAN_POINTS, floor(keys * SCAN_POINTS_FACTOR))
 end
 
--- scans: { { Key, Scanner, Time, Points } }. Returns the set of keys within the caps: no blocked scanner, no
--- more points than ScanPointLimit, and per scanner and server day the newest MaxScansPerDay scans.
+--- scans: { { Key, Scanner, Time, Points } }. Returns the set of keys within the caps: no blocked scanner, no
+--- more points than ScanPointLimit, and per scanner and server day the newest MaxScansPerDay scans.
+---@param scans table[]
+---@return table<string, true> # the scan keys allowed
 function Exchange:WithinCaps(scans)
    local limit, groups, order = self:ScanPointLimit(), {}, {}
    for _, scan in ipairs(scans) do
@@ -252,13 +291,16 @@ function Exchange:WithinCaps(scans)
    return allowed
 end
 
+---@param classes table<integer, integer>
+---@return integer
 local function Total(classes)
    local n = 0
    for _, count in pairs(classes) do n = n + count end
    return n
 end
 
--- The heard scans within the caps; recomputed after an inventory changed what was heard.
+--- The heard scans within the caps; recomputed after an inventory changed what was heard.
+---@return table<string, true> # the scan keys allowed
 function Exchange:AllowedScans()
    if not self.allowed then
       local scans = {}
@@ -274,11 +316,20 @@ end
 -- Send queue
 ---------------------------------------------------------------------------
 
+---@param text string
+---@param channel string
+---@param target string?
 function Exchange:Enqueue(text, channel, target)
    self.control[#self.control + 1] = { Text = text, Channel = channel, Target = target, Retries = 0 }
 end
 
 -- WARN: messages are encoded when the job reaches the front of the queue, so they carry current data.
+---@param scanner string
+---@param isLocal boolean the player's own scan
+---@param time integer
+---@param class integer
+---@param channel string
+---@param target string?
 function Exchange:EnqueueScan(scanner, isLocal, time, class, channel, target)
    local key = table.concat({ scanner, time, class, channel, target or "" }, "~")
    if self.pending[key] then return end
@@ -292,6 +343,8 @@ function Exchange:EnqueueScan(scanner, isLocal, time, class, channel, target)
 end
 
 -- WARN: newer clients restrict addon communication in instances and during chat lockdown; sends wait.
+---@return boolean
+---@return string? # why not
 function Exchange:CanSend()
    if InCombatLockdown() then return false, "in combat" end
    if IsInInstance() then return false, "in an instance" end
@@ -299,11 +352,17 @@ function Exchange:CanSend()
    return true
 end
 
+---@param self Auctionite.Exchange
+---@param index integer
 local function DropJob(self, index)
    local job = table.remove(self.data, index)
    self.pending[job.Key] = nil
 end
 
+---@return table? # the queue item, nil when nothing is queued
+---@return string? # text
+---@return string? # channel
+---@return string? # target
 function Exchange:NextMessage()
    local item = self.control[1]
    if item then
@@ -328,10 +387,14 @@ function Exchange:NextMessage()
    end
 end
 
+---@param self Auctionite.Exchange
+---@param item table
 local function DropItem(self, item)
    if item == self.control[1] then table.remove(self.control, 1) else DropJob(self, 1) end
 end
 
+---@param self Auctionite.Exchange
+---@param item table
 local function Advance(self, item)
    if item == self.control[1] then
       table.remove(self.control, 1)
@@ -396,9 +459,13 @@ end
 -- Hashing, spread over frames
 ---------------------------------------------------------------------------
 
--- Queues one scan class to hash. load() runs when the job reaches the front and returns the sorted item keys to
--- read and read(itemKey), which gives the point there or nil; points are read and hashed a few keys per frame.
--- done(self, hash, points, ms, frames) runs once all keys are read.
+--- Queues one scan class to hash. load() runs when the job reaches the front and returns the sorted item keys to
+--- read and read(itemKey), which gives the point there or nil; points are read and hashed a few keys per frame.
+--- done(self, hash, points, ms, frames) runs once all keys are read.
+---@param label string the timer label
+---@param scanHash Auctionite.ScanHash
+---@param load fun(): string[], fun(itemKey: string): Auctionite.ScanPoint?
+---@param done fun(self: Auctionite.Exchange, hash: string, points: Auctionite.ScanPoint[], ms: number, frames: integer)
 function Exchange:QueueHash(label, scanHash, load, done)
    self.hashJobs[#self.hashJobs + 1] = { Label = label, ScanHash = scanHash, Load = load, Done = done, Next = 1 }
    self:ScheduleHashStep()
@@ -445,9 +512,13 @@ function Exchange:HashStep()
    if self.hashJobs[1] then self:ScheduleHashStep() end
 end
 
--- The hash of one class of an own scan, or nil while it is queued; once the last queued own hash is done, the
--- inventory is announced again. Hashes are cached per scan, class and point count, so a scan still being filled
--- is hashed again when it grows.
+--- The hash of one class of an own scan, or nil while it is queued; once the last queued own hash is done, the
+--- inventory is announced again. Hashes are cached per scan, class and point count, so a scan still being filled
+--- is hashed again when it grows.
+---@param time integer
+---@param class integer
+---@param count integer
+---@return string? # nil while queued
 function Exchange:OwnHash(time, class, count)
    local key = time .. "~" .. class .. "~" .. count
    local hash = self.hashes[key]
@@ -470,10 +541,14 @@ function Exchange:OwnHash(time, class, count)
       end)
 end
 
--- Own scans with their hashes, then the scans held of each other scanner within the caps, without hashes. Those
--- are the scans OnWant serves for others (Exchange.relayable). An own scan is left out until every class of it
--- is hashed. Returns the messages, then the numbers of own scans listed, own scans waiting for hashes and held
--- scans listed.
+--- Own scans with their hashes, then the scans held of each other scanner within the caps, without hashes. Those
+--- are the scans OnWant serves for others (Exchange.relayable). An own scan is left out until every class of it
+--- is hashed. Returns the messages, then the numbers of own scans listed, own scans waiting for hashes and held
+--- scans listed.
+---@return string[] # messages
+---@return integer # own scans listed
+---@return integer # own scans waiting for hashes
+---@return integer # held scans listed
 function Exchange:BuildInventory()
    local own, others, held, scanners, waiting, heldCount = {}, {}, {}, {}, 0, 0
    for _, scan in ipairs(self:ScanData():GetScans(self.houseKey, self:WindowStart())) do
@@ -515,6 +590,7 @@ function Exchange:BuildInventory()
    return messages, #own, waiting, heldCount
 end
 
+---@return string[] # GUILD, RAID or PARTY
 function Exchange:BroadcastChannels()
    local channels = {}
    if self.config.Guild and IsInGuild() then channels[#channels + 1] = "GUILD" end
@@ -528,7 +604,8 @@ function Exchange:BroadcastChannels()
    return channels
 end
 
--- Returns false when Sync is off or there is no guild or group to announce to.
+--- False when Sync is off or there is no guild or group to announce to.
+---@return boolean
 function Exchange:Announce()
    if not self.isEnabled or not self.houseKey then return false end
    local channels = self:BroadcastChannels()
@@ -543,6 +620,7 @@ function Exchange:Announce()
    return true
 end
 
+---@param delay number seconds
 function Exchange:ScheduleAnnounce(delay)
    if self.announceTimer or not self.isEnabled then return end
    self.announceTimer = self:After(delay, function()
@@ -552,6 +630,9 @@ function Exchange:ScheduleAnnounce(delay)
 end
 
 -- WARN: Sync's own stores fire with source addonName; only a new scan of the player's own is announced.
+---@param houseKey string
+---@param _ integer count
+---@param source string the sending addon
 function Exchange:OnScanDataUpdated(houseKey, _, source)
    if source == addonName or houseKey ~= self.houseKey then return end
    self:ScheduleAnnounce(60)
@@ -569,7 +650,13 @@ function Exchange:ScheduleWants()
    end)
 end
 
--- The scanner first, unless it did not answer last time, then the other holders of a whole copy by name.
+--- The scanner first, unless it did not answer last time, then the other holders of a whole copy by name.
+---@param scanKey string
+---@param scanner string
+---@param class integer
+---@param count integer
+---@param previous string? the holder asked last time
+---@return string?
 function Exchange:PickHolder(scanKey, scanner, class, count, previous)
    local candidates = {}
    for peer, holder in pairs(self.holders[scanKey] or {}) do
@@ -585,7 +672,11 @@ function Exchange:PickHolder(scanKey, scanner, class, count, previous)
    return candidates[1]
 end
 
--- Points held of the scanner's scan in one class, from the scan index; covers copies stored before a reload.
+--- Points held of the scanner's scan in one class, from the scan index; covers copies stored before a reload.
+---@param scanner string
+---@param time integer
+---@param class integer
+---@return integer?
 function Exchange:HeldCount(scanner, time, class)
    local times = self:ScanData():GetScanIndex(self.houseKey)[scanner]
    local classes = times and times[time]
@@ -663,6 +754,9 @@ local BroadcastSetting = {
 -- WARN: hashes count only from the scanner itself (the server stamps the sender); a peer listing a scan it holds
 -- only becomes a holder to ask. Points stamped in the future would win every later merge, so such scans are
 -- not heard.
+---@param peer string
+---@param message Auctionite.SyncMessage
+---@param channel string
 function Exchange:OnInventory(peer, message, channel)
    if message.Scanner == self.playerName then return end
    Log("inventory from %s on %s: %d scans by %s", peer, channel, #message.Scans,
@@ -693,6 +787,9 @@ function Exchange:OnInventory(peer, message, channel)
    self:ScheduleWants()
 end
 
+---@param peer string
+---@param message Auctionite.SyncMessage
+---@param channel string
 function Exchange:OnWant(peer, message, channel)
    if message.Holder ~= self.playerName then return end
    local isLocal = message.Scanner == self.playerName
@@ -753,6 +850,8 @@ end
 
 -- WARN: a copy needs a hash heard from its scanner, and the player's own messages are never read, so copies of
 -- the player's own scans are never stored. OnInventory hears no scan from the future, so none is stored.
+---@param peer string
+---@param message Auctionite.SyncMessage
 function Exchange:OnScan(peer, message)
    local scanKey = ScanKey(message.Scanner, message.Time)
    local classKey = ClassKey(scanKey, message.Class)
@@ -783,8 +882,11 @@ function Exchange:OnScan(peer, message)
    end
 end
 
--- Queues the hash check of a whole copy; StoreScan runs when it is done. Copies of the same class arriving
--- meanwhile are ignored (OnScan checks verifying).
+--- Queues the hash check of a whole copy; StoreScan runs when it is done. Copies of the same class arriving
+--- meanwhile are ignored (OnScan checks verifying).
+---@param heard table
+---@param class integer
+---@param incoming table
 function Exchange:VerifyScan(heard, class, incoming)
    local classKey = ClassKey(ScanKey(heard.Scanner, heard.Time), class)
    self.verifying[classKey] = incoming.Count
@@ -803,8 +905,13 @@ function Exchange:VerifyScan(heard, class, incoming)
       end)
 end
 
--- Stores a whole copy if it hashes like the scanner announced; a bad copy from one peer marks that peer. A copy
--- with more points than announced cannot match, since every record is hashed.
+--- Stores a whole copy if it hashes like the scanner announced; a bad copy from one peer marks that peer. A copy
+--- with more points than announced cannot match, since every record is hashed.
+---@param heard table
+---@param class integer
+---@param incoming table
+---@param points Auctionite.ScanPoint[]
+---@param hash string
 function Exchange:StoreScan(heard, class, incoming, points, hash)
    local classKey = ClassKey(ScanKey(heard.Scanner, heard.Time), class)
    if hash ~= heard.Hashes[class] then
@@ -831,6 +938,10 @@ function Exchange:StoreScan(heard, class, incoming, points, hash)
    end
 end
 
+---@param prefix string
+---@param text string
+---@param channel string
+---@param sender string
 function Exchange:CHAT_MSG_ADDON(prefix, text, channel, sender)
    if prefix ~= P.Prefix then return end
 

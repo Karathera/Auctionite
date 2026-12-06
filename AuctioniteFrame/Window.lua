@@ -2,12 +2,15 @@ local nite = Auctionite
 local Frame = nite.Module.Frame
 local W = Frame.Widgets
 
+---@class Auctionite.Window : Auctionite.Component
+---@field frame Auctionite.Widget?
 local Window = Frame:NewComponent("Window", {
    deps = { "Widgets" },
    description = "/nite show toggles the Auctionite window",
    defaults = { Point = "CENTER", X = 0, Y = 0 },
 })
 
+---@return Auctionite.Widget # the window, created on the first call
 function Window:Get()
    if self.frame then return self.frame end
    local frame = W:Create("Window", UIParent, { name = "AuctioniteWindow", title = "Auctionite", width = 600, height = 420 })

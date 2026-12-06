@@ -15,6 +15,8 @@ local LoadPolicyLabels = {
    [Enums.ModuleLoadPolicy.OnAuctionHouseShow] = "When the Auction House opens",
 }
 
+---@param key string
+---@param value any
 local function SetCoreOption(key, value)
    nite:SetConfig(nite.Name .. "." .. key, value)
 end
@@ -23,6 +25,10 @@ end
 -- Settings page: "Auctionite" in Blizzard's Settings window
 ---------------------------------------------------------------------------
 
+---@param dropdown table a dropdown button
+---@param enum table<string, integer>
+---@param labels table<integer, string>
+---@param key string the core setting
 local function SetupEnumDropdown(dropdown, enum, labels, key)
    dropdown:SetupMenu(function(_, rootDescription)
       local values = {}
@@ -92,12 +98,19 @@ nite.EnumOptions = {
    [nite.Name .. ".ModuleLoadPolicy"] = "ModuleLoadPolicy",
 }
 
+---@param path string
+---@param enumName string a key of nite.Enums
 function nite:RegisterEnumOption(path, enumName)
    self.EnumOptions[path] = enumName
 end
 
 -- WARN: paths only reach existing keys; new keys are never created. The root "version" key belongs to the
 -- migrations and is never reachable. Code passes exact paths; only typed paths (/nite config) ignore case.
+---@param path string
+---@param ignoreCase boolean?
+---@return table? # the table holding the key, nil when the path is unknown
+---@return string? # the key
+---@return string? # the path as stored
 local function Resolve(path, ignoreCase)
    local parent, key, canonical = nite.Config, nil, {}
    for part in path:gmatch("[^%.]+") do
@@ -124,6 +137,9 @@ end
 -- WARN: <Module>.<Component>.Enabled is handled before Resolve: the key is missing until the component was
 -- toggled once (a component off by default has none), and it must go through the toggle so OnEnable and
 -- OnDisable run.
+---@param path string
+---@param ignoreCase boolean?
+---@return Auctionite.Component? # the toggleable component of a <Module>.<Component>.Enabled path
 local function EnabledComponent(path, ignoreCase)
    local name = path:match("^([^%.]+%.[^%.]+)%.[Ee][Nn][Aa][Bb][Ll][Ee][Dd]$")
    if not name or (not ignoreCase and path:sub(-8) ~= ".Enabled") then return nil end
@@ -131,17 +147,24 @@ local function EnabledComponent(path, ignoreCase)
    return component and component.toggleable and component or nil
 end
 
+---@param path string
+---@return table<string, integer>?
 local function EnumFor(path)
    local name = nite.EnumOptions[path]
    return name and Enums[name]
 end
 
+---@param path string
+---@param value any
+---@return string
 local function FormatValue(path, value)
    local enum = EnumFor(path)
    if enum then return (nite:GetEnumKey(enum, value) or "?") .. " (" .. tostring(value) .. ")" end
    return tostring(value)
 end
 
+---@param tbl table
+---@param prefix string?
 local function PrintTree(tbl, prefix)
    local keys = {}
    for key in pairs(tbl) do
@@ -158,6 +181,10 @@ local function PrintTree(tbl, prefix)
    end
 end
 
+---@param path string
+---@param current any the current value, for its type
+---@param text string
+---@return any # nil when text is no valid value
 local function ParseValue(path, current, text)
    local enum = EnumFor(path)
    if enum then
@@ -183,6 +210,10 @@ end
 -- WARN: the one way to change a setting, so ConfigChanged and ApplyConfig always run. A path must exist
 -- (defaults create every key) and a value must keep the key's type, so a typo or a wrong type asserts.
 -- Returns ok, reason (a toggle can fail on a missing dependency).
+---@param path string
+---@param value any
+---@return boolean
+---@return string? # why a toggle failed
 function nite:SetConfig(path, value)
    local component = EnabledComponent(path, false)
    if component then
@@ -214,6 +245,7 @@ function nite:SetConfig(path, value)
    return true
 end
 
+---@param arg string?
 function nite:RunConfigCommand(arg)
    local first, rest = (arg or ""):match("^(%S*)%s*(.-)$")
    if first == "" then return self:OpenSettings() end

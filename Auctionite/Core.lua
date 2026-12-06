@@ -1,5 +1,19 @@
 local addonName = ...
 
+---@class Auctionite
+---@field Enums table<string, table<string, integer>>
+---@field API table client API wrappers
+---@field Util table helpers used by more than one module
+---@field Perf table<string, { Count: integer, TotalMs: number, LastMs: number, PeakMs: number }>
+---@field Name string
+---@field Version string
+---@field Config table AuctioniteCFG
+---@field Defaults table the core's settings
+---@field Messages table<string, string> message name to the module that declares it
+---@field State table runtime state, never saved
+---@field Module table<string, Auctionite.Module>
+---@field ComponentOrder Auctionite.Component[] dependencies first
+---@field Available table<string, Auctionite.ModuleInfo>
 Auctionite = {}
 local nite = Auctionite
 
@@ -38,6 +52,7 @@ local Enums = {
 
 nite.Enums = {}
 
+---@param enums table<string, table<string, integer>> enum name to enum
 function nite:AddEnums(enums)
    for name, enum in pairs(enums) do
       assert(self.Enums[name] == nil or self.Enums[name] == enum, "Auctionite: enum '" .. name .. "' already exists")
@@ -45,12 +60,18 @@ function nite:AddEnums(enums)
    end
 end
 
+---@param enum table<string, integer>
+---@param value integer
+---@return string? # the key holding value, nil when none does
 function nite:GetEnumKey(enum, value)
    for key, v in pairs(enum) do
       if v == value then return key end
    end
 end
 
+---@param enum table<string, integer>
+---@param value integer
+---@return boolean
 function nite:IsEnumValue(enum, value)
    return self:GetEnumKey(enum, value) ~= nil
 end
@@ -75,6 +96,8 @@ API.UpdateAddOnMemoryUsage = UpdateAddOnMemoryUsage
 API.GetAddOnMemoryUsage    = GetAddOnMemoryUsage
 
 -- WARN: newer clients return loadedOrLoading, loaded; only the first value is used.
+---@param name string
+---@return boolean
 function API.IsAddOnLoaded(name)
    return (AddOns.IsAddOnLoaded(name)) and true or false
 end
@@ -84,6 +107,8 @@ API.DoesAddOnExist = (C_AddOns and C_AddOns.DoesAddOnExist)
    or function(name) return (AddOns.GetAddOnInfo(name)) ~= nil end
 
 -- WARN: argument order differs: C_AddOns = (name, character), legacy global = (character, name).
+---@param name string
+---@return boolean # true when disabled for this character
 function API.IsAddOnDisabled(name)
    local char = UnitName("player")
    local state
@@ -124,6 +149,9 @@ API.Client = PROJECT_CLIENTS[WOW_PROJECT_ID]
 local Util = {}
 nite.Util = Util
 
+---@param target table
+---@param defaults table
+---@return table # target
 function Util.CopyDefaults(target, defaults)
    for key, value in pairs(defaults) do
       if type(value) == "table" then
@@ -136,18 +164,27 @@ function Util.CopyDefaults(target, defaults)
    return target
 end
 
+---@param list any[]
+---@return any[]
 function Util.ShallowCopy(list)
    local copy = {}
    for i = 1, #list do copy[i] = list[i] end
    return copy
 end
 
+---@param copper number|string
+---@return integer # gold
+---@return integer # silver
+---@return integer # copper
 function Util.SplitMoney(copper)
    copper = math.floor(tonumber(copper) or 0)
    return math.floor(copper / 10000), math.floor((copper % 10000) / 100), copper % 100
 end
 
 -- WARN: GetMoneyString hides copper above a gold threshold only when checkGoldThreshold is true.
+---@param copper number|string
+---@param plain boolean? "1g 2s 3c" text instead of the client's coin string
+---@return string
 function Util.FormatMoney(copper, plain)
    copper = math.floor(tonumber(copper) or 0)
    if not plain then return GetMoneyString(copper, true) end
@@ -159,6 +196,8 @@ function Util.FormatMoney(copper, plain)
    return table.concat(parts, " ")
 end
 
+---@param text string|number "1g 2s 3c" or gold as a plain number; a number is copper
+---@return number? # copper, nil when text holds no amount
 function Util.ParseMoney(text)
    if type(text) == "number" then return text end
    if type(text) ~= "string" then return nil end
@@ -176,11 +215,18 @@ function Util.ParseMoney(text)
    return n and math.floor(n * 10000 + 0.5) or nil
 end
 
+---@param quality integer? item quality, 1 when nil
+---@return number # red
+---@return number # green
+---@return number # blue
 function Util.QualityColor(quality)
    local r, g, b = API.GetItemQualityColor(quality or 1)
    return r, g, b
 end
 
+---@param delay number seconds
+---@param fn function
+---@return function # runs fn delay seconds after its last call, with the arguments of that call
 function Util.Debounce(delay, fn)
    local token = 0
    return function(...)
@@ -195,15 +241,20 @@ end
 -- WARN: every frame Auctionite creates is named (only the overlay hooked onto Blizzard's Auction House
 -- window, its tab containers and their panels are not), so names must be unique: "Auctionite" .. prefix .. counter.
 local frameCounter = 0
+---@param prefix string
+---@return string
 function Util.NextFrameName(prefix)
    frameCounter = frameCounter + 1
    return "Auctionite" .. prefix .. frameCounter
 end
 
+---@param name string?
+---@return string # name without spaces and hyphens
 local function NormalizeRealm(name)
    return (name and name:gsub("[%s%-]", "")) or ""
 end
 
+---@return string # the key of this auction house
 function Util.GetRealmKey()
    local key = NormalizeRealm(GetNormalizedRealmName and GetNormalizedRealmName() or GetRealmName())
    if API.GetAutoCompleteRealms then
@@ -217,6 +268,9 @@ function Util.GetRealmKey()
    return key
 end
 
+---@param fn function
+---@param ... any
+---@return boolean # false when fn raised an error
 function nite.SafeCall(fn, ...)
    local ok, err = pcall(fn, ...)
    if not ok then geterrorhandler()(err) end
@@ -230,16 +284,20 @@ local safecall = nite.SafeCall
 
 local CHAT_PREFIX = "|cff33ccffAuctionite|r: "
 
+---@param ... any
 function nite:Print(...)
    print(CHAT_PREFIX .. strjoin(" ", tostringall(...)))
 end
 
+---@return boolean
 function nite:IsDebug()
    local config = self.Config and self.Config[addonName]
    return config ~= nil and config.Debug == true
 end
 
 -- WARN: debug mode shows Debug messages whatever LogLevel says.
+---@param level integer Enums.LogLevel
+---@param ... any
 function nite:Log(level, ...)
    local config = self.Config and self.Config[addonName]
    local threshold = self:IsDebug() and Enums.LogLevel.Debug or (config and config.LogLevel or Enums.LogLevel.Info)
@@ -247,8 +305,11 @@ function nite:Log(level, ...)
    self:Print("[" .. (self:GetEnumKey(Enums.LogLevel, level) or "?") .. "]", ...)
 end
 
+---@param ... any
 function nite:Debug(...) self:Log(Enums.LogLevel.Debug, ...) end
+---@param ... any
 function nite:Warn(...)  self:Log(Enums.LogLevel.Warning, ...) end
+---@param ... any
 function nite:Error(...) self:Log(Enums.LogLevel.Error, ...) end
 
 ---------------------------------------------------------------------------
@@ -257,24 +318,33 @@ function nite:Error(...) self:Log(Enums.LogLevel.Error, ...) end
 
 nite.Perf = {}
 
+---@class Auctionite.Timer
+---@field label string
+---@field start number
 local Timer = {}
 Timer.__index = Timer
 
+---@param label string the key in nite.Perf
+---@return Auctionite.Timer
 function nite:StartTimer(label)
    return setmetatable({ label = label, start = debugprofilestop() }, Timer)
 end
 
+---@return number # milliseconds since the start
 function Timer:Elapsed()
    return debugprofilestop() - self.start
 end
 
--- Returns the elapsed milliseconds.
+--- Records the elapsed time under the timer's label.
+---@return number # the elapsed milliseconds
 function Timer:Stop()
    local ms = debugprofilestop() - self.start
    nite:AddTiming(self.label, ms)
    return ms
 end
 
+---@param label string
+---@param ms number
 function nite:AddTiming(label, ms)
    if not self:IsDebug() then return end
    local entry = self.Perf[label]
@@ -312,6 +382,11 @@ nite.Defaults = {
 nite.Migrations = {}
 
 -- WARN: data written by a newer Auctionite is left untouched; downgrading cannot be migrated.
+---@param globalName string the saved variable
+---@param version integer the data version this code writes
+---@param defaults table?
+---@param migrations table<integer, fun(saved: table)>? migrations[n] moves data from version n to n + 1
+---@return table # the saved variable
 function nite:InitSavedVariable(globalName, version, defaults, migrations)
    local saved = _G[globalName]
    if type(saved) ~= "table" then
@@ -335,6 +410,7 @@ function nite:InitSavedVariable(globalName, version, defaults, migrations)
    return saved
 end
 
+---@return table # AuctioniteCFG
 function nite:InitializeConfig()
    if self.Config then return self.Config end
    self.Config = self:InitSavedVariable("AuctioniteCFG", CFG_VERSION, nil, self.Migrations)
@@ -344,6 +420,8 @@ function nite:InitializeConfig()
 end
 
 -- WARN: without a path this returns the core's settings table (Auctionite.*), as before paths existed.
+---@param path string? dotted path in AuctioniteCFG
+---@return any
 function nite:GetConfig(path)
    if path == nil then return self.Config[addonName] end
    local value = self.Config
@@ -355,11 +433,15 @@ function nite:GetConfig(path)
 end
 
 -- WARN: components that cache settings define ApplyConfig(); it runs after a reset or a /nite config change.
+---@param component Auctionite.Component
 function nite:ApplyComponentConfig(component)
    if component.isEnabled and component.ApplyConfig then safecall(component.ApplyConfig, component) end
 end
 
 -- WARN: wipes in place so references held by components (component.config) stay valid.
+---@param moduleName string? nil or the core's name resets the core's settings
+---@param componentName string? nil resets every component of the module
+---@return boolean # false for an unknown module or component
 function nite:ResetConfig(moduleName, componentName)
    local function reset(config, defaults)
       local enabled = config.Enabled
@@ -403,11 +485,18 @@ for _, name in ipairs({ "Initialized", "ModuleLoaded", "ComponentEnabled", "Comp
    nite.Messages[name] = addonName
 end
 
+---@param channel table
+---@param name string
+---@param fn function
+---@param owner any
 local function AddHandler(channel, name, fn, owner)
    channel[name] = channel[name] or {}
    table.insert(channel[name], { fn = fn, owner = owner })
 end
 
+---@param channel table
+---@param name string
+---@param fnOrOwner any
 local function RemoveHandlers(channel, name, fnOrOwner)
    local list = channel[name]
    if not list then return end
@@ -421,6 +510,9 @@ end
 
 -- WARN: iterates a snapshot because handlers may (un)register while being called; an entry removed during
 -- the loop (for example by a handler that disables a component) is skipped.
+---@param channel table
+---@param name string
+---@param ... any
 local function Dispatch(channel, name, ...)
    local list = channel[name]
    if not list then return end
@@ -433,6 +525,10 @@ end
 
 -- WARN: RegisterEvent errors on event names a client does not know, hence the pcall. The handler is kept
 -- either way; the return value tells the caller whether this client has the event.
+---@param event string
+---@param fn function
+---@param owner any passed to fn as its first argument
+---@return boolean # false when this client lacks the event
 function nite:RegisterEvent(event, fn, owner)
    assert(type(event) == "string" and type(fn) == "function", "RegisterEvent(event, fn [, owner])")
    AddHandler(events, event, fn, owner)
@@ -442,25 +538,36 @@ function nite:RegisterEvent(event, fn, owner)
    return knownEvents[event]
 end
 
+---@param event string
+---@param fnOrOwner any the handler function or its owner
 function nite:UnregisterEvent(event, fnOrOwner)
    RemoveHandlers(events, event, fnOrOwner)
 end
 
+---@param name string
+---@param method string
 local function AssertMessage(name, method)
    assert(type(name) == "string" and nite.Messages[name], "Auctionite: " .. method .. ": message '"
       .. tostring(name) .. "' is not declared (## " .. nite.MessageField .. " in the sending module's toc)")
 end
 
+---@param name string
+---@param fn function
+---@param owner any passed to fn as its first argument
 function nite:RegisterMessage(name, fn, owner)
    AssertMessage(name, "RegisterMessage")
    assert(type(fn) == "function", "RegisterMessage(name, fn [, owner])")
    AddHandler(messages, name, fn, owner)
 end
 
+---@param name string
+---@param fnOrOwner any the handler function or its owner
 function nite:UnregisterMessage(name, fnOrOwner)
    RemoveHandlers(messages, name, fnOrOwner)
 end
 
+---@param name string
+---@param ... any
 function nite:SendMessage(name, ...)
    AssertMessage(name, "SendMessage")
    Dispatch(messages, name, ...)
@@ -472,6 +579,10 @@ end
 
 nite.State = { [addonName] = { LoggedIn = false } }
 
+---@param path string
+---@param create boolean create missing tables
+---@return table? # the table holding the last key
+---@return string? # the last key
 local function StateParent(path, create)
    local parent, key = nite.State, nil
    for part in path:gmatch("[^%.]+") do
@@ -487,6 +598,8 @@ local function StateParent(path, create)
    return parent, key
 end
 
+---@param path string dotted path in nite.State
+---@return any
 function nite:GetState(path)
    local parent, key = StateParent(path, false)
    if parent and key then return parent[key] end
@@ -494,6 +607,9 @@ end
 
 -- WARN: fires StateChanged only when the value changes; tables are compared by reference, so replace a
 -- table to signal a change instead of mutating it in place.
+---@param path string dotted path in nite.State
+---@param value any
+---@return boolean # false when the value is unchanged
 function nite:SetState(path, value)
    local parent, key = StateParent(path, true)
    assert(key, "Auctionite: empty state path")
@@ -512,9 +628,39 @@ nite.Module         = {}
 nite.ComponentOrder = {}
 nite.Available      = {}
 
+---@class Auctionite.Module
+---@field name string
+---@field addon string
+---@field description string
+---@field Components table<string, Auctionite.Component>
+---@field state table nite.State[name]
+---@field config table AuctioniteCFG[name]
 local ModuleMethods = {}
+---@class Auctionite.Component
+---@field name string
+---@field fullName string Module.Component
+---@field module Auctionite.Module
+---@field deps string[] full names
+---@field toggleable boolean
+---@field enabledByDefault boolean
+---@field defaults table?
+---@field description string
+---@field missing string? the first required global this client lacks
+---@field isEnabled boolean
+---@field state table
+---@field config table set by InitializeComponents
+---@field broken string?
+---@field unsupported string?
+---@field failed string?
+---@field waitingForDeps boolean?
+---@field OnInitialize fun(self: Auctionite.Component)?
+---@field OnEnable fun(self: Auctionite.Component)?
+---@field OnDisable fun(self: Auctionite.Component)?
+---@field ApplyConfig fun(self: Auctionite.Component)?
 local ComponentMethods = {}
 
+---@param name any
+---@return boolean
 function nite:IsModuleName(name)
    return type(name) == "string" and name ~= addonName
       and name:sub(1, #self.ModulePrefix) == self.ModulePrefix and #name > #self.ModulePrefix
@@ -522,20 +668,28 @@ end
 
 -- WARN: the name prefix alone is not enough: a foreign addon named Auctionite... would be loaded by the
 -- load triggers. A module also declares "## X-Auctionite-Module: 1" in its toc.
+---@param addon string
+---@return boolean
 function nite:IsModuleAddOn(addon)
    return self:IsModuleName(addon) and API.GetAddOnMetadata(addon, self.ModuleField) == "1"
 end
 
+---@param addon string as AuctioniteSync
+---@return string # as Sync
 function nite:ModuleNameOf(addon)
    return addon:sub(#self.ModulePrefix + 1)
 end
 
+---@param addon string the module's addon name
+---@param opts { description: string? }?
+---@return Auctionite.Module
 function nite:RegisterModule(addon, opts)
    assert(self:IsModuleAddOn(addon), "Auctionite: '" .. tostring(addon)
       .. "' is not an Auctionite module (needs the Auctionite name prefix and ## " .. self.ModuleField .. ": 1)")
    local name = self:ModuleNameOf(addon)
    assert(not self.Module[name], "Auctionite: module '" .. name .. "' is already registered")
    opts = opts or {}
+   ---@type Auctionite.Module
    local module = {
       name        = name,
       addon       = addon,
@@ -552,6 +706,14 @@ function nite:RegisterModule(addon, opts)
    return module
 end
 
+---@class Auctionite.ComponentOptions
+---@field deps string[]? components it needs; a name without a dot is in the same module
+---@field toggleable boolean? the player can switch it off
+---@field enabledByDefault boolean? false starts it off; needs toggleable
+---@field defaults table? its settings in AuctioniteCFG.<Module>.<Component>
+---@field description string?
+---@field requires string[]? client globals it needs, as C_AuctionHouse
+
 local COMPONENT_OPTIONS = {
    deps = true, toggleable = true, enabledByDefault = true, defaults = true, description = true, requires = true,
 }
@@ -559,6 +721,8 @@ local COMPONENT_OPTIONS = {
 -- WARN: requires names client globals that exist when the client starts (C_AuctionHouse,
 -- C_AuctionHouse.GetItemKeySampleLink), never frames of Blizzard addons that load on demand: it is checked
 -- once, when the component is created.
+---@param path string dotted, as C_AuctionHouse.GetItemKeySampleLink
+---@return any
 local function FindGlobal(path)
    local value = _G
    for part in path:gmatch("[^%.]+") do
@@ -571,6 +735,9 @@ end
 -- WARN: a component is reachable as module[name], so it must not collide with module fields or methods.
 -- Option mistakes visible in the call assert here, at the line that made them; the dependency rule needs
 -- the dependencies resolved, so SortComponents checks it.
+---@param name string
+---@param opts Auctionite.ComponentOptions?
+---@return Auctionite.Component
 function ModuleMethods:NewComponent(name, opts)
    assert(type(name) == "string" and self[name] == nil,
       "Auctionite: component name '" .. tostring(name) .. "' is taken in module " .. self.name)
@@ -591,6 +758,7 @@ function ModuleMethods:NewComponent(name, opts)
    for i, dep in ipairs(opts.deps or {}) do
       deps[i] = dep:find(".", 1, true) and dep or (self.name .. "." .. dep)
    end
+   ---@type Auctionite.Component
    local component = {
       name             = name,
       fullName         = self.name .. "." .. name,
@@ -620,28 +788,37 @@ end
 -- WARN: events, messages and timers registered through these methods belong to the component. They only work
 -- while it is enabled, so call them from OnEnable or later; the core removes all of them when the component
 -- is disabled, and OnEnable registers them again on the next enable.
+---@param component Auctionite.Component
+---@param method string
 local function AssertEnabled(component, method)
    assert(component.isEnabled, "Auctionite: " .. component.fullName .. ":" .. method
       .. " needs the component enabled (call it from OnEnable)")
 end
 
+---@param event string
+---@param fn fun(self: Auctionite.Component, ...: any)
+---@return boolean # false when this client lacks the event
 function ComponentMethods:RegisterEvent(event, fn)
    AssertEnabled(self, "RegisterEvent")
    self.events[event] = true
    return nite:RegisterEvent(event, fn, self)
 end
 
+---@param event string
 function ComponentMethods:UnregisterEvent(event)
    nite:UnregisterEvent(event, self)
    self.events[event] = nil
 end
 
+---@param name string
+---@param fn fun(self: Auctionite.Component, ...: any)
 function ComponentMethods:RegisterMessage(name, fn)
    AssertEnabled(self, "RegisterMessage")
    nite:RegisterMessage(name, fn, self)
    self.messages[name] = true
 end
 
+---@param name string
 function ComponentMethods:UnregisterMessage(name)
    nite:UnregisterMessage(name, self)
    self.messages[name] = nil
@@ -649,12 +826,30 @@ end
 
 -- WARN: keys are relative to the component: self:SetState("ActiveTab", key) writes the State path
 -- <Module>.<Component>.ActiveTab. A component writes only its own state and config; reading others is fine.
+---@param key string
+---@return any
 function ComponentMethods:GetState(key) return nite:GetState(self.fullName .. "." .. key) end
+---@param key string
+---@param value any
+---@return boolean # false when the value is unchanged
 function ComponentMethods:SetState(key, value) return nite:SetState(self.fullName .. "." .. key, value) end
+---@param key string
+---@return any
 function ComponentMethods:GetConfig(key) return nite:GetConfig(self.fullName .. "." .. key) end
+---@param key string
+---@param value any
+---@return boolean
+---@return string? # why a toggle failed
 function ComponentMethods:SetConfig(key, value) return nite:SetConfig(self.fullName .. "." .. key, value) end
 
+---@param component Auctionite.Component
+---@param seconds number
+---@param fn fun(self: Auctionite.Component)
+---@param iterations integer? nil repeats until cancelled
+---@return Auctionite.TimerHandle
 local function StartTimer(component, seconds, fn, iterations)
+   ---@class Auctionite.TimerHandle
+   ---@field timer table the C_Timer ticker
    local timers, handle = component.timers, {}
    function handle:Cancel()
       self.timer:Cancel()
@@ -674,11 +869,18 @@ local function StartTimer(component, seconds, fn, iterations)
    return handle
 end
 
+---@param seconds number
+---@param fn fun(self: Auctionite.Component)
+---@return Auctionite.TimerHandle
 function ComponentMethods:After(seconds, fn)
    AssertEnabled(self, "After")
    return StartTimer(self, seconds, fn, 1)
 end
 
+---@param seconds number
+---@param fn fun(self: Auctionite.Component)
+---@param iterations integer? nil repeats until cancelled
+---@return Auctionite.TimerHandle
 function ComponentMethods:NewTicker(seconds, fn, iterations)
    AssertEnabled(self, "NewTicker")
    return StartTimer(self, seconds, fn, iterations)
@@ -687,6 +889,8 @@ end
 -- WARN: WoW cannot delete a frame or remove a hook before /reload, so off means hidden and inactive.
 -- Owned frames are hidden on disable; the ones the core hid are shown again on enable, before OnEnable.
 -- A hidden frame still gets events from frame:RegisterEvent: use self:RegisterEvent instead.
+---@param frame Frame
+---@return Frame # frame
 function ComponentMethods:OwnFrame(frame)
    if self.frames[frame] == nil then
       self.frames[frame] = false
@@ -698,6 +902,12 @@ end
 -- WARN: one real hook per component, object and method, installed on the first call. A later call
 -- replaces the handler, so calling this from OnEnable does not stack hooks. The handler runs as
 -- fn(component, ...) only while the component is enabled.
+---@param component Auctionite.Component
+---@param key string "method:" or "script:"
+---@param target table
+---@param name string
+---@param fn function
+---@param install fun(target: table, name: string, hook: function)
 local function InstallHook(component, key, target, name, fn, install)
    local hooks = component.hooks[target]
    if not hooks then
@@ -712,16 +922,23 @@ local function InstallHook(component, key, target, name, fn, install)
    end)
 end
 
+---@param object table
+---@param method string
+---@param fn fun(self: Auctionite.Component, ...: any)
 function ComponentMethods:Hook(object, method, fn)
    assert(type(object) == "table" and type(object[method]) == "function",
       "Auctionite: " .. self.fullName .. ":Hook needs an object and the name of one of its methods")
    InstallHook(self, "method:", object, method, fn, hooksecurefunc)
 end
 
+---@param frame Frame
+---@param script string
+---@param fn fun(self: Auctionite.Component, ...: any)
 function ComponentMethods:HookScript(frame, script, fn)
    InstallHook(self, "script:", frame, script, fn, function(f, name, hook) f:HookScript(name, hook) end)
 end
 
+---@param component Auctionite.Component
 local function ReleaseComponent(component)
    for event in pairs(component.events) do nite:UnregisterEvent(event, component) end
    wipe(component.events)
@@ -736,6 +953,7 @@ local function ReleaseComponent(component)
    end
 end
 
+---@param component Auctionite.Component
 local function RestoreFrames(component)
    for frame, hidden in pairs(component.frames) do
       if hidden then
@@ -745,16 +963,23 @@ local function RestoreFrames(component)
    end
 end
 
+---@param name string
+---@return Auctionite.Component?
 function ModuleMethods:GetComponent(name)
    return self.Components[name]
 end
 
+---@param fullName string Module.Component
+---@return Auctionite.Component?
 function nite:GetComponent(fullName)
    local moduleName, name = fullName:match("^([^%.]+)%.(.+)$")
    local module = moduleName and self.Module[moduleName]
    return module and module.Components[name]
 end
 
+---@param text string Component or Module.Component, in any case
+---@return Auctionite.Component?
+---@return string? # why none was found
 function nite:FindComponent(text)
    local exact = self:GetComponent(text)
    if exact then return exact end
@@ -819,6 +1044,8 @@ local function SortComponents()
    nite.ComponentOrder = sorted
 end
 
+---@param component Auctionite.Component
+---@return boolean
 local function WantsEnabled(component)
    if not component.toggleable then return true end
    local wanted = component.config.Enabled
@@ -826,6 +1053,8 @@ local function WantsEnabled(component)
    return wanted
 end
 
+---@param component Auctionite.Component
+---@return string? # nil when the component can run
 local function SkipReason(component)
    if component.broken then return "broken: " .. component.broken end
    if component.unsupported then return "unsupported on this client: " .. component.unsupported end
@@ -834,6 +1063,9 @@ end
 -- WARN: an OnEnable that throws leaves the component half set up, so the core releases what it registered and
 -- keeps it off (failed) instead of reporting it on. Its saved Enabled stays, so /reload or an explicit
 -- enable tries again; a cascade does not.
+---@param component Auctionite.Component|string a component, or a name for FindComponent
+---@return boolean # true when enabled
+---@return string? # why not
 function nite:EnableComponent(component)
    if type(component) == "string" then component = self:FindComponent(component) end
    if not component then return false, "unknown component" end
@@ -866,6 +1098,8 @@ end
 
 -- WARN: a dependant switched off because its dependency was disabled keeps its saved Enabled flag and
 -- comes back with the dependency (waitingForDeps); only a disable the user asked for is saved.
+---@param self Auctionite
+---@param component Auctionite.Component
 local function DisableDependants(self, component)
    for _, other in ipairs(self.ComponentOrder) do
       if other.isEnabled then
@@ -884,6 +1118,9 @@ local function DisableDependants(self, component)
    end
 end
 
+---@param component Auctionite.Component|string a component, or a name for FindComponent
+---@return boolean # true when disabled
+---@return string? # why not
 function nite:DisableComponent(component)
    if type(component) == "string" then component = self:FindComponent(component) end
    if not component then return false, "unknown component" end
@@ -940,6 +1177,8 @@ end
 
 -- WARN: check order matters. IsAddOnLoaded is false for both disabled and unloaded load-on-demand
 -- addons, and a disabled load-on-demand addon must not be reported as loadable.
+---@param addon string
+---@return integer # Enums.ModuleState
 function nite:GetAddOnState(addon)
    if not API.DoesAddOnExist(addon) then return Enums.ModuleState.Missing end
    if API.IsAddOnLoaded(addon) then return Enums.ModuleState.Loaded end
@@ -948,9 +1187,23 @@ function nite:GetAddOnState(addon)
    return Enums.ModuleState.Unloaded
 end
 
+---@param name string
+---@param addon string
+---@return Auctionite.ModuleInfo
 local function GetOrCreateAvailable(name, addon)
    local info = nite.Available[name]
    if not info then
+      ---@class Auctionite.ModuleInfo
+      ---@field Name string
+      ---@field AddOn string
+      ---@field State integer Enums.ModuleState
+      ---@field LoadOn { Events: string[], AddOns: string[] } what loads it
+      ---@field Commands string[] from X-Auctionite-Commands
+      ---@field Messages string[] from X-Auctionite-Messages
+      ---@field Title string?
+      ---@field Notes string?
+      ---@field LoadOnDemand boolean?
+      ---@field Loaded boolean?
       info = { Name = name, AddOn = addon, State = Enums.ModuleState.Missing,
                LoadOn = { Events = {}, AddOns = {} }, Commands = {}, Messages = {} }
       nite.Available[name] = info
@@ -958,6 +1211,8 @@ local function GetOrCreateAvailable(name, addon)
    return info
 end
 
+---@param value string? separated by commas or spaces
+---@return string[]
 local function ParseList(value)
    local list = {}
    for token in (value or ""):gmatch("[^,%s]+") do list[#list + 1] = token end
@@ -970,6 +1225,7 @@ local PolicyEvents = {
 }
 
 -- WARN: the load policy and triggers are read when the core initializes; changes apply after /reload.
+---@return table<string, Auctionite.ModuleInfo> # nite.Available
 function nite:ScanModules()
    local policyEvent = PolicyEvents[self:GetConfig().ModuleLoadPolicy]
    for index = 1, API.GetNumAddOns() do
@@ -1004,6 +1260,7 @@ function nite:ScanModules()
    return self.Available
 end
 
+---@param addon string
 function nite:ModuleLoaded(addon)
    local info = GetOrCreateAvailable(self:ModuleNameOf(addon), addon)
    info.State = Enums.ModuleState.Loaded
@@ -1013,6 +1270,9 @@ function nite:ModuleLoaded(addon)
    self:SendMessage("ModuleLoaded", info.Name)
 end
 
+---@param name string module or addon name
+---@return boolean # true when loaded
+---@return integer # Enums.ModuleState
 function nite:LoadModule(name)
    if self:IsModuleName(name) then name = self:ModuleNameOf(name) end
    local info = self.Available[name]
@@ -1039,6 +1299,7 @@ function nite:LoadModule(name)
 end
 
 -- WARN: a failed load is reported once and not retried automatically; /nite load retries it.
+---@param name string module name
 local function AutoLoad(name)
    local info = nite.Available[name]
    if info.Loaded or info.State == Enums.ModuleState.Failed then return end
@@ -1065,6 +1326,7 @@ end
 
 -- WARN: deferred by one frame. ADDON_LOADED of the trigger addon can arrive while the client is still inside
 -- LoadAddOn for it, and loading another addon from there would nest LoadAddOn calls.
+---@param addon string
 local function LoadModulesTriggeredBy(addon)
    for name, info in pairs(nite.Available) do
       for _, trigger in ipairs(info.LoadOn.AddOns) do
@@ -1091,22 +1353,32 @@ local commands = {}
 -- WARN: a command can be registered once; modules cannot replace each other's commands.
 -- owner is a component (the command works only while it is enabled) or a module (always works);
 -- help lists the command under the owner's module, or under Core without an owner.
+---@param name string
+---@param handler fun(arg: string)
+---@param help string? the help line; starting it with the name replaces "name - "
+---@param owner Auctionite.Component|Auctionite.Module?
 function nite:RegisterCommand(name, handler, help, owner)
    name = name:lower()
    assert(not commands[name], "Auctionite: command '" .. name .. "' is already registered")
    commands[name] = { handler = handler, help = help or name, owner = owner }
 end
 
+---@param command table
+---@return boolean
 local function IsAvailable(command)
    return not command.owner or command.owner.isEnabled ~= false
 end
 
+---@param command table
+---@return string
 local function CommandGroup(command)
    local owner = command.owner
    if not owner then return "Core" end
    return owner.module and owner.module.name or owner.name
 end
 
+---@param name string
+---@return string? # the unloaded module declaring it
 local function ModuleForCommand(name)
    for moduleName, info in pairs(nite.Available) do
       if not info.Loaded then
@@ -1117,6 +1389,9 @@ local function ModuleForCommand(name)
    end
 end
 
+---@param name string?
+---@param arg string?
+---@return boolean # false for an unknown command
 function nite:RunCommand(name, arg)
    name = (name or ""):lower()
    local command = commands[name]
@@ -1187,6 +1462,8 @@ end
 
 -- WARN: sign and word carry the state; the colors (Okabe-Ito sky blue, orange, vermillion, and grey) only
 -- support them, and sky blue and orange stay apart for colorblind readers, unlike green and red.
+---@param component Auctionite.Component
+---@return string
 local function ComponentStateText(component)
    if component.isEnabled then
       return "|cff56b4e9+ on|r" .. (component.toggleable and "" or " (always on)")
@@ -1266,6 +1543,7 @@ end, "load <Module> (loads a load-on-demand module now)")
 
 -- WARN: debug mode switches every toggleable component named Debug. A module loading later only gets its Debug
 -- component switched on, so a Debug component enabled on its own is not switched off at login.
+---@param on boolean
 function nite:ApplyDebug(on)
    for _, component in ipairs(self.ComponentOrder) do
       if component.name == "Debug" and component.toggleable and component.isEnabled ~= on then
@@ -1281,6 +1559,7 @@ nite:RegisterMessage("ModuleLoaded", function()
    if nite:IsDebug() then nite:ApplyDebug(true) end
 end)
 
+---@return string[]
 local function UnloadedModules()
    local names = {}
    for name, info in pairs(nite.Available) do
@@ -1292,6 +1571,9 @@ end
 
 -- WARN: components exist only once their module has loaded, so Module.Component loads a load-on-demand module
 -- first; a bare name cannot tell which module to load.
+---@param arg string
+---@return Auctionite.Component?
+---@return string? # why none was found
 local function ResolveComponent(arg)
    local component, why = nite:FindComponent(arg)
    if component then return component end

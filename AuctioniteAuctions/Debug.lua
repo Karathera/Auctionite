@@ -3,6 +3,9 @@ local Auctions = nite.Module.Auctions
 local AuctionFrame = Auctions.AuctionFrame
 local AH = Auctions.AH
 
+---@class Auctionite.AuctionsDebug : Auctionite.Component
+---@field dump table? the running dump
+---@field dumpDB table? AuctioniteDebugDB
 local Debug = Auctions:NewComponent("Debug", {
    deps = { "AuctionFrame" },
    toggleable = true,
@@ -21,6 +24,7 @@ local TINTS = {
    auctions = { 1, 0.6, 0.2, 0.15 },
 }
 
+---@param shown boolean
 function Debug:SetTint(shown)
    for key, container in pairs(AuctionFrame.tabs) do
       container.DebugBackground:SetColorTexture(unpack(TINTS[key]))
@@ -42,6 +46,9 @@ end, "print attach and tab state", Debug)
 ---------------------------------------------------------------------------
 
 -- WARN: only item, count and buyout are kept: no owner or bidder names of other players.
+---@param index integer the replicate item index, from 0
+---@return string # "itemKey,count,buyout"
+---@return boolean # the auction has an item link
 local function AuctionRecord(index)
    local _, _, count, _, _, _, _, _, _, buyout, _, _, _, _, _, _, itemID = AH:GetReplicateItemInfo(index)
    local link = AH:GetReplicateItemLink(index)
@@ -50,6 +57,7 @@ local function AuctionRecord(index)
    return key .. "," .. (count or 0) .. "," .. (buyout or 0), link ~= nil
 end
 
+---@return table # AuctioniteDebugDB
 function Debug:GetDumpDB()
    if not self.dumpDB then
       self.dumpDB = nite:InitSavedVariable("AuctioniteDebugDB", DEBUG_DB_VERSION, { Dumps = {} })

@@ -36,10 +36,13 @@ end
 
 -- WARN: the wire format and hashes follow ScanData.PointFields in order; a change there changes the protocol and
 -- needs a new P.Version.
+---@return string[] # ScanData.PointFields
 local function PointFields()
    return Auctionite.Module.Auctions.ScanData.PointFields
 end
 
+---@param itemKey any
+---@return boolean
 function P.IsValidKey(itemKey)
    return type(itemKey) == "string" and #itemKey <= 64 and itemKey:find("^[%w:%-]+$") ~= nil
 end
@@ -48,13 +51,16 @@ end
 -- Scans
 ----------------------------------------------------------------------
 
+---@return Auctionite.ScanData
 local function ScanData()
    return Auctionite.Module.Auctions.ScanData
 end
 
 local B64 = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
 
--- Base 64 without padding; 16 bytes give 22 characters.
+--- Base 64 without padding; 16 bytes give 22 characters.
+---@param bytes string
+---@return string
 function P.Base64(bytes)
    local out = {}
    for i = 1, #bytes, 3 do
@@ -69,16 +75,22 @@ function P.Base64(bytes)
    return concat(out)
 end
 
--- A name or key field: anything but the separators and control characters.
+--- A name or key field: anything but the separators and control characters.
+---@param name any
+---@return boolean
 function P.IsValidName(name)
    return type(name) == "string" and #name > 0 and #name <= 64 and not name:find("[%c~;,:]")
 end
 
+---@param hash string
+---@return boolean
 local function IsValidHash(hash)
    return #hash == 22 and hash:find("^[%w+/]+$") ~= nil
 end
 
--- One point of a scan: item key and the fields after Time, base 36 with 0 as nothing.
+--- One point of a scan: item key and the fields after Time, base 36 with 0 as nothing.
+---@param point Auctionite.ScanPoint
+---@return string
 function P.EncodeRecord(point)
    local ToB36 = ScanData().ToB36
    local values = { point.ItemKey }
@@ -87,37 +99,57 @@ function P.EncodeRecord(point)
    return concat(values, ",")
 end
 
--- Checksum of one scan in one item class: SHA-256 over the house, scanner, Time, class and every record sorted by
--- item key, truncated to HashBytes, in base 64. points must be sorted by ItemKey (ScanData:GetScanPoints).
--- A scan hash fed one record at a time, so hashing can be spread over frames: :Add(point) in item key order,
--- then :Final() for the hash.
+--- Checksum of one scan in one item class: SHA-256 over the house, scanner, Time, class and every record sorted by
+--- item key, truncated to HashBytes, in base 64. points must be sorted by ItemKey (ScanData:GetScanPoints).
+--- A scan hash fed one record at a time, so hashing can be spread over frames: :Add(point) in item key order,
+--- then :Final() for the hash.
+---@param houseKey string
+---@param scanner string
+---@param time integer
+---@param class integer
+---@return Auctionite.ScanHash
 function P.NewScanHash(houseKey, scanner, time, class)
    local ToB36 = ScanData().ToB36
    local hasher = ns.SHA256.New()
    hasher:Update(concat({ houseKey, scanner, ToB36(time), ToB36(class) }, "~") .. "~")
    local separator = ""
+   ---@class Auctionite.ScanHash
    local scanHash = {}
+   ---@param point Auctionite.ScanPoint
    function scanHash:Add(point)
       hasher:Update(separator .. P.EncodeRecord(point))
       separator = ";"
    end
+   ---@return string # the hash in base 64
    function scanHash:Final()
       return P.Base64(hasher:Final():sub(1, P.HashBytes))
    end
    return scanHash
 end
 
+---@param houseKey string
+---@param scanner string
+---@param time integer
+---@param class integer
+---@param points Auctionite.ScanPoint[] sorted by ItemKey
+---@return string # the hash in base 64
 function P.ScanHash(houseKey, scanner, time, class, points)
    local scanHash = P.NewScanHash(houseKey, scanner, time, class)
    for _, point in ipairs(points) do scanHash:Add(point) end
    return scanHash:Final()
 end
 
+---@param messageType integer Enums.SyncMessage
+---@param houseKey string
+---@param ... string more header fields
+---@return string
 local function ScanHeader(messageType, houseKey, ...)
    local parts = { Codes[messageType] .. P.Version, houseKey, ... }
    return concat(parts, "~") .. "~"
 end
 
+---@param classes table<integer, any>
+---@return integer[]
 local function SortedClasses(classes)
    local list = {}
    for class in pairs(classes) do list[#list + 1] = class end
@@ -125,8 +157,12 @@ local function SortedClasses(classes)
    return list
 end
 
--- Packs items (strings) into messages of at most MaxLength, joined by sep after header. An item that does not fit
--- an empty message is dropped.
+--- Packs items (strings) into messages of at most MaxLength, joined by sep after header. An item that does not fit
+--- an empty message is dropped.
+---@param header string
+---@param items string[]
+---@param sep string
+---@return string[] # the messages
 local function Pack(header, items, sep)
    local budget = P.MaxLength - #header
    local messages, parts, length = {}, {}, 0
@@ -145,9 +181,13 @@ local function Pack(header, items, sep)
    return messages
 end
 
--- scans: { { Time, Classes = { [class] = points }, Hashes = { [class] = hash } or nil } } of one scanner. Each scan
--- is "time,class:count:hash,..."; a scan with more classes than fit one message continues in the next with its Time
--- repeated. Hashes are sent only by the scanner itself; a peer listing a scan it holds leaves them out.
+--- scans: { { Time, Classes = { [class] = points }, Hashes = { [class] = hash } or nil } } of one scanner. Each scan
+--- is "time,class:count:hash,..."; a scan with more classes than fit one message continues in the next with its Time
+--- repeated. Hashes are sent only by the scanner itself; a peer listing a scan it holds leaves them out.
+---@param houseKey string
+---@param scanner string
+---@param scans table[]
+---@return string[] # the messages
 function P.EncodeInventory(houseKey, scanner, scans)
    local ToB36 = ScanData().ToB36
    local header = ScanHeader(Enums.SyncMessage.Inventory, houseKey, scanner)
@@ -170,7 +210,12 @@ function P.EncodeInventory(houseKey, scanner, scans)
    return Pack(header, items, ";")
 end
 
--- wants: { { Time, Classes = { class, ... } or nil for every class } } of one scanner, asked of holder.
+--- wants: { { Time, Classes = { class, ... } or nil for every class } } of one scanner, asked of holder.
+---@param houseKey string
+---@param holder string
+---@param scanner string
+---@param wants table[]
+---@return string[] # the messages
 function P.EncodeWant(houseKey, holder, scanner, wants)
    local ToB36 = ScanData().ToB36
    local items = {}
@@ -182,7 +227,13 @@ function P.EncodeWant(houseKey, holder, scanner, wants)
    return Pack(ScanHeader(Enums.SyncMessage.Want, houseKey, holder, scanner), items, ";")
 end
 
--- The points of one scan in one class, sorted by ItemKey; records have no Time, the header carries it.
+--- The points of one scan in one class, sorted by ItemKey; records have no Time, the header carries it.
+---@param houseKey string
+---@param scanner string
+---@param time integer
+---@param class integer
+---@param points Auctionite.ScanPoint[] sorted by ItemKey
+---@return string[] # the messages
 function P.EncodeScan(houseKey, scanner, time, class, points)
    local ToB36 = ScanData().ToB36
    local records = {}
@@ -191,12 +242,29 @@ function P.EncodeScan(houseKey, scanner, time, class, points)
 end
 
 -- WARN: FromB36 trusts its input; received text is checked first, and 11 digits stay exact below 2^53.
+---@param text string?
+---@return number? # nil when text is no base 36 number
 local function ParseNumber(text)
    if text == "" then return 0 end
    if not text or #text > 12 or not text:find("^%-?%w+$") then return nil end
    return ScanData().FromB36(text)
 end
 
+---@class Auctionite.SyncMessage
+---@field Type integer Enums.SyncMessage
+---@field Version integer
+---@field House string
+---@field Scanner string?
+---@field Scans { Time: integer, Classes: table<integer, integer>, Hashes: table<integer, string> }[]? Inventory
+---@field Holder string? Want
+---@field Wants { Time: integer, Classes: integer[]? }[]? Want; Classes nil for every class
+---@field Time integer? Scan
+---@field Class integer? Scan
+---@field Points Auctionite.ScanPoint[]? Scan
+
+---@param message Auctionite.SyncMessage
+---@param payload string
+---@return Auctionite.SyncMessage? # nil when malformed
 local function DecodeScanMessage(message, payload)
    local FromB36 = ParseNumber
    if message.Type == Enums.SyncMessage.Inventory then
@@ -268,7 +336,9 @@ end
 -- Decoding
 ----------------------------------------------------------------------
 
--- A message of another version decodes to { Type, Version, House } only; a malformed one to nil.
+--- A message of another version decodes to { Type, Version, House } only; a malformed one to nil.
+---@param text any
+---@return Auctionite.SyncMessage?
 function P.Decode(text)
    if type(text) ~= "string" then return nil end
    local code, version, house, payload = text:match("^(%a)(%d+)~([^~]+)~(.*)$")

@@ -25,7 +25,10 @@ local H0 = { 0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b056
 local POW = {}
 for i = 0, 32 do POW[i] = 2 ^ i end
 
--- x must be in [0, 2^32).
+--- x must be in [0, 2^32).
+---@param x integer
+---@param n integer
+---@return integer # x rotated right by n bits
 local function RotR(x, n)
    local low = x % POW[n]
    return (x - low) / POW[n] + low * POW[32 - n]
@@ -33,6 +36,9 @@ end
 
 local w = {}
 
+---@param h integer[] the eight hash words, updated in place
+---@param s string
+---@param i integer the first byte of the 64-byte block
 local function Block(h, s, i)
    for j = 1, 16 do
       local a, b, c, d = byte(s, i, i + 3)
@@ -61,11 +67,17 @@ local function Block(h, s, i)
    h[5], h[6], h[7], h[8] = (h[5] + e) % MOD, (h[6] + f) % MOD, (h[7] + g) % MOD, (h[8] + hh) % MOD
 end
 
+---@class Auctionite.SHA256Hasher
+---@field h integer[]? the hash words; nil after Final
+---@field rest string bytes waiting for a whole block
+---@field length integer bytes fed so far
 local Hasher = {}
 Hasher.__index = Hasher
 
--- Feeds text; whole 64-byte blocks are hashed at once and the rest is kept for the next call, so a caller can
--- spread a large input over frames.
+--- Feeds text; whole 64-byte blocks are hashed at once and the rest is kept for the next call, so a caller can
+--- spread a large input over frames.
+---@param text string
+---@return Auctionite.SHA256Hasher # self
 function Hasher:Update(text)
    local s = self.rest .. text
    self.length = self.length + #text
@@ -75,7 +87,8 @@ function Hasher:Update(text)
    return self
 end
 
--- The 32-byte digest. The hasher cannot be used afterwards.
+--- The 32-byte digest. The hasher cannot be used afterwards.
+---@return string
 function Hasher:Final()
    local bits = self.length * 8
    local pad = 64 - (self.length + 9) % 64
@@ -95,14 +108,19 @@ end
 local SHA256 = {}
 ns.SHA256 = SHA256
 
+---@return Auctionite.SHA256Hasher
 function SHA256.New()
    return setmetatable({ h = { unpack(H0) }, rest = "", length = 0 }, Hasher)
 end
 
+---@param text string
+---@return string # the 32-byte digest
 function SHA256.Digest(text)
    return SHA256.New():Update(text):Final()
 end
 
+---@param text string
+---@return string # the digest as 64 hex digits
 function SHA256.Hex(text)
    return (SHA256.Digest(text):gsub(".", function(c) return format("%02x", byte(c)) end))
 end

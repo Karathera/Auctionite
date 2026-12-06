@@ -3,6 +3,9 @@ local nite = Auctionite
 local Util = nite.Util
 
 local Frame = nite:RegisterModule(addonName, { description = "Widget toolkit, widget gallery and the Auctionite window" })
+---@class Auctionite.Widgets : Auctionite.Component
+---@field registry table<string, fun(parent: Frame?, opts: table): Frame>
+---@field order string[]
 local W = Frame:NewComponent("Widgets", { description = "Widget toolkit (scroll tables, trees, inputs, ...)" })
 
 W.registry = {}
@@ -10,16 +13,24 @@ W.order = {}
 
 -- WARN: every widget frame is named (Blizzard templates with $parent-named children need it, and named
 -- frames are easier to inspect); Util.NextFrameName keeps the names unique across modules.
+---@param prefix string
+---@return string
 function W:NextName(prefix)
    return Util.NextFrameName(prefix)
 end
 
+---@param name string
+---@param constructor fun(parent: Frame?, opts: table): Frame
 function W:Register(name, constructor)
    assert(type(name) == "string" and type(constructor) == "function", "Register(name, constructor)")
    if not self.registry[name] then table.insert(self.order, name) end
    self.registry[name] = constructor
 end
 
+---@param name string a registered widget
+---@param parent Frame?
+---@param opts table?
+---@return Auctionite.Widget
 function W:Create(name, parent, opts)
    local constructor = self.registry[name]
    if not constructor then error("Auctionite: unknown widget '" .. tostring(name) .. "'", 2) end
@@ -28,6 +39,7 @@ function W:Create(name, parent, opts)
    return widget
 end
 
+---@return string[] # widget names in registration order
 function W:List()
    return Util.ShallowCopy(self.order)
 end
@@ -36,8 +48,14 @@ end
 -- Shared behaviour (mixed into every widget frame)
 ---------------------------------------------------------------------------
 
+---@class Auctionite.Widget : Frame
+---@field widgetType string the registered name
+---@field handlers table<string, function[]>?
 W.Mixin = {}
 
+---@param event string
+---@param handler fun(widget: Auctionite.Widget, ...: any)
+---@return Auctionite.Widget # self
 function W.Mixin:On(event, handler)
    self.handlers = self.handlers or {}
    self.handlers[event] = self.handlers[event] or {}
@@ -45,12 +63,15 @@ function W.Mixin:On(event, handler)
    return self
 end
 
+---@param event string
+---@param ... any
 function W.Mixin:Emit(event, ...)
    local list = self.handlers and self.handlers[event]
    if not list then return end
    for _, handler in ipairs(list) do nite.SafeCall(handler, self, ...) end
 end
 
+---@param frame Auctionite.Widget
 local function showHoverTooltip(frame)
    local title, text = frame.tipTitle, frame.tipText
    if type(title) == "function" then title, text = title(frame) end
@@ -61,6 +82,8 @@ local function showHoverTooltip(frame)
    GameTooltip:Show()
 end
 
+---@param title string|function|nil the title, or a function(frame) returning title and text
+---@param text string? with text nil and a string title, the title is the text
 function W.Mixin:SetHoverTooltip(title, text)
    if text == nil and type(title) == "string" then title, text = nil, title end
    self.tipTitle, self.tipText = title, text
@@ -73,11 +96,16 @@ function W.Mixin:SetHoverTooltip(title, text)
    end
 end
 
+---@param enabled boolean
 function W.Mixin:SetEnabledState(enabled)
    if self.SetEnabled then self:SetEnabled(enabled) else self:SetAlpha(enabled and 1 or 0.5) end
 end
 
 -- WARN: pass skipSize when the widget computes its own size (Label, MoneyDisplay).
+---@param frame Frame
+---@param opts table width, height, point, tooltip, on, on<Event> handlers
+---@param skipSize boolean?
+---@return Auctionite.Widget # frame
 function W.Finish(frame, opts, skipSize)
    Mixin(frame, W.Mixin)
    if not skipSize then
@@ -124,11 +152,17 @@ W:Register("Label", function(parent, opts)
    text:SetJustifyH(opts.justify or "LEFT")
    if opts.width then text:SetWidth(opts.width) end
 
+   ---@param value string?
    function frame:SetText(value)
       text:SetText(value or "")
       self:SetSize(opts.width or math.max(text:GetStringWidth(), 1), math.max(text:GetStringHeight(), 1))
    end
+   ---@return string
    function frame:GetText() return text:GetText() end
+   ---@param r number
+   ---@param g number
+   ---@param b number
+   ---@param a number?
    function frame:SetTextColor(r, g, b, a) text:SetTextColor(r, g, b, a or 1) end
 
    if opts.color then frame:SetTextColor(unpack(opts.color)) end
@@ -149,6 +183,9 @@ W:Register("StatusBar", function(parent, opts)
    local color = opts.color or { 0.2, 0.6, 1 }
    frame:SetStatusBarColor(color[1], color[2], color[3])
 
+   ---@param value number?
+   ---@param max number? a new maximum
+   ---@param text string?
    function frame:SetProgress(value, max, text)
       if max then self:SetMinMaxValues(0, max) end
       self:SetValue(value or 0)
@@ -163,11 +200,13 @@ W:Register("MoneyDisplay", function(parent, opts)
    frame.Text:SetJustifyH(opts.justify or "LEFT")
    frame:SetHeight(opts.height or 16)
 
+   ---@param copper number?
    function frame:SetCopper(copper)
       self.copper = copper or 0
       self.Text:SetText(Util.FormatMoney(self.copper))
       if not opts.width then self:SetWidth(math.max(self.Text:GetStringWidth(), 1)) end
    end
+   ---@return number
    function frame:GetCopper() return self.copper end
 
    if opts.width then frame:SetWidth(opts.width) end
@@ -207,6 +246,8 @@ W:Register("ItemButton", function(parent, opts)
 
    -- WARN: the only widget method that needs the Auction House module. Auctionite.AH exists only after
    -- AuctioniteAuctions has loaded, so it is resolved at call time, never captured at file load.
+   ---@param itemKey ItemKey
+   ---@param count number?
    function frame:SetItemKey(itemKey, count)
       local AH = assert(nite.Module.Auctions and nite.Module.Auctions.AH, "Auctionite: SetItemKey needs AuctioniteAuctions (/nite load Auctions)")
       self:Reset()
@@ -287,7 +328,9 @@ end)
 
 W:Register("MoneyInput", function(parent, opts)
    local frame = CreateFrame("Frame", W:NextName("MoneyInput"), parent, "AuctioniteMoneyInputTemplate")
+   ---@param copper number?
    function frame:SetCopper(copper) MoneyInputFrame_SetCopper(self, copper or 0) end
+   ---@return number
    function frame:GetCopper() return MoneyInputFrame_GetCopper(self) end
    W.Finish(frame, opts)
    MoneyInputFrame_SetOnValueChangedFunc(frame, function() frame:Emit("Changed", frame:GetCopper()) end)
@@ -301,8 +344,11 @@ W:Register("Dropdown", function(parent, opts)
    frame:SetDefaultText(opts.placeholder or "")
    frame.options = {}
 
+   ---@return any
    function frame:GetValue() return self.value end
 
+   ---@param value any
+   ---@param silent boolean? no Changed event
    function frame:SetValue(value, silent)
       self.value = value
       self:GenerateMenu()
@@ -313,6 +359,7 @@ W:Register("Dropdown", function(parent, opts)
       self:Emit("Changed", value)
    end
 
+   ---@param list any[]? { text, value } tables or plain values
    function frame:SetOptions(list)
       self.options = {}
       for index, entry in ipairs(list or {}) do
@@ -345,6 +392,7 @@ W:Register("Slider", function(parent, opts)
    frame.High:SetText(high)
 
    local format = opts.format or function(value) return tostring(math.floor(value * 100 + 0.5) / 100) end
+   ---@param value number
    local function refreshTitle(value)
       frame.Text:SetText((opts.text and (opts.text .. ": ") or "") .. format(value))
    end
@@ -367,6 +415,7 @@ W:Register("Window", function(parent, opts)
    local name = opts.name or W:NextName("Window")
    local frame = CreateFrame("Frame", name, parent or UIParent, "AuctioniteWindowTemplate")
    frame:SetSize(opts.width or 400, opts.height or 300)
+   ---@param text string?
    function frame:SetTitle(text) self.TitleText:SetText(text or "") end
    frame:SetTitle(opts.title)
    frame:RegisterForDrag("LeftButton")
@@ -385,8 +434,11 @@ W:Register("TabGroup", function(parent, opts)
    frame.selectedKey = nil
    W.Finish(frame, opts, true)
 
+   ---@return any # the selected tab key
    function frame:GetSelected() return self.selectedKey end
 
+   ---@param key any
+   ---@param silent boolean? no Selected event
    function frame:SelectTab(key, silent)
       self.selectedKey = key
       for _, button in ipairs(self.tabButtons) do
@@ -397,6 +449,7 @@ W:Register("TabGroup", function(parent, opts)
       if not silent then self:Emit("Selected", key) end
    end
 
+   ---@param tabs { key: any?, text: string?, content: Frame? }[]
    function frame:SetTabs(tabs)
       for _, button in ipairs(self.tabButtons) do button:Hide() end
       wipe(self.tabButtons)
@@ -436,6 +489,7 @@ W:Register("ScrollFrame", function(parent, opts)
    frame:SetScrollChild(content)
    frame.content = content
    frame:HookScript("OnSizeChanged", function(_, width) content:SetWidth(width) end)
+   ---@param height number
    function frame:SetContentHeight(height) content:SetHeight(height) end
    return W.Finish(frame, opts)
 end)
@@ -452,6 +506,9 @@ W:Register("Stack", function(parent, opts)
    frame.padding = opts.padding or 0
    frame.items = {}
 
+   ---@param widget Frame
+   ---@param itemOpts { size: number?, grow: number?, stretch: boolean? }?
+   ---@return Frame # widget
    function frame:Add(widget, itemOpts)
       itemOpts = itemOpts or {}
       widget:SetParent(self)
@@ -513,6 +570,11 @@ end)
 
 -- WARN: initializer(row, elementData) runs every time a pooled row is reused, so per-row one-time
 -- setup must be guarded (rows carry a `built` flag in both widgets below).
+---@param parent Frame
+---@param rowHeight number
+---@param rowTemplate string
+---@param initializer fun(row: Frame, data: any)
+---@return Frame # holds ScrollBox, ScrollBar and SetData(array, retainScroll)
 function W.CreateScrollList(parent, rowHeight, rowTemplate, initializer)
    local container = CreateFrame("Frame", W:NextName("List"), parent)
 
@@ -530,6 +592,8 @@ function W.CreateScrollList(parent, rowHeight, rowTemplate, initializer)
    ScrollUtil.InitScrollBoxListWithScrollBar(scrollBox, scrollBar, view)
 
    container.ScrollBox, container.ScrollBar = scrollBox, scrollBar
+   ---@param array any[]
+   ---@param retainScroll boolean?
    function container:SetData(array, retainScroll)
       scrollBox:SetDataProvider(CreateDataProvider(Util.ShallowCopy(array)), retainScroll and true or false)
    end
@@ -564,12 +628,17 @@ W:Register("ScrollTable", function(parent, opts)
    frame.emptyText:SetPoint("CENTER", frame.list)
    frame.emptyText:SetText(opts.emptyText or "")
 
+   ---@param column table
+   ---@param row table
+   ---@return any
    local function columnValue(column, row)
       if column.getter then return column.getter(row) end
       return row[column.key]
    end
 
    ---------------------------------------------------------------- columns
+   ---@param id any
+   ---@return table?
    function frame:GetColumn(id)
       for _, column in ipairs(self.columns) do
          if column.id == id then return column end
@@ -600,6 +669,7 @@ W:Register("ScrollTable", function(parent, opts)
       self.list.ScrollBox:ForEachFrame(function(row) self:LayoutRow(row) end)
    end
 
+   ---@param columns table[]?
    function frame:SetColumns(columns)
       self.columns = columns or {}
       for _, button in ipairs(self.headerButtons) do button:Hide() end
@@ -629,6 +699,7 @@ W:Register("ScrollTable", function(parent, opts)
       end
    end
 
+   ---@param column table
    function frame:OnHeaderClick(column)
       if opts.sortable == false or column.sortable == false then return end
       if self.sortId == column.id then
@@ -640,6 +711,8 @@ W:Register("ScrollTable", function(parent, opts)
       self:Emit("SortChanged", self.sortId, self.sortAscending)
    end
 
+   ---@param id any a column id
+   ---@param ascending boolean? true when nil
    function frame:SetSort(id, ascending)
       self.sortId, self.sortAscending = id, ascending ~= false
       self:Refresh(true)
@@ -677,14 +750,18 @@ W:Register("ScrollTable", function(parent, opts)
       for index, entry in ipairs(decorated) do self.displayData[index] = entry.row end
    end
 
+   ---@param rows table[]?
+   ---@param retainScroll boolean?
    function frame:SetData(rows, retainScroll)
       self.data = rows or {}
       if self.selected and not tContains(self.data, self.selected) then self.selected = nil end
       self:Refresh(retainScroll)
    end
 
+   ---@return table[]
    function frame:GetData() return self.data end
 
+   ---@param retainScroll boolean?
    function frame:Refresh(retainScroll)
       self:ApplySort()
       self.list:SetData(self.displayData, retainScroll)
@@ -694,15 +771,20 @@ W:Register("ScrollTable", function(parent, opts)
    end
 
    function frame:ScrollToTop() self.list.ScrollBox:ScrollToBegin() end
+   ---@param row table
    function frame:ScrollToRow(row) self.list.ScrollBox:ScrollToElementData(row) end
 
    ---------------------------------------------------------------- selection and rows
+   ---@return table? # the selected row
    function frame:GetSelected() return self.selected end
 
+   ---@param row Frame
    function frame:UpdateRowSelection(row)
       row.SelectedTexture:SetShown(row.rowData ~= nil and row.rowData == self.selected)
    end
 
+   ---@param row table?
+   ---@param silent boolean? no SelectionChanged event
    function frame:SetSelected(row, silent)
       if self.selected == row then return end
       self.selected = row
@@ -711,8 +793,10 @@ W:Register("ScrollTable", function(parent, opts)
    end
 
    function frame:ClearSelection() self:SetSelected(nil) end
+   ---@param fn fun(tooltip: GameTooltip, row: table)?
    function frame:SetRowTooltip(fn) self.rowTooltip = fn end
 
+   ---@param row Frame
    function frame:LayoutRow(row)
       for index in ipairs(self.columns) do
          local cell, slot = row.cells[index], self.layout[index]
@@ -725,6 +809,9 @@ W:Register("ScrollTable", function(parent, opts)
       end
    end
 
+   ---@param cell Frame
+   ---@param column table
+   ---@param row table
    local function fillCell(cell, column, row)
       local value = columnValue(column, row)
       local kind = column.type or "text"
@@ -764,6 +851,8 @@ W:Register("ScrollTable", function(parent, opts)
       end
    end
 
+   ---@param row Frame
+   ---@param data table
    function frame:InitRow(row, data)
       if not row.built then
          row.built = true
@@ -834,11 +923,15 @@ W:Register("TreeGroup", function(parent, opts)
       function(row, entry) frame:InitRow(row, entry) end)
    frame.list:SetAllPoints()
 
+   ---@param node table
+   ---@return boolean
    local function hasChildren(node)
       return node.children ~= nil and #node.children > 0
    end
 
    -- WARN: only expanded branches are flattened into the list, but every node is indexed by key.
+   ---@param list table[]
+   ---@param parentNode table?
    function frame:Index(list, parentNode)
       for index, node in ipairs(list) do
          node.key = node.key or node.text or ((parentNode and parentNode.key or "root") .. "." .. index)
@@ -848,6 +941,8 @@ W:Register("TreeGroup", function(parent, opts)
       end
    end
 
+   ---@param list table[]
+   ---@param depth integer
    function frame:Flatten(list, depth)
       for _, node in ipairs(list) do
          table.insert(self.flat, { node = node, depth = depth })
@@ -855,12 +950,14 @@ W:Register("TreeGroup", function(parent, opts)
       end
    end
 
+   ---@param retainScroll boolean?
    function frame:Refresh(retainScroll)
       wipe(self.flat)
       self:Flatten(self.nodes, 0)
       self.list:SetData(self.flat, retainScroll)
    end
 
+   ---@param nodes table[]?
    function frame:SetNodes(nodes)
       self.nodes = nodes or {}
       wipe(self.nodesByKey)
@@ -869,9 +966,14 @@ W:Register("TreeGroup", function(parent, opts)
       self:Refresh(false)
    end
 
+   ---@param key any
+   ---@return table?
    function frame:GetNode(key) return self.nodesByKey[key] end
+   ---@return table? # the selected node
    function frame:GetSelected() return self.selectedKey and self.nodesByKey[self.selectedKey] end
 
+   ---@param key any
+   ---@param expanded boolean
    function frame:SetExpanded(key, expanded)
       local node = self.nodesByKey[key]
       if node and hasChildren(node) and (node.expanded and true or false) ~= expanded then
@@ -880,8 +982,11 @@ W:Register("TreeGroup", function(parent, opts)
          self:Emit("Toggled", node)
       end
    end
+   ---@param key any
    function frame:Expand(key) self:SetExpanded(key, true) end
+   ---@param key any
    function frame:Collapse(key) self:SetExpanded(key, false) end
+   ---@param key any
    function frame:Toggle(key)
       local node = self.nodesByKey[key]
       if node then self:SetExpanded(key, not node.expanded) end
@@ -899,10 +1004,13 @@ W:Register("TreeGroup", function(parent, opts)
       self:Refresh(true)
    end
 
+   ---@param row Frame
    function frame:UpdateRowSelection(row)
       row.SelectedTexture:SetShown(row.entry ~= nil and row.entry.node.key == self.selectedKey)
    end
 
+   ---@param key any
+   ---@param silent boolean? no Selected event
    function frame:Select(key, silent)
       local node = self.nodesByKey[key]
       if not node then return end
@@ -919,6 +1027,8 @@ W:Register("TreeGroup", function(parent, opts)
       if not silent then self:Emit("Selected", node) end
    end
 
+   ---@param row Frame
+   ---@param entry { node: table, depth: integer }
    function frame:InitRow(row, entry)
       if not row.built then
          row.built = true
@@ -982,6 +1092,9 @@ StaticPopupDialogs["AUCTIONITE_CONFIRM"] = {
    hideOnEscape = 1,
 }
 
+---@param text string
+---@param onAccept function?
+---@param onCancel function?
 function W:Confirm(text, onAccept, onCancel)
    StaticPopup_Show("AUCTIONITE_CONFIRM", text, nil, { onAccept = onAccept, onCancel = onCancel })
 end
