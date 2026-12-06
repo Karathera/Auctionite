@@ -419,6 +419,8 @@ W:Register("Window", function(parent, opts)
    ---@param text string?
    function frame:SetTitle(text) self.TitleText:SetText(text or "") end
    frame:SetTitle(opts.title)
+   -- WARN: WoW's layout cache saves named frames moved with StartMoving; components save positions themselves.
+   frame:SetDontSavePosition(true)
    frame:RegisterForDrag("LeftButton")
    frame:SetScript("OnDragStart", frame.StartMoving)
    frame:SetScript("OnDragStop", frame.StopMovingOrSizing)
