@@ -18,6 +18,7 @@ local addonName = ...
 ---@field ModuleField string toc field marking a module
 ---@field LoadOnField string toc field with the load triggers
 ---@field CommandField string toc field with the commands
+---@field DebugCommandField string toc field with the commands only debug mode allows
 ---@field MessageField string toc field with the messages
 ---@field Migrations table<integer, fun(saved: table)> AuctioniteCFG migrations
 ---@field EnumOptions table<string, string> config path to enum name
@@ -378,6 +379,7 @@ nite.ModulePrefix = "Auctionite"
 nite.ModuleField  = "X-Auctionite-Module"
 nite.LoadOnField  = "X-Auctionite-LoadOn"
 nite.CommandField = "X-Auctionite-Commands"
+nite.DebugCommandField = "X-Auctionite-DebugCommands"
 nite.MessageField = "X-Auctionite-Messages"
 
 local CFG_VERSION = 1
@@ -1218,13 +1220,14 @@ local function GetOrCreateAvailable(name, addon)
       ---@field State integer Enums.ModuleState
       ---@field LoadOn { Events: string[], AddOns: string[] } what loads it
       ---@field Commands string[] from X-Auctionite-Commands
+      ---@field DebugCommands string[] from X-Auctionite-DebugCommands
       ---@field Messages string[] from X-Auctionite-Messages
       ---@field Title string?
       ---@field Notes string?
       ---@field LoadOnDemand boolean?
       ---@field Loaded boolean?
       info = { Name = name, AddOn = addon, State = Enums.ModuleState.Missing,
-               LoadOn = { Events = {}, AddOns = {} }, Commands = {}, Messages = {} }
+               LoadOn = { Events = {}, AddOns = {} }, Commands = {}, DebugCommands = {}, Messages = {} }
       nite.Available[name] = info
    end
    return info
@@ -1261,6 +1264,7 @@ function nite:ScanModules()
             table.insert(token:match("^[A-Z][A-Z0-9_]+$") and info.LoadOn.Events or info.LoadOn.AddOns, token)
          end
          info.Commands = ParseList(API.GetAddOnMetadata(addon, self.CommandField))
+         info.DebugCommands = ParseList(API.GetAddOnMetadata(addon, self.DebugCommandField))
          info.Messages = ParseList(API.GetAddOnMetadata(addon, self.MessageField))
          for _, message in ipairs(info.Messages) do
             local owner = self.Messages[message]
@@ -1408,11 +1412,27 @@ local function ModuleForCommand(name)
    end
 end
 
+-- WARN: read from the tocs, so a debug command is refused before its module would be loaded.
+---@param name string a lower-case command name
+---@return boolean # declared in a module's X-Auctionite-DebugCommands
+local function IsDebugCommand(name)
+   for _, info in pairs(nite.Available) do
+      for _, command in ipairs(info.DebugCommands) do
+         if command:lower() == name then return true end
+      end
+   end
+   return false
+end
+
 ---@param name string?
 ---@param arg string?
 ---@return boolean # false for an unknown command
 function nite:RunCommand(name, arg)
    name = (name or ""):lower()
+   if name ~= "" and not self:IsDebug() and IsDebugCommand(name) then
+      self:Print(name .. ": debug mode only (/nite enable debug)")
+      return true
+   end
    local command = commands[name]
    if not command and name ~= "" then
       local moduleName = ModuleForCommand(name)
@@ -1445,6 +1465,7 @@ local function PrintHelp()
    for name, command in pairs(commands) do
       local help = command.help
       local line = help:sub(1, #name + 1) == name .. " " and help or (name .. " - " .. help)
+      if IsDebugCommand(name) then line = line .. " (debug mode)" end
       if not IsAvailable(command) then
          local owner = command.owner
          if owner.unsupported then
@@ -1459,7 +1480,8 @@ local function PrintHelp()
       if not info.Loaded and info.State == Enums.ModuleState.LoadOnDemand then
          for _, name in ipairs(info.Commands) do
             if not commands[name:lower()] then
-               add(moduleName .. " (not loaded)", name:lower() .. " - loads the module")
+               local debugOnly = IsDebugCommand(name:lower()) and " (debug mode)" or ""
+               add(moduleName .. " (not loaded)", name:lower() .. " - loads the module" .. debugOnly)
             end
          end
       end
@@ -1571,8 +1593,20 @@ function nite:ApplyDebug(on)
    end
 end
 
+-- WARN: runs on the change to on only, not at login, so a saved debug mode does not open windows every session.
+function nite:RunDebugCommands()
+   local names = {}
+   for name in pairs(self.Available) do names[#names + 1] = name end
+   table.sort(names)
+   for _, name in ipairs(names) do
+      for _, command in ipairs(self.Available[name].DebugCommands) do self:RunCommand(command, "") end
+   end
+end
+
 nite:RegisterMessage("ConfigChanged", function(path, value)
-   if path == addonName .. ".Debug" then nite:ApplyDebug(value) end
+   if path ~= addonName .. ".Debug" then return end
+   nite:ApplyDebug(value)
+   if value then nite:RunDebugCommands() end
 end)
 nite:RegisterMessage("ModuleLoaded", function()
    if nite:IsDebug() then nite:ApplyDebug(true) end

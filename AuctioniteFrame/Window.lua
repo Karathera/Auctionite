@@ -30,4 +30,11 @@ function Window:Toggle()
    frame:SetShown(not frame:IsShown())
 end
 
+-- WARN: /nite show is a debug command (X-Auctionite-DebugCommands), so the window closes with debug mode.
+function Window:OnEnable()
+   self:RegisterMessage("ConfigChanged", function(_, path, value)
+      if path == nite.Name .. ".Debug" and not value and self.frame then self.frame:Hide() end
+   end)
+end
+
 nite:RegisterCommand("show", function() Window:Toggle() end, "toggle the Auctionite window", Window)

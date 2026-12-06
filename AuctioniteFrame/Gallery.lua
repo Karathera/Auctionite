@@ -109,7 +109,11 @@ end
 
 -- WARN: Attached is declared by AuctioniteAuctions; when that module is not installed the message does not
 -- exist and registering it would assert.
+-- WARN: /nite gallery is a debug command (X-Auctionite-DebugCommands), so the gallery closes with debug mode.
 function Gallery:OnEnable()
+   self:RegisterMessage("ConfigChanged", function(_, path, value)
+      if path == nite.Name .. ".Debug" and not value and self.window then self.window:Hide() end
+   end)
    if not nite.Available.Auctions then return end
    self:RegisterMessage("Attached", function()
       if self.tree then self.tree:SetNodes(categoryNodes()) end

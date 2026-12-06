@@ -808,6 +808,7 @@ def module_page(module, modules, extra):
               f"- **Loading:** {load_text(module)}.",
               f"- **Needs:** {code_list(module.toc_list('Dependencies')) or 'nothing'}."]
     for key, label in (("SavedVariables", "Saved variables"), ("X-Auctionite-Commands", "Commands in the toc"),
+                       ("X-Auctionite-DebugCommands", "Debug mode commands"),
                        ("X-Auctionite-Messages", "Messages in the toc")):
         if module.toc_list(key):
             lines.append(f"- **{label}:** {code_list(module.toc_list(key))}.")

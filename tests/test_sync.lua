@@ -9,8 +9,10 @@ local files = {
    AuctioniteSync = { "AuctioniteSync/SHA256.lua", "AuctioniteSync/Protocol.lua", "AuctioniteSync/Exchange.lua" },
    AuctioniteBlocklist = { "AuctioniteBlocklist/Players.lua" },
 }
+-- WARN: the frame mock cannot build the gallery (template children), so these peers declare only show as a debug
+-- command; the real toc's show, gallery is tested on a peer that never turns debug mode on.
 local addons = {
-   { name = "AuctioniteFrame", module = "1", lod = true, commands = "show, gallery" },
+   { name = "AuctioniteFrame", module = "1", lod = true, commands = "show, gallery", debugCommands = "show" },
    { name = "AuctioniteAuctions", module = "1", lod = true, deps = { "AuctioniteFrame" }, loadOn = "AUCTION_HOUSE_SHOW, Blizzard_AuctionHouseUI" },
    { name = "AuctioniteSync", module = "1", lod = true, deps = { "AuctioniteAuctions" }, loadOn = "AuctioniteAuctions", commands = "sync" },
    { name = "AuctioniteBlocklist", module = "1", lod = true, loadOn = "PLAYER_LOGIN" },
@@ -545,11 +547,42 @@ local before = Timers(exA)
 exA:ScheduleAnnounce(5); exA:ScheduleAnnounce(5)
 assert(Timers(exA) == before + 1, "a pending announce is not scheduled twice")
 
--- /nite show loads AuctioniteFrame on demand in a fresh session
+-- /nite show and /nite gallery need debug mode; the real toc declares both
+assert(H.TocField("AuctioniteFrame", "X-Auctionite-DebugCommands") == "show, gallery", "debug commands in the toc")
+local realToc = {}
+for i, addon in ipairs(addons) do realToc[i] = addon end
+realToc[1] = { name = "AuctioniteFrame", module = "1", lod = true, commands = "show, gallery" }
+local G = H.NewPeer("Gus", { files = files, addons = realToc })
+G.SlashCmdList.AUCTIONITE("show")
+G.SlashCmdList.AUCTIONITE("gallery")
+assert(not G.Auctionite.Module.Frame, "debug commands refused before loading their module")
+assert(table.concat(G.printed, "\n"):find("gallery: debug mode only (/nite enable debug)", 1, true), "refusal says why")
+G.printed = {}
+G.SlashCmdList.AUCTIONITE("help")
+assert(table.concat(G.printed, "\n"):find("show - loads the module (debug mode)", 1, true), "help marks debug commands")
+-- turning debug mode on loads AuctioniteFrame and opens the window; off closes it
 local D = H.NewPeer("Dan", { files = files, addons = addons })
 assert(not D.Auctionite.Module.Frame)
 D.SlashCmdList.AUCTIONITE("show")
-assert(D.Auctionite.Module.Frame and D.Auctionite.Module.Frame.Window.frame, "show loaded Frame and built the window")
+assert(not D.Auctionite.Module.Frame, "show refused without debug mode")
+D.SlashCmdList.AUCTIONITE("enable debug")
+local window = D.Auctionite.Module.Frame and D.Auctionite.Module.Frame.Window.frame
+assert(window and window:IsShown(), "debug mode loaded Frame and opened the window")
+D.SlashCmdList.AUCTIONITE("enable debug")
+assert(window:IsShown(), "enabling debug mode again changes nothing, so the window stays open")
+D.SlashCmdList.AUCTIONITE("show")
+assert(not window:IsShown(), "show toggles in debug mode")
+D.SlashCmdList.AUCTIONITE("show")
+D.printed = {}
+D.SlashCmdList.AUCTIONITE("help")
+assert(table.concat(D.printed, "\n"):find("show - toggle the Auctionite window (debug mode)", 1, true),
+   "help marks a loaded debug command")
+D.printed = {}
+D.SlashCmdList.AUCTIONITE("disable debug")
+assert(not window:IsShown(), "debug mode off closes the window")
+assert(not table.concat(D.printed, "\n"):find("debug mode only", 1, true), "debug mode off runs no debug command")
+D.SlashCmdList.AUCTIONITE("show")
+assert(not window:IsShown(), "show refused again")
 assert(D.AuctioniteWindow == D.Auctionite.Module.Frame.Window.frame, "window is named")
 local escape = false
 for _, n in ipairs(D.UISpecialFrames) do if n == "AuctioniteWindow" then escape = true end end

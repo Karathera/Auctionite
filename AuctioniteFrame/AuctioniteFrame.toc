@@ -11,6 +11,7 @@
 ## LoadOnDemand: 1
 ## X-Auctionite-Module: 1
 ## X-Auctionite-Commands: show, gallery
+## X-Auctionite-DebugCommands: show, gallery
 
 Frames\Templates.xml
 Widgets.lua

@@ -26,7 +26,7 @@ Status: in development (0.5.6). The Auction House tabs are empty containers, and
 - `/nite config`: opens the settings; `/nite config <path> [value]` reads or sets one.
 - `/nite enable|disable|toggle <Component>`: switches a component; `debug` switches debug mode.
 - `/nite load <Module>`: loads a load-on-demand module now.
-- `/nite show`, `/nite gallery`: the Auctionite window and the widget gallery.
+- `/nite show`, `/nite gallery`: the Auctionite window and the widget gallery. Debug mode only; both open when `/nite enable debug` turns it on and close when it turns off.
 - `/nite sync [now|on|off]`: runs or switches Sync.
 
 ## Modules

@@ -112,6 +112,7 @@ function H.NewPeer(name, opts)
          if f == "X-Auctionite-Module" then return a.module end
          if f == "X-Auctionite-LoadOn" then return a.loadOn end
          if f == "X-Auctionite-Commands" then return a.commands end
+         if f == "X-Auctionite-DebugCommands" then return a.debugCommands or H.TocField(a.name, f) end
          -- messages fall back to the real toc, so the tests use what the module declares
          if f == "X-Auctionite-Messages" then return a.messages or H.TocField(a.name, f) end
       end,
