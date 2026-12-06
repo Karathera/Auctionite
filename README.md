@@ -58,7 +58,11 @@ The MoP Classic Interface number is not verified against a client.
 
 ## Testing
 
-Functional tests, run by hand in each client with the steps logged. $\color{#009E73}{\checkmark}$ passed in game, – implemented but not tested, $\color{#D55E00}{\times}$ not available on that client.
+Functional tests, run by hand in each client with the steps logged;
+
+- $\color{#009E73}{\checkmark}$ passed in game
+- "–" implemented but not tested
+- $\color{#D55E00}{\times}$ not available on that client.
 
 | Feature | Retail | WoW Forever | TBC Anniversary | MoP Classic | Classic Era |
 |---|:-:|:-:|:-:|:-:|:-:|
