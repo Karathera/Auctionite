@@ -1345,6 +1345,9 @@ Settings in `AuctioniteCFG.Auctions.ScanData`:
 | `Scanner` | `string?` | nil for the player's own scan |
 | `Time` | `integer` |  |
 | `Classes` | `table<integer, integer>` | item class to points |
+| `Hashes` | `table<integer, string>?` | Sync: own scan hashes per class |
+| `Key` | `string?` | Sync: the scan key |
+| `Points` | `integer?` | Sync: points over every class |
 
 - **Messages sent:** `ScanDataUpdated`.
 
@@ -1375,7 +1378,7 @@ Returns:
 
 #### `ScanData.GetPoint(series, i)`
 
-[ScanData.lua:114](../../AuctioniteAuctions/ScanData.lua#L114)
+[ScanData.lua:117](../../AuctioniteAuctions/ScanData.lua#L117)
 
 Point i of the series' arrays (the points not packed).
 
@@ -1390,7 +1393,7 @@ Returns:
 
 #### `ScanData.GetLatest(series)`
 
-[ScanData.lua:123](../../AuctioniteAuctions/ScanData.lua#L123)
+[ScanData.lua:126](../../AuctioniteAuctions/ScanData.lua#L126)
 
 | Parameter | Type | Description |
 |---|---|---|
@@ -1402,7 +1405,7 @@ Returns:
 
 #### `ScanData.IsNewer(current, point)`
 
-[ScanData.lua:145](../../AuctioniteAuctions/ScanData.lua#L145)
+[ScanData.lua:148](../../AuctioniteAuctions/ScanData.lua#L148)
 
 Last-writer-wins order of points: newer Time, then the first field that differs, larger wins.
 
@@ -1417,7 +1420,7 @@ Returns:
 
 #### `ScanData.SliceSeries(series, from, to)`
 
-[ScanData.lua:322](../../AuctioniteAuctions/ScanData.lua#L322)
+[ScanData.lua:325](../../AuctioniteAuctions/ScanData.lua#L325)
 
 A new series with the points of series whose Time is within [from, to]; nil bounds are open.
 
@@ -1433,7 +1436,7 @@ Returns:
 
 #### `ScanData.ThinSeries(series, now, rawDays, dailyDays)`
 
-[ScanData.lua:347](../../AuctioniteAuctions/ScanData.lua#L347)
+[ScanData.lua:350](../../AuctioniteAuctions/ScanData.lua#L350)
 
 | Parameter | Type | Description |
 |---|---|---|
@@ -1452,7 +1455,7 @@ that point until it ages out. Only the arrays are thinned; packed points wait fo
 
 #### `ScanData:Thin(series)`
 
-[ScanData.lua:371](../../AuctioniteAuctions/ScanData.lua#L371)
+[ScanData.lua:374](../../AuctioniteAuctions/ScanData.lua#L374)
 
 | Parameter | Type | Description |
 |---|---|---|
@@ -1464,7 +1467,7 @@ Returns:
 
 #### `ScanData:Compact(series, rethin)`
 
-[ScanData.lua:393](../../AuctioniteAuctions/ScanData.lua#L393)
+[ScanData.lua:396](../../AuctioniteAuctions/ScanData.lua#L396)
 
 Thins a series and seals its points older than SEAL_AGE; rethin first unpacks the block so packed points are  
 thinned to daily and weekly.
@@ -1480,7 +1483,7 @@ Returns:
 
 #### `ScanData:Prune()`
 
-[ScanData.lua:403](../../AuctioniteAuctions/ScanData.lua#L403)
+[ScanData.lua:406](../../AuctioniteAuctions/ScanData.lua#L406)
 
 WARN: series that get no new points are only thinned here, so a long history is pruned over several frames  
 (at most PRUNE_BATCH series and about PRUNE_BUDGET_MS each) instead of in one login hitch. Unpacking costs a  
@@ -1489,15 +1492,15 @@ every login.
 
 #### `ScanData:OnEnable()`
 
-[ScanData.lua:427](../../AuctioniteAuctions/ScanData.lua#L427)
+[ScanData.lua:430](../../AuctioniteAuctions/ScanData.lua#L430)
 
 #### `ScanData:ApplyConfig()`
 
-[ScanData.lua:431](../../AuctioniteAuctions/ScanData.lua#L431)
+[ScanData.lua:434](../../AuctioniteAuctions/ScanData.lua#L434)
 
 #### `ScanData:Store(series, point)`
 
-[ScanData.lua:458](../../AuctioniteAuctions/ScanData.lua#L458)
+[ScanData.lua:461](../../AuctioniteAuctions/ScanData.lua#L461)
 
 Inserts and thins; true if the point is stored. A point not newer than the newest packed point  
 unpacks the series, which stays unpacked until the next Prune.
@@ -1513,7 +1516,7 @@ Returns:
 
 #### `ScanData:AddLocal(houseKey, itemKey, point)`
 
-[ScanData.lua:469](../../AuctioniteAuctions/ScanData.lua#L469)
+[ScanData.lua:472](../../AuctioniteAuctions/ScanData.lua#L472)
 
 | Parameter | Type | Description |
 |---|---|---|
@@ -1527,7 +1530,7 @@ Returns:
 
 #### `ScanData:AddRemote(houseKey, itemKey, scanner, point)`
 
-[ScanData.lua:488](../../AuctioniteAuctions/ScanData.lua#L488)
+[ScanData.lua:491](../../AuctioniteAuctions/ScanData.lua#L491)
 
 | Parameter | Type | Description |
 |---|---|---|
@@ -1547,7 +1550,7 @@ WARN: returns copies, so the previous newest point stays valid after the series 
 
 #### `ScanData:GetPoints(houseKey, itemKey, from, to, scanner)`
 
-[ScanData.lua:510](../../AuctioniteAuctions/ScanData.lua#L510)
+[ScanData.lua:513](../../AuctioniteAuctions/ScanData.lua#L513)
 
 | Parameter | Type | Description |
 |---|---|---|
@@ -1563,7 +1566,7 @@ Returns:
 
 #### `ScanData:GetNewest(houseKey, itemKey)`
 
-[ScanData.lua:524](../../AuctioniteAuctions/ScanData.lua#L524)
+[ScanData.lua:527](../../AuctioniteAuctions/ScanData.lua#L527)
 
 | Parameter | Type | Description |
 |---|---|---|
@@ -1576,7 +1579,7 @@ Returns:
 
 #### `ScanData:GetNewestAll(houseKey)`
 
-[ScanData.lua:532](../../AuctioniteAuctions/ScanData.lua#L532)
+[ScanData.lua:535](../../AuctioniteAuctions/ScanData.lua#L535)
 
 | Parameter | Type | Description |
 |---|---|---|
@@ -1591,7 +1594,7 @@ and Sync converges. Preferring local data is for Stats.
 
 #### `ScanData.ItemClass(itemKey)`
 
-[ScanData.lua:557](../../AuctioniteAuctions/ScanData.lua#L557)
+[ScanData.lua:560](../../AuctioniteAuctions/ScanData.lua#L560)
 
 Item class of an item key from the client's item database (no server query); -1 when the client does not  
 know the item.
@@ -1606,7 +1609,7 @@ Returns:
 
 #### `ScanData:GetScanIndex(houseKey)`
 
-[ScanData.lua:583](../../AuctioniteAuctions/ScanData.lua#L583)
+[ScanData.lua:586](../../AuctioniteAuctions/ScanData.lua#L586)
 
 | Parameter | Type | Description |
 |---|---|---|
@@ -1621,7 +1624,7 @@ hashes alike. The index covers those points only; Sync's window cannot reach fur
 
 #### `ScanData:IndexPoint(houseKey, scanner, itemKey, time)`
 
-[ScanData.lua:611](../../AuctioniteAuctions/ScanData.lua#L611)
+[ScanData.lua:614](../../AuctioniteAuctions/ScanData.lua#L614)
 
 Counts a stored point in the house's scan index, if the index has been built.
 
@@ -1634,7 +1637,7 @@ Counts a stored point in the house's scan index, if the index has been built.
 
 #### `ScanData:GetScans(houseKey, from)`
 
-[ScanData.lua:621](../../AuctioniteAuctions/ScanData.lua#L621)
+[ScanData.lua:624](../../AuctioniteAuctions/ScanData.lua#L624)
 
 Scans with Time at or after from, newest first: { Scanner = name, or nil for Local, Time, Classes = { [class] =  
 points } }.
@@ -1650,7 +1653,7 @@ Returns:
 
 #### `ScanData:GetScanKeys(houseKey, scanner, class)`
 
-[ScanData.lua:645](../../AuctioniteAuctions/ScanData.lua#L645)
+[ScanData.lua:648](../../AuctioniteAuctions/ScanData.lua#L648)
 
 The item keys holding points of one source (scanner nil for Local) in one item class (nil for all), sorted.  
 With GetScanPoint, a scan can be read in parts.
@@ -1667,7 +1670,7 @@ Returns:
 
 #### `ScanData:GetScanPoint(houseKey, scanner, itemKey, time)`
 
-[ScanData.lua:671](../../AuctioniteAuctions/ScanData.lua#L671)
+[ScanData.lua:674](../../AuctioniteAuctions/ScanData.lua#L674)
 
 The point of one scan (scanner nil for Local) at one item key, carrying its ItemKey; nil when the scan has none  
 there.
@@ -1688,7 +1691,7 @@ arrays is read without building a slice.
 
 #### `ScanData:GetScanPoints(houseKey, scanner, time, class)`
 
-[ScanData.lua:699](../../AuctioniteAuctions/ScanData.lua#L699)
+[ScanData.lua:702](../../AuctioniteAuctions/ScanData.lua#L702)
 
 The points of one scan (scanner nil for Local) in one item class (nil for all), sorted by item key; each point  
 carries its ItemKey.
@@ -1706,7 +1709,7 @@ Returns:
 
 #### `ScanData:GetScannerPoints()`
 
-[ScanData.lua:717](../../AuctioniteAuctions/ScanData.lua#L717)
+[ScanData.lua:720](../../AuctioniteAuctions/ScanData.lua#L720)
 
 Stored points per scanner across every house: { [scanner] = points }, packed points included.
 
@@ -1716,7 +1719,7 @@ Returns:
 
 #### `ScanData:DropScanner(scanner)`
 
-[ScanData.lua:730](../../AuctioniteAuctions/ScanData.lua#L730)
+[ScanData.lua:733](../../AuctioniteAuctions/ScanData.lua#L733)
 
 Removes every point of one scanner in every house. Local scans are never touched.
 
@@ -1730,7 +1733,7 @@ Returns:
 
 #### `ScanData:NotifyUpdated(houseKey, count, source)`
 
-[ScanData.lua:749](../../AuctioniteAuctions/ScanData.lua#L749)
+[ScanData.lua:752](../../AuctioniteAuctions/ScanData.lua#L752)
 
 | Parameter | Type | Description |
 |---|---|---|
@@ -1743,9 +1746,9 @@ Returns:
 | Field | Value | Line |
 |---|---|---|
 | `ScanData.Migrations` | see the source | [31](../../AuctioniteAuctions/ScanData.lua#L31) |
-| `ScanData.PointFields` | see the source | [82](../../AuctioniteAuctions/ScanData.lua#L82) |
-| `ScanData.ToB36` | local function `ToB36(v)`: WARN: 0 is written as nothing; most differences between two points of an item are 0. | [212](../../AuctioniteAuctions/ScanData.lua#L212) |
-| `ScanData.FromB36` | see the source | [212](../../AuctioniteAuctions/ScanData.lua#L212) |
-| `ScanData.SealSeries` | local function `Seal(series, before)`: WARN: sealing puts the new points in front and rewrites only the old first record, which becomes differences from the oldest new point; the rest of the string is kept as it is. The newest point always stays in the arrays, so reading it never decodes. | [315](../../AuctioniteAuctions/ScanData.lua#L315) |
-| `ScanData.UnpackSeries` | local function `Unpack(series)` | [315](../../AuctioniteAuctions/ScanData.lua#L315) |
-| `ScanData.NewestPackedTime` | see the source | [315](../../AuctioniteAuctions/ScanData.lua#L315) |
+| `ScanData.PointFields` | see the source | [85](../../AuctioniteAuctions/ScanData.lua#L85) |
+| `ScanData.ToB36` | local function `ToB36(v)`: WARN: 0 is written as nothing; most differences between two points of an item are 0. | [215](../../AuctioniteAuctions/ScanData.lua#L215) |
+| `ScanData.FromB36` | see the source | [215](../../AuctioniteAuctions/ScanData.lua#L215) |
+| `ScanData.SealSeries` | local function `Seal(series, before)`: WARN: sealing puts the new points in front and rewrites only the old first record, which becomes differences from the oldest new point; the rest of the string is kept as it is. The newest point always stays in the arrays, so reading it never decodes. | [318](../../AuctioniteAuctions/ScanData.lua#L318) |
+| `ScanData.UnpackSeries` | local function `Unpack(series)` | [318](../../AuctioniteAuctions/ScanData.lua#L318) |
+| `ScanData.NewestPackedTime` | see the source | [318](../../AuctioniteAuctions/ScanData.lua#L318) |

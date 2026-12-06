@@ -74,7 +74,7 @@ LuaLS class `Auctionite.Widgets : Auctionite.Component`.
 
 | Field | Type | Description |
 |---|---|---|
-| `registry` | `table<string, fun(parent: Frame?, opts: table): Frame>` |  |
+| `registry` | `table<string, fun(parent: Frame?, opts: table): Auctionite.Widget>` |  |
 | `order` | `string[]` |  |
 
 - **Switch:** always on.
@@ -114,7 +114,7 @@ frames are easier to inspect); Util.NextFrameName keeps the names unique across 
 | Parameter | Type | Description |
 |---|---|---|
 | `name` | `string` |  |
-| `constructor` | `fun(parent: Frame?, opts: table):` | Frame |
+| `constructor` | `fun(parent: Frame?, opts: table):` | Auctionite.Widget |
 
 #### `Widgets:Create(name, parent, opts)`
 
@@ -195,7 +195,7 @@ WARN: pass skipSize when the widget computes its own size (Label, MoneyDisplay).
 
 #### `Widgets.CreateScrollList(parent, rowHeight, rowTemplate, initializer)`
 
-[Widgets.lua:578](../../AuctioniteFrame/Widgets.lua#L578)
+[Widgets.lua:579](../../AuctioniteFrame/Widgets.lua#L579)
 
 | Parameter | Type | Description |
 |---|---|---|
@@ -213,11 +213,11 @@ setup must be guarded (rows carry a `built` flag in both widgets below).
 
 Defines while it runs:
 
-- `container:SetData(array, retainScroll)` ([Widgets.lua:597](../../AuctioniteFrame/Widgets.lua#L597))
+- `container:SetData(array, retainScroll)` ([Widgets.lua:598](../../AuctioniteFrame/Widgets.lua#L598))
 
 #### `Widgets:Confirm(text, onAccept, onCancel)`
 
-[Widgets.lua:1098](../../AuctioniteFrame/Widgets.lua#L1098)
+[Widgets.lua:1099](../../AuctioniteFrame/Widgets.lua#L1099)
 
 | Parameter | Type | Description |
 |---|---|---|
@@ -227,42 +227,42 @@ Defines while it runs:
 
 ### Functions defined inside local and anonymous functions
 
-#### Function at Widgets.lua:148
+#### Function at Widgets.lua:149
 
-[Widgets.lua:148](../../AuctioniteFrame/Widgets.lua#L148)
+[Widgets.lua:149](../../AuctioniteFrame/Widgets.lua#L149)
 
 `W:Register("Label", function(parent, opts)`
 
 Defines while it runs:
 
-- `frame:SetText(value)` ([Widgets.lua:156](../../AuctioniteFrame/Widgets.lua#L156))
-- `frame:GetText()` ([Widgets.lua:161](../../AuctioniteFrame/Widgets.lua#L161))
-- `frame:SetTextColor(r, g, b, a)` ([Widgets.lua:166](../../AuctioniteFrame/Widgets.lua#L166))
+- `frame:SetText(value)` ([Widgets.lua:157](../../AuctioniteFrame/Widgets.lua#L157))
+- `frame:GetText()` ([Widgets.lua:162](../../AuctioniteFrame/Widgets.lua#L162))
+- `frame:SetTextColor(r, g, b, a)` ([Widgets.lua:167](../../AuctioniteFrame/Widgets.lua#L167))
 
-#### Function at Widgets.lua:179
+#### Function at Widgets.lua:180
 
-[Widgets.lua:179](../../AuctioniteFrame/Widgets.lua#L179)
+[Widgets.lua:180](../../AuctioniteFrame/Widgets.lua#L180)
 
 `W:Register("StatusBar", function(parent, opts)`
 
 Defines while it runs:
 
-- `frame:SetProgress(value, max, text)` ([Widgets.lua:189](../../AuctioniteFrame/Widgets.lua#L189))
+- `frame:SetProgress(value, max, text)` ([Widgets.lua:190](../../AuctioniteFrame/Widgets.lua#L190))
 
-#### Function at Widgets.lua:197
+#### Function at Widgets.lua:198
 
-[Widgets.lua:197](../../AuctioniteFrame/Widgets.lua#L197)
+[Widgets.lua:198](../../AuctioniteFrame/Widgets.lua#L198)
 
 `W:Register("MoneyDisplay", function(parent, opts)`
 
 Defines while it runs:
 
-- `frame:SetCopper(copper)` ([Widgets.lua:204](../../AuctioniteFrame/Widgets.lua#L204))
-- `frame:GetCopper()` ([Widgets.lua:210](../../AuctioniteFrame/Widgets.lua#L210))
+- `frame:SetCopper(copper)` ([Widgets.lua:205](../../AuctioniteFrame/Widgets.lua#L205))
+- `frame:GetCopper()` ([Widgets.lua:211](../../AuctioniteFrame/Widgets.lua#L211))
 
-#### Function at Widgets.lua:243
+#### Function at Widgets.lua:244
 
-[Widgets.lua:243](../../AuctioniteFrame/Widgets.lua#L243)
+[Widgets.lua:244](../../AuctioniteFrame/Widgets.lua#L244)
 
 `W:Register("ItemButton", function(parent, opts)`
 
@@ -272,66 +272,66 @@ WARN: the globals SetItemButtonTexture, SetItemButtonQuality and SetItemButtonCo
 
 Defines while it runs:
 
-- `frame:SetItemKey(itemKey, count)` ([Widgets.lua:251](../../AuctioniteFrame/Widgets.lua#L251)): WARN: the only widget method that needs the Auction House module. Auctionite.AH exists only after AuctioniteAuctions has loaded, so it is resolved at call time, never captured at file load.
+- `frame:SetItemKey(itemKey, count)` ([Widgets.lua:252](../../AuctioniteFrame/Widgets.lua#L252)): WARN: the only widget method that needs the Auction House module. Auctionite.AH exists only after AuctioniteAuctions has loaded, so it is resolved at call time, never captured at file load.
 
-#### Function at Widgets.lua:301
+#### Function at Widgets.lua:302
 
-[Widgets.lua:301](../../AuctioniteFrame/Widgets.lua#L301)
+[Widgets.lua:302](../../AuctioniteFrame/Widgets.lua#L302)
 
 `W:Register("SearchBox", function(parent, opts)`
 
 Defines while it runs:
 
-- `frame:Search()` ([Widgets.lua:312](../../AuctioniteFrame/Widgets.lua#L312))
+- `frame:Search()` ([Widgets.lua:313](../../AuctioniteFrame/Widgets.lua#L313))
 
-#### Function at Widgets.lua:329
+#### Function at Widgets.lua:330
 
-[Widgets.lua:329](../../AuctioniteFrame/Widgets.lua#L329)
+[Widgets.lua:330](../../AuctioniteFrame/Widgets.lua#L330)
 
 `W:Register("MoneyInput", function(parent, opts)`
 
 Defines while it runs:
 
-- `frame:SetCopper(copper)` ([Widgets.lua:332](../../AuctioniteFrame/Widgets.lua#L332))
-- `frame:GetCopper()` ([Widgets.lua:334](../../AuctioniteFrame/Widgets.lua#L334))
+- `frame:SetCopper(copper)` ([Widgets.lua:333](../../AuctioniteFrame/Widgets.lua#L333))
+- `frame:GetCopper()` ([Widgets.lua:335](../../AuctioniteFrame/Widgets.lua#L335))
 
-#### Function at Widgets.lua:341
+#### Function at Widgets.lua:342
 
-[Widgets.lua:341](../../AuctioniteFrame/Widgets.lua#L341)
+[Widgets.lua:342](../../AuctioniteFrame/Widgets.lua#L342)
 
 `W:Register("Dropdown", function(parent, opts)`
 
 Defines while it runs:
 
-- `frame:GetValue()` ([Widgets.lua:348](../../AuctioniteFrame/Widgets.lua#L348))
-- `frame:SetValue(value, silent)` ([Widgets.lua:352](../../AuctioniteFrame/Widgets.lua#L352))
-- `frame:SetOptions(list)` ([Widgets.lua:363](../../AuctioniteFrame/Widgets.lua#L363))
+- `frame:GetValue()` ([Widgets.lua:349](../../AuctioniteFrame/Widgets.lua#L349))
+- `frame:SetValue(value, silent)` ([Widgets.lua:353](../../AuctioniteFrame/Widgets.lua#L353))
+- `frame:SetOptions(list)` ([Widgets.lua:364](../../AuctioniteFrame/Widgets.lua#L364))
 
-#### Function at Widgets.lua:414
+#### Function at Widgets.lua:415
 
-[Widgets.lua:414](../../AuctioniteFrame/Widgets.lua#L414)
+[Widgets.lua:415](../../AuctioniteFrame/Widgets.lua#L415)
 
 `W:Register("Window", function(parent, opts)`
 
 Defines while it runs:
 
-- `frame:SetTitle(text)` ([Widgets.lua:419](../../AuctioniteFrame/Widgets.lua#L419))
+- `frame:SetTitle(text)` ([Widgets.lua:420](../../AuctioniteFrame/Widgets.lua#L420))
 
-#### Function at Widgets.lua:430
+#### Function at Widgets.lua:431
 
-[Widgets.lua:430](../../AuctioniteFrame/Widgets.lua#L430)
+[Widgets.lua:431](../../AuctioniteFrame/Widgets.lua#L431)
 
 `W:Register("TabGroup", function(parent, opts)`
 
 Defines while it runs:
 
-- `frame:GetSelected()` ([Widgets.lua:438](../../AuctioniteFrame/Widgets.lua#L438))
-- `frame:SelectTab(key, silent)` ([Widgets.lua:442](../../AuctioniteFrame/Widgets.lua#L442))
-- `frame:SetTabs(tabs)` ([Widgets.lua:453](../../AuctioniteFrame/Widgets.lua#L453))
+- `frame:GetSelected()` ([Widgets.lua:439](../../AuctioniteFrame/Widgets.lua#L439))
+- `frame:SelectTab(key, silent)` ([Widgets.lua:443](../../AuctioniteFrame/Widgets.lua#L443))
+- `frame:SetTabs(tabs)` ([Widgets.lua:454](../../AuctioniteFrame/Widgets.lua#L454))
 
-#### Function at Widgets.lua:484
+#### Function at Widgets.lua:485
 
-[Widgets.lua:484](../../AuctioniteFrame/Widgets.lua#L484)
+[Widgets.lua:485](../../AuctioniteFrame/Widgets.lua#L485)
 
 `W:Register("ScrollFrame", function(parent, opts)`
 
@@ -339,71 +339,71 @@ WARN: the template creates its own scroll bar to the right of the frame; leave r
 
 Defines while it runs:
 
-- `frame:SetContentHeight(height)` ([Widgets.lua:493](../../AuctioniteFrame/Widgets.lua#L493))
+- `frame:SetContentHeight(height)` ([Widgets.lua:494](../../AuctioniteFrame/Widgets.lua#L494))
 
-#### Function at Widgets.lua:501
+#### Function at Widgets.lua:502
 
-[Widgets.lua:501](../../AuctioniteFrame/Widgets.lua#L501)
+[Widgets.lua:502](../../AuctioniteFrame/Widgets.lua#L502)
 
 `W:Register("Stack", function(parent, opts)`
 
 Defines while it runs:
 
-- `frame:Add(widget, itemOpts)` ([Widgets.lua:512](../../AuctioniteFrame/Widgets.lua#L512))
-- `frame:Clear()` ([Widgets.lua:522](../../AuctioniteFrame/Widgets.lua#L522))
-- `frame:Layout()` ([Widgets.lua:527](../../AuctioniteFrame/Widgets.lua#L527))
+- `frame:Add(widget, itemOpts)` ([Widgets.lua:513](../../AuctioniteFrame/Widgets.lua#L513))
+- `frame:Clear()` ([Widgets.lua:523](../../AuctioniteFrame/Widgets.lua#L523))
+- `frame:Layout()` ([Widgets.lua:528](../../AuctioniteFrame/Widgets.lua#L528))
 
-#### Function at Widgets.lua:603
+#### Function at Widgets.lua:604
 
-[Widgets.lua:603](../../AuctioniteFrame/Widgets.lua#L603)
+[Widgets.lua:604](../../AuctioniteFrame/Widgets.lua#L604)
 
 `W:Register("ScrollTable", function(parent, opts)`
 
 Defines while it runs:
 
-- `frame:GetColumn(id)` ([Widgets.lua:642](../../AuctioniteFrame/Widgets.lua#L642))
-- `frame:Layout()` ([Widgets.lua:650](../../AuctioniteFrame/Widgets.lua#L650)): WARN: width is read from the ScrollBox (rows stretch to it); before first layout it is 0, so the table width minus the scroll bar gutter is the fallback. OnSizeChanged re-runs this.
-- `frame:SetColumns(columns)` ([Widgets.lua:673](../../AuctioniteFrame/Widgets.lua#L673))
-- `frame:UpdateHeaders()` ([Widgets.lua:693](../../AuctioniteFrame/Widgets.lua#L693))
-- `frame:OnHeaderClick(column)` ([Widgets.lua:703](../../AuctioniteFrame/Widgets.lua#L703))
-- `frame:SetSort(id, ascending)` ([Widgets.lua:716](../../AuctioniteFrame/Widgets.lua#L716))
-- `frame:ApplySort()` ([Widgets.lua:723](../../AuctioniteFrame/Widgets.lua#L723)): WARN: sorting is stable (ties keep input order) and nil values always sort last.
-- `frame:SetData(rows, retainScroll)` ([Widgets.lua:755](../../AuctioniteFrame/Widgets.lua#L755))
-- `frame:GetData()` ([Widgets.lua:762](../../AuctioniteFrame/Widgets.lua#L762))
-- `frame:Refresh(retainScroll)` ([Widgets.lua:765](../../AuctioniteFrame/Widgets.lua#L765))
-- `frame:ScrollToTop()` ([Widgets.lua:773](../../AuctioniteFrame/Widgets.lua#L773))
-- `frame:ScrollToRow(row)` ([Widgets.lua:775](../../AuctioniteFrame/Widgets.lua#L775))
-- `frame:GetSelected()` ([Widgets.lua:779](../../AuctioniteFrame/Widgets.lua#L779))
-- `frame:UpdateRowSelection(row)` ([Widgets.lua:782](../../AuctioniteFrame/Widgets.lua#L782))
-- `frame:SetSelected(row, silent)` ([Widgets.lua:788](../../AuctioniteFrame/Widgets.lua#L788))
-- `frame:ClearSelection()` ([Widgets.lua:795](../../AuctioniteFrame/Widgets.lua#L795))
-- `frame:SetRowTooltip(fn)` ([Widgets.lua:797](../../AuctioniteFrame/Widgets.lua#L797))
-- `frame:LayoutRow(row)` ([Widgets.lua:800](../../AuctioniteFrame/Widgets.lua#L800))
-- `frame:InitRow(row, data)` ([Widgets.lua:856](../../AuctioniteFrame/Widgets.lua#L856))
+- `frame:GetColumn(id)` ([Widgets.lua:643](../../AuctioniteFrame/Widgets.lua#L643))
+- `frame:Layout()` ([Widgets.lua:651](../../AuctioniteFrame/Widgets.lua#L651)): WARN: width is read from the ScrollBox (rows stretch to it); before first layout it is 0, so the table width minus the scroll bar gutter is the fallback. OnSizeChanged re-runs this.
+- `frame:SetColumns(columns)` ([Widgets.lua:674](../../AuctioniteFrame/Widgets.lua#L674))
+- `frame:UpdateHeaders()` ([Widgets.lua:694](../../AuctioniteFrame/Widgets.lua#L694))
+- `frame:OnHeaderClick(column)` ([Widgets.lua:704](../../AuctioniteFrame/Widgets.lua#L704))
+- `frame:SetSort(id, ascending)` ([Widgets.lua:717](../../AuctioniteFrame/Widgets.lua#L717))
+- `frame:ApplySort()` ([Widgets.lua:724](../../AuctioniteFrame/Widgets.lua#L724)): WARN: sorting is stable (ties keep input order) and nil values always sort last.
+- `frame:SetData(rows, retainScroll)` ([Widgets.lua:756](../../AuctioniteFrame/Widgets.lua#L756))
+- `frame:GetData()` ([Widgets.lua:763](../../AuctioniteFrame/Widgets.lua#L763))
+- `frame:Refresh(retainScroll)` ([Widgets.lua:766](../../AuctioniteFrame/Widgets.lua#L766))
+- `frame:ScrollToTop()` ([Widgets.lua:774](../../AuctioniteFrame/Widgets.lua#L774))
+- `frame:ScrollToRow(row)` ([Widgets.lua:776](../../AuctioniteFrame/Widgets.lua#L776))
+- `frame:GetSelected()` ([Widgets.lua:780](../../AuctioniteFrame/Widgets.lua#L780))
+- `frame:UpdateRowSelection(row)` ([Widgets.lua:783](../../AuctioniteFrame/Widgets.lua#L783))
+- `frame:SetSelected(row, silent)` ([Widgets.lua:789](../../AuctioniteFrame/Widgets.lua#L789))
+- `frame:ClearSelection()` ([Widgets.lua:796](../../AuctioniteFrame/Widgets.lua#L796))
+- `frame:SetRowTooltip(fn)` ([Widgets.lua:798](../../AuctioniteFrame/Widgets.lua#L798))
+- `frame:LayoutRow(row)` ([Widgets.lua:801](../../AuctioniteFrame/Widgets.lua#L801))
+- `frame:InitRow(row, data)` ([Widgets.lua:857](../../AuctioniteFrame/Widgets.lua#L857))
 
-#### Function at Widgets.lua:912
+#### Function at Widgets.lua:913
 
-[Widgets.lua:912](../../AuctioniteFrame/Widgets.lua#L912)
+[Widgets.lua:913](../../AuctioniteFrame/Widgets.lua#L913)
 
 `W:Register("TreeGroup", function(parent, opts)`
 
 Defines while it runs:
 
-- `frame:Index(list, parentNode)` ([Widgets.lua:935](../../AuctioniteFrame/Widgets.lua#L935)): WARN: only expanded branches are flattened into the list, but every node is indexed by key.
-- `frame:Flatten(list, depth)` ([Widgets.lua:946](../../AuctioniteFrame/Widgets.lua#L946))
-- `frame:Refresh(retainScroll)` ([Widgets.lua:954](../../AuctioniteFrame/Widgets.lua#L954))
-- `frame:SetNodes(nodes)` ([Widgets.lua:961](../../AuctioniteFrame/Widgets.lua#L961))
-- `frame:GetNode(key)` ([Widgets.lua:971](../../AuctioniteFrame/Widgets.lua#L971))
-- `frame:GetSelected()` ([Widgets.lua:973](../../AuctioniteFrame/Widgets.lua#L973))
-- `frame:SetExpanded(key, expanded)` ([Widgets.lua:977](../../AuctioniteFrame/Widgets.lua#L977))
-- `frame:Expand(key)` ([Widgets.lua:986](../../AuctioniteFrame/Widgets.lua#L986))
-- `frame:Collapse(key)` ([Widgets.lua:988](../../AuctioniteFrame/Widgets.lua#L988))
-- `frame:Toggle(key)` ([Widgets.lua:990](../../AuctioniteFrame/Widgets.lua#L990))
-- `frame:ExpandAll()` ([Widgets.lua:995](../../AuctioniteFrame/Widgets.lua#L995))
-- `frame:CollapseAll()` ([Widgets.lua:1002](../../AuctioniteFrame/Widgets.lua#L1002))
-- `frame:UpdateRowSelection(row)` ([Widgets.lua:1008](../../AuctioniteFrame/Widgets.lua#L1008))
-- `frame:Select(key, silent)` ([Widgets.lua:1014](../../AuctioniteFrame/Widgets.lua#L1014))
-- `frame:InitRow(row, entry)` ([Widgets.lua:1032](../../AuctioniteFrame/Widgets.lua#L1032))
+- `frame:Index(list, parentNode)` ([Widgets.lua:936](../../AuctioniteFrame/Widgets.lua#L936)): WARN: only expanded branches are flattened into the list, but every node is indexed by key.
+- `frame:Flatten(list, depth)` ([Widgets.lua:947](../../AuctioniteFrame/Widgets.lua#L947))
+- `frame:Refresh(retainScroll)` ([Widgets.lua:955](../../AuctioniteFrame/Widgets.lua#L955))
+- `frame:SetNodes(nodes)` ([Widgets.lua:962](../../AuctioniteFrame/Widgets.lua#L962))
+- `frame:GetNode(key)` ([Widgets.lua:972](../../AuctioniteFrame/Widgets.lua#L972))
+- `frame:GetSelected()` ([Widgets.lua:974](../../AuctioniteFrame/Widgets.lua#L974))
+- `frame:SetExpanded(key, expanded)` ([Widgets.lua:978](../../AuctioniteFrame/Widgets.lua#L978))
+- `frame:Expand(key)` ([Widgets.lua:987](../../AuctioniteFrame/Widgets.lua#L987))
+- `frame:Collapse(key)` ([Widgets.lua:989](../../AuctioniteFrame/Widgets.lua#L989))
+- `frame:Toggle(key)` ([Widgets.lua:991](../../AuctioniteFrame/Widgets.lua#L991))
+- `frame:ExpandAll()` ([Widgets.lua:996](../../AuctioniteFrame/Widgets.lua#L996))
+- `frame:CollapseAll()` ([Widgets.lua:1003](../../AuctioniteFrame/Widgets.lua#L1003))
+- `frame:UpdateRowSelection(row)` ([Widgets.lua:1009](../../AuctioniteFrame/Widgets.lua#L1009))
+- `frame:Select(key, silent)` ([Widgets.lua:1015](../../AuctioniteFrame/Widgets.lua#L1015))
+- `frame:InitRow(row, entry)` ([Widgets.lua:1033](../../AuctioniteFrame/Widgets.lua#L1033))
 
 ### Fields set at load
 

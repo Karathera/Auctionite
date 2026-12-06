@@ -4,7 +4,7 @@ local Util = nite.Util
 
 local Frame = nite:RegisterModule(addonName, { description = "Widget toolkit, widget gallery and the Auctionite window" })
 ---@class Auctionite.Widgets : Auctionite.Component
----@field registry table<string, fun(parent: Frame?, opts: table): Frame>
+---@field registry table<string, fun(parent: Frame?, opts: table): Auctionite.Widget>
 ---@field order string[]
 local W = Frame:NewComponent("Widgets", { description = "Widget toolkit (scroll tables, trees, inputs, ...)" })
 
@@ -20,7 +20,7 @@ function W:NextName(prefix)
 end
 
 ---@param name string
----@param constructor fun(parent: Frame?, opts: table): Frame
+---@param constructor fun(parent: Frame?, opts: table): Auctionite.Widget
 function W:Register(name, constructor)
    assert(type(name) == "string" and type(constructor) == "function", "Register(name, constructor)")
    if not self.registry[name] then table.insert(self.order, name) end
@@ -108,6 +108,7 @@ end
 ---@return Auctionite.Widget # frame
 function W.Finish(frame, opts, skipSize)
    Mixin(frame, W.Mixin)
+   ---@cast frame Auctionite.Widget
    if not skipSize then
       if opts.width then frame:SetWidth(opts.width) end
       if opts.height then frame:SetHeight(opts.height) end

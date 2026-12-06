@@ -14,7 +14,17 @@ local addonName = ...
 ---@field Module table<string, Auctionite.Module>
 ---@field ComponentOrder Auctionite.Component[] dependencies first
 ---@field Available table<string, Auctionite.ModuleInfo>
+---@field ModulePrefix string the addon name prefix of a module
+---@field ModuleField string toc field marking a module
+---@field LoadOnField string toc field with the load triggers
+---@field CommandField string toc field with the commands
+---@field MessageField string toc field with the messages
+---@field Migrations table<integer, fun(saved: table)> AuctioniteCFG migrations
+---@field EnumOptions table<string, string> config path to enum name
+---@field SettingsPage Frame? the core's Settings page
+---@field SettingsCategory table? the core's Settings category
 Auctionite = {}
+---@class Auctionite
 local nite = Auctionite
 
 local Enums = {
@@ -635,6 +645,7 @@ nite.Available      = {}
 ---@field Components table<string, Auctionite.Component>
 ---@field state table nite.State[name]
 ---@field config table AuctioniteCFG[name]
+---@field [string] any its components, by name
 local ModuleMethods = {}
 ---@class Auctionite.Component
 ---@field name string
@@ -657,6 +668,14 @@ local ModuleMethods = {}
 ---@field OnEnable fun(self: Auctionite.Component)?
 ---@field OnDisable fun(self: Auctionite.Component)?
 ---@field ApplyConfig fun(self: Auctionite.Component)?
+---@field events table<string, true> events registered through the component
+---@field messages table<string, true> messages registered through the component
+---@field timers table<Auctionite.TimerHandle, true>
+---@field frames table<Frame, boolean> owned frames; true when the core hid it
+---@field hooks table<table, table<string, function>> hook handlers by target
+---@field initialized boolean?
+---@field enableAttempted boolean?
+---@field reportedBroken string? the broken reason last reported
 local ComponentMethods = {}
 
 ---@param name any
@@ -689,7 +708,6 @@ function nite:RegisterModule(addon, opts)
    local name = self:ModuleNameOf(addon)
    assert(not self.Module[name], "Auctionite: module '" .. name .. "' is already registered")
    opts = opts or {}
-   ---@type Auctionite.Module
    local module = {
       name        = name,
       addon       = addon,
@@ -758,7 +776,6 @@ function ModuleMethods:NewComponent(name, opts)
    for i, dep in ipairs(opts.deps or {}) do
       deps[i] = dep:find(".", 1, true) and dep or (self.name .. "." .. dep)
    end
-   ---@type Auctionite.Component
    local component = {
       name             = name,
       fullName         = self.name .. "." .. name,
@@ -848,9 +865,10 @@ function ComponentMethods:SetConfig(key, value) return nite:SetConfig(self.fullN
 ---@param iterations integer? nil repeats until cancelled
 ---@return Auctionite.TimerHandle
 local function StartTimer(component, seconds, fn, iterations)
+   local timers = component.timers
    ---@class Auctionite.TimerHandle
    ---@field timer table the C_Timer ticker
-   local timers, handle = component.timers, {}
+   local handle = {}
    function handle:Cancel()
       self.timer:Cancel()
       timers[self] = nil
@@ -889,8 +907,9 @@ end
 -- WARN: WoW cannot delete a frame or remove a hook before /reload, so off means hidden and inactive.
 -- Owned frames are hidden on disable; the ones the core hid are shown again on enable, before OnEnable.
 -- A hidden frame still gets events from frame:RegisterEvent: use self:RegisterEvent instead.
----@param frame Frame
----@return Frame # frame
+---@generic F : Frame
+---@param frame F
+---@return F # frame
 function ComponentMethods:OwnFrame(frame)
    if self.frames[frame] == nil then
       self.frames[frame] = false

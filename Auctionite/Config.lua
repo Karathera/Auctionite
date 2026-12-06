@@ -1,3 +1,4 @@
+---@class Auctionite
 local nite = Auctionite
 local Enums = nite.Enums
 

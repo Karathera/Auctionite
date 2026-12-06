@@ -78,6 +78,9 @@ end
 ---@field Scanner string? nil for the player's own scan
 ---@field Time integer
 ---@field Classes table<integer, integer> item class to points
+---@field Hashes table<integer, string>? Sync: own scan hashes per class
+---@field Key string? Sync: the scan key
+---@field Points integer? Sync: points over every class
 
 ScanData.PointFields = { "Time", "MinPrice", "MedianPrice", "Quantity", "Auctions" }
 local FIELDS = ScanData.PointFields

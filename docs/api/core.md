@@ -90,14 +90,14 @@ Every message sent or handled under a literal name.
 | Message | Sent at | Handled at |
 |---|---|---|
 | `Attached` | [AuctioniteAuctions/AuctionFrame.lua:95](../../AuctioniteAuctions/AuctionFrame.lua#L95) | [AuctioniteFrame/Gallery.lua:114](../../AuctioniteFrame/Gallery.lua#L114) |
-| `ComponentDisabled` | [Auctionite/Core.lua:1113](../../Auctionite/Core.lua#L1113), [Auctionite/Core.lua:1137](../../Auctionite/Core.lua#L1137) | [Auctionite/Core.lua:817](../../Auctionite/Core.lua#L817) |
-| `ComponentEnabled` | [Auctionite/Core.lua:1090](../../Auctionite/Core.lua#L1090) | [Auctionite/Core.lua:817](../../Auctionite/Core.lua#L817) |
-| `ConfigChanged` | [Auctionite/Config.lua:229](../../Auctionite/Config.lua#L229), [Auctionite/Config.lua:244](../../Auctionite/Config.lua#L244) | [Auctionite/Core.lua:817](../../Auctionite/Core.lua#L817), [Auctionite/Core.lua:1555](../../Auctionite/Core.lua#L1555), [Auctionite/Config.lua:291](../../Auctionite/Config.lua#L291), [AuctioniteBlocklist/Players.lua:117](../../AuctioniteBlocklist/Players.lua#L117) |
-| `ConfigReset` | [Auctionite/Core.lua:467](../../Auctionite/Core.lua#L467) | [Auctionite/Core.lua:817](../../Auctionite/Core.lua#L817) |
-| `Initialized` | [Auctionite/Core.lua:1633](../../Auctionite/Core.lua#L1633) | [Auctionite/Core.lua:817](../../Auctionite/Core.lua#L817), [Auctionite/Config.lua:90](../../Auctionite/Config.lua#L90) |
-| `ModuleLoaded` | [Auctionite/Core.lua:1270](../../Auctionite/Core.lua#L1270) | [Auctionite/Core.lua:817](../../Auctionite/Core.lua#L817), [Auctionite/Core.lua:1558](../../Auctionite/Core.lua#L1558), [AuctioniteBlocklist/Players.lua:184](../../AuctioniteBlocklist/Players.lua#L184) |
-| `ScanDataUpdated` | [AuctioniteAuctions/ScanData.lua:750](../../AuctioniteAuctions/ScanData.lua#L750) | [AuctioniteSync/Exchange.lua:1003](../../AuctioniteSync/Exchange.lua#L1003) |
-| `StateChanged` | [Auctionite/Core.lua:619](../../Auctionite/Core.lua#L619) | [Auctionite/Core.lua:817](../../Auctionite/Core.lua#L817) |
+| `ComponentDisabled` | [Auctionite/Core.lua:1132](../../Auctionite/Core.lua#L1132), [Auctionite/Core.lua:1156](../../Auctionite/Core.lua#L1156) | [Auctionite/Core.lua:834](../../Auctionite/Core.lua#L834) |
+| `ComponentEnabled` | [Auctionite/Core.lua:1109](../../Auctionite/Core.lua#L1109) | [Auctionite/Core.lua:834](../../Auctionite/Core.lua#L834) |
+| `ConfigChanged` | [Auctionite/Config.lua:230](../../Auctionite/Config.lua#L230), [Auctionite/Config.lua:245](../../Auctionite/Config.lua#L245) | [Auctionite/Core.lua:834](../../Auctionite/Core.lua#L834), [Auctionite/Core.lua:1574](../../Auctionite/Core.lua#L1574), [Auctionite/Config.lua:292](../../Auctionite/Config.lua#L292), [AuctioniteBlocklist/Players.lua:117](../../AuctioniteBlocklist/Players.lua#L117) |
+| `ConfigReset` | [Auctionite/Core.lua:477](../../Auctionite/Core.lua#L477) | [Auctionite/Core.lua:834](../../Auctionite/Core.lua#L834) |
+| `Initialized` | [Auctionite/Core.lua:1652](../../Auctionite/Core.lua#L1652) | [Auctionite/Core.lua:834](../../Auctionite/Core.lua#L834), [Auctionite/Config.lua:91](../../Auctionite/Config.lua#L91) |
+| `ModuleLoaded` | [Auctionite/Core.lua:1289](../../Auctionite/Core.lua#L1289) | [Auctionite/Core.lua:834](../../Auctionite/Core.lua#L834), [Auctionite/Core.lua:1577](../../Auctionite/Core.lua#L1577), [AuctioniteBlocklist/Players.lua:184](../../AuctioniteBlocklist/Players.lua#L184) |
+| `ScanDataUpdated` | [AuctioniteAuctions/ScanData.lua:753](../../AuctioniteAuctions/ScanData.lua#L753) | [AuctioniteSync/Exchange.lua:1003](../../AuctioniteSync/Exchange.lua#L1003) |
+| `StateChanged` | [Auctionite/Core.lua:629](../../Auctionite/Core.lua#L629) | [Auctionite/Core.lua:834](../../Auctionite/Core.lua#L834) |
 | `TabHidden` | [AuctioniteAuctions/AuctionFrame.lua:174](../../AuctioniteAuctions/AuctionFrame.lua#L174) |  |
 | `TabShown` | [AuctioniteAuctions/AuctionFrame.lua:181](../../AuctioniteAuctions/AuctionFrame.lua#L181) |  |
 
@@ -124,10 +124,23 @@ Every message sent or handled under a literal name.
 | `Module` | `table<string, Auctionite.Module>` |  |
 | `ComponentOrder` | `Auctionite.Component[]` | dependencies first |
 | `Available` | `table<string, Auctionite.ModuleInfo>` |  |
+| `ModulePrefix` | `string` | the addon name prefix of a module |
+| `ModuleField` | `string` | toc field marking a module |
+| `LoadOnField` | `string` | toc field with the load triggers |
+| `CommandField` | `string` | toc field with the commands |
+| `MessageField` | `string` | toc field with the messages |
+| `Migrations` | `table<integer, fun(saved: table)>` | AuctioniteCFG migrations |
+| `EnumOptions` | `table<string, string>` | config path to enum name |
+| `SettingsPage` | `Frame?` | the core's Settings page |
+| `SettingsCategory` | `table?` | the core's Settings category |
+
+#### Class `Auctionite`
+
+[Core.lua:27](../../Auctionite/Core.lua#L27)
 
 #### Class `Auctionite.Timer`
 
-[Core.lua:321](../../Auctionite/Core.lua#L321)
+[Core.lua:331](../../Auctionite/Core.lua#L331)
 
 | Field | Type | Description |
 |---|---|---|
@@ -136,7 +149,7 @@ Every message sent or handled under a literal name.
 
 #### Class `Auctionite.Module`
 
-[Core.lua:631](../../Auctionite/Core.lua#L631)
+[Core.lua:641](../../Auctionite/Core.lua#L641)
 
 | Field | Type | Description |
 |---|---|---|
@@ -146,10 +159,11 @@ Every message sent or handled under a literal name.
 | `Components` | `table<string, Auctionite.Component>` |  |
 | `state` | `table` | nite.State[name] |
 | `config` | `table` | AuctioniteCFG[name] |
+| `[string]` | `any` | its components, by name |
 
 #### Class `Auctionite.Component`
 
-[Core.lua:639](../../Auctionite/Core.lua#L639)
+[Core.lua:650](../../Auctionite/Core.lua#L650)
 
 | Field | Type | Description |
 |---|---|---|
@@ -173,10 +187,18 @@ Every message sent or handled under a literal name.
 | `OnEnable` | `fun(self: Auctionite.Component)?` |  |
 | `OnDisable` | `fun(self: Auctionite.Component)?` |  |
 | `ApplyConfig` | `fun(self: Auctionite.Component)?` |  |
+| `events` | `table<string, true>` | events registered through the component |
+| `messages` | `table<string, true>` | messages registered through the component |
+| `timers` | `table<Auctionite.TimerHandle, true>` |  |
+| `frames` | `table<Frame, boolean>` | owned frames; true when the core hid it |
+| `hooks` | `table<table, table<string, function>>` | hook handlers by target |
+| `initialized` | `boolean?` |  |
+| `enableAttempted` | `boolean?` |  |
+| `reportedBroken` | `string?` | the broken reason last reported |
 
 #### Class `Auctionite.ComponentOptions`
 
-[Core.lua:709](../../Auctionite/Core.lua#L709)
+[Core.lua:727](../../Auctionite/Core.lua#L727)
 
 | Field | Type | Description |
 |---|---|---|
@@ -189,7 +211,7 @@ Every message sent or handled under a literal name.
 
 #### Class `Auctionite.TimerHandle`
 
-[Core.lua:851](../../Auctionite/Core.lua#L851)
+[Core.lua:869](../../Auctionite/Core.lua#L869)
 
 | Field | Type | Description |
 |---|---|---|
@@ -197,7 +219,7 @@ Every message sent or handled under a literal name.
 
 #### Class `Auctionite.ModuleInfo`
 
-[Core.lua:1196](../../Auctionite/Core.lua#L1196)
+[Core.lua:1215](../../Auctionite/Core.lua#L1215)
 
 | Field | Type | Description |
 |---|---|---|
@@ -215,14 +237,14 @@ Every message sent or handled under a literal name.
 - **Events handled:** `ADDON_LOADED`, `PLAYER_LOGIN`.
 - **Messages handled:** `Initialized`, `ModuleLoaded`, `ComponentEnabled`, `ComponentDisabled`, `ConfigChanged`, `ConfigReset`, `StateChanged`.
 - **Messages sent:** `ConfigReset`, `StateChanged`, `ComponentEnabled`, `ComponentDisabled`, `ModuleLoaded`, `Initialized`.
-- **`RegisterEvent`** with a name from a variable: [Core.lua:804](../../Auctionite/Core.lua#L804).
-- **`RegisterEvent`** with a name from a variable: [Core.lua:1321](../../Auctionite/Core.lua#L1321).
+- **`RegisterEvent`** with a name from a variable: [Core.lua:821](../../Auctionite/Core.lua#L821).
+- **`RegisterEvent`** with a name from a variable: [Core.lua:1340](../../Auctionite/Core.lua#L1340).
 
 ### Functions
 
 #### `Auctionite:AddEnums(enums)`
 
-[Core.lua:56](../../Auctionite/Core.lua#L56)
+[Core.lua:66](../../Auctionite/Core.lua#L66)
 
 | Parameter | Type | Description |
 |---|---|---|
@@ -230,7 +252,7 @@ Every message sent or handled under a literal name.
 
 #### `Auctionite:GetEnumKey(enum, value)`
 
-[Core.lua:66](../../Auctionite/Core.lua#L66)
+[Core.lua:76](../../Auctionite/Core.lua#L76)
 
 | Parameter | Type | Description |
 |---|---|---|
@@ -243,7 +265,7 @@ Returns:
 
 #### `Auctionite:IsEnumValue(enum, value)`
 
-[Core.lua:75](../../Auctionite/Core.lua#L75)
+[Core.lua:85](../../Auctionite/Core.lua#L85)
 
 | Parameter | Type | Description |
 |---|---|---|
@@ -256,7 +278,7 @@ Returns:
 
 #### `API.IsAddOnLoaded(name)`
 
-[Core.lua:101](../../Auctionite/Core.lua#L101)
+[Core.lua:111](../../Auctionite/Core.lua#L111)
 
 | Parameter | Type | Description |
 |---|---|---|
@@ -270,7 +292,7 @@ WARN: newer clients return loadedOrLoading, loaded; only the first value is used
 
 #### `API.IsAddOnDisabled(name)`
 
-[Core.lua:112](../../Auctionite/Core.lua#L112)
+[Core.lua:122](../../Auctionite/Core.lua#L122)
 
 | Parameter | Type | Description |
 |---|---|---|
@@ -284,7 +306,7 @@ WARN: argument order differs: C_AddOns = (name, character), legacy global = (cha
 
 #### `Util.CopyDefaults(target, defaults)`
 
-[Core.lua:155](../../Auctionite/Core.lua#L155)
+[Core.lua:165](../../Auctionite/Core.lua#L165)
 
 | Parameter | Type | Description |
 |---|---|---|
@@ -297,7 +319,7 @@ Returns:
 
 #### `Util.ShallowCopy(list)`
 
-[Core.lua:169](../../Auctionite/Core.lua#L169)
+[Core.lua:179](../../Auctionite/Core.lua#L179)
 
 | Parameter | Type | Description |
 |---|---|---|
@@ -309,7 +331,7 @@ Returns:
 
 #### `Util.SplitMoney(copper)`
 
-[Core.lua:179](../../Auctionite/Core.lua#L179)
+[Core.lua:189](../../Auctionite/Core.lua#L189)
 
 | Parameter | Type | Description |
 |---|---|---|
@@ -323,7 +345,7 @@ Returns:
 
 #### `Util.FormatMoney(copper, plain)`
 
-[Core.lua:188](../../Auctionite/Core.lua#L188)
+[Core.lua:198](../../Auctionite/Core.lua#L198)
 
 | Parameter | Type | Description |
 |---|---|---|
@@ -338,7 +360,7 @@ WARN: GetMoneyString hides copper above a gold threshold only when checkGoldThre
 
 #### `Util.ParseMoney(text)`
 
-[Core.lua:201](../../Auctionite/Core.lua#L201)
+[Core.lua:211](../../Auctionite/Core.lua#L211)
 
 | Parameter | Type | Description |
 |---|---|---|
@@ -350,7 +372,7 @@ Returns:
 
 #### `Util.QualityColor(quality)`
 
-[Core.lua:222](../../Auctionite/Core.lua#L222)
+[Core.lua:232](../../Auctionite/Core.lua#L232)
 
 | Parameter | Type | Description |
 |---|---|---|
@@ -364,7 +386,7 @@ Returns:
 
 #### `Util.Debounce(delay, fn)`
 
-[Core.lua:230](../../Auctionite/Core.lua#L230)
+[Core.lua:240](../../Auctionite/Core.lua#L240)
 
 | Parameter | Type | Description |
 |---|---|---|
@@ -377,7 +399,7 @@ Returns:
 
 #### `Util.NextFrameName(prefix)`
 
-[Core.lua:246](../../Auctionite/Core.lua#L246)
+[Core.lua:256](../../Auctionite/Core.lua#L256)
 
 | Parameter | Type | Description |
 |---|---|---|
@@ -389,7 +411,7 @@ Returns:
 
 #### `Util.GetRealmKey()`
 
-[Core.lua:258](../../Auctionite/Core.lua#L258)
+[Core.lua:268](../../Auctionite/Core.lua#L268)
 
 Returns:
 
@@ -397,7 +419,7 @@ Returns:
 
 #### `Auctionite.SafeCall(fn, ...)`
 
-[Core.lua:274](../../Auctionite/Core.lua#L274)
+[Core.lua:284](../../Auctionite/Core.lua#L284)
 
 | Parameter | Type | Description |
 |---|---|---|
@@ -410,7 +432,7 @@ Returns:
 
 #### `Auctionite:Print(...)`
 
-[Core.lua:288](../../Auctionite/Core.lua#L288)
+[Core.lua:298](../../Auctionite/Core.lua#L298)
 
 | Parameter | Type | Description |
 |---|---|---|
@@ -418,7 +440,7 @@ Returns:
 
 #### `Auctionite:IsDebug()`
 
-[Core.lua:293](../../Auctionite/Core.lua#L293)
+[Core.lua:303](../../Auctionite/Core.lua#L303)
 
 Returns:
 
@@ -426,7 +448,7 @@ Returns:
 
 #### `Auctionite:Log(level, ...)`
 
-[Core.lua:301](../../Auctionite/Core.lua#L301)
+[Core.lua:311](../../Auctionite/Core.lua#L311)
 
 | Parameter | Type | Description |
 |---|---|---|
@@ -437,7 +459,7 @@ WARN: debug mode shows Debug messages whatever LogLevel says.
 
 #### `Auctionite:Debug(...)`
 
-[Core.lua:309](../../Auctionite/Core.lua#L309)
+[Core.lua:319](../../Auctionite/Core.lua#L319)
 
 | Parameter | Type | Description |
 |---|---|---|
@@ -445,7 +467,7 @@ WARN: debug mode shows Debug messages whatever LogLevel says.
 
 #### `Auctionite:Warn(...)`
 
-[Core.lua:311](../../Auctionite/Core.lua#L311)
+[Core.lua:321](../../Auctionite/Core.lua#L321)
 
 | Parameter | Type | Description |
 |---|---|---|
@@ -453,7 +475,7 @@ WARN: debug mode shows Debug messages whatever LogLevel says.
 
 #### `Auctionite:Error(...)`
 
-[Core.lua:313](../../Auctionite/Core.lua#L313)
+[Core.lua:323](../../Auctionite/Core.lua#L323)
 
 | Parameter | Type | Description |
 |---|---|---|
@@ -461,7 +483,7 @@ WARN: debug mode shows Debug messages whatever LogLevel says.
 
 #### `Auctionite:StartTimer(label)`
 
-[Core.lua:329](../../Auctionite/Core.lua#L329)
+[Core.lua:339](../../Auctionite/Core.lua#L339)
 
 | Parameter | Type | Description |
 |---|---|---|
@@ -473,7 +495,7 @@ Returns:
 
 #### `Timer:Elapsed()`
 
-[Core.lua:334](../../Auctionite/Core.lua#L334)
+[Core.lua:344](../../Auctionite/Core.lua#L344)
 
 Returns:
 
@@ -481,7 +503,7 @@ Returns:
 
 #### `Timer:Stop()`
 
-[Core.lua:340](../../Auctionite/Core.lua#L340)
+[Core.lua:350](../../Auctionite/Core.lua#L350)
 
 Records the elapsed time under the timer's label.
 
@@ -491,7 +513,7 @@ Returns:
 
 #### `Auctionite:AddTiming(label, ms)`
 
-[Core.lua:348](../../Auctionite/Core.lua#L348)
+[Core.lua:358](../../Auctionite/Core.lua#L358)
 
 | Parameter | Type | Description |
 |---|---|---|
@@ -500,7 +522,7 @@ Returns:
 
 #### `Auctionite:InitSavedVariable(globalName, version, defaults, migrations)`
 
-[Core.lua:390](../../Auctionite/Core.lua#L390)
+[Core.lua:400](../../Auctionite/Core.lua#L400)
 
 | Parameter | Type | Description |
 |---|---|---|
@@ -517,7 +539,7 @@ WARN: data written by a newer Auctionite is left untouched; downgrading cannot b
 
 #### `Auctionite:InitializeConfig()`
 
-[Core.lua:414](../../Auctionite/Core.lua#L414)
+[Core.lua:424](../../Auctionite/Core.lua#L424)
 
 Returns:
 
@@ -525,7 +547,7 @@ Returns:
 
 #### `Auctionite:GetConfig(path)`
 
-[Core.lua:425](../../Auctionite/Core.lua#L425)
+[Core.lua:435](../../Auctionite/Core.lua#L435)
 
 | Parameter | Type | Description |
 |---|---|---|
@@ -539,7 +561,7 @@ WARN: without a path this returns the core's settings table (Auctionite.*), as b
 
 #### `Auctionite:ApplyComponentConfig(component)`
 
-[Core.lua:437](../../Auctionite/Core.lua#L437)
+[Core.lua:447](../../Auctionite/Core.lua#L447)
 
 | Parameter | Type | Description |
 |---|---|---|
@@ -549,7 +571,7 @@ WARN: components that cache settings define ApplyConfig(); it runs after a reset
 
 #### `Auctionite:ResetConfig(moduleName, componentName)`
 
-[Core.lua:445](../../Auctionite/Core.lua#L445)
+[Core.lua:455](../../Auctionite/Core.lua#L455)
 
 | Parameter | Type | Description |
 |---|---|---|
@@ -564,7 +586,7 @@ WARN: wipes in place so references held by components (component.config) stay va
 
 #### `Auctionite:RegisterEvent(event, fn, owner)`
 
-[Core.lua:532](../../Auctionite/Core.lua#L532)
+[Core.lua:542](../../Auctionite/Core.lua#L542)
 
 | Parameter | Type | Description |
 |---|---|---|
@@ -581,7 +603,7 @@ either way; the return value tells the caller whether this client has the event.
 
 #### `Auctionite:UnregisterEvent(event, fnOrOwner)`
 
-[Core.lua:543](../../Auctionite/Core.lua#L543)
+[Core.lua:553](../../Auctionite/Core.lua#L553)
 
 | Parameter | Type | Description |
 |---|---|---|
@@ -590,7 +612,7 @@ either way; the return value tells the caller whether this client has the event.
 
 #### `Auctionite:RegisterMessage(name, fn, owner)`
 
-[Core.lua:557](../../Auctionite/Core.lua#L557)
+[Core.lua:567](../../Auctionite/Core.lua#L567)
 
 | Parameter | Type | Description |
 |---|---|---|
@@ -600,7 +622,7 @@ either way; the return value tells the caller whether this client has the event.
 
 #### `Auctionite:UnregisterMessage(name, fnOrOwner)`
 
-[Core.lua:565](../../Auctionite/Core.lua#L565)
+[Core.lua:575](../../Auctionite/Core.lua#L575)
 
 | Parameter | Type | Description |
 |---|---|---|
@@ -609,7 +631,7 @@ either way; the return value tells the caller whether this client has the event.
 
 #### `Auctionite:SendMessage(name, ...)`
 
-[Core.lua:571](../../Auctionite/Core.lua#L571)
+[Core.lua:581](../../Auctionite/Core.lua#L581)
 
 | Parameter | Type | Description |
 |---|---|---|
@@ -618,7 +640,7 @@ either way; the return value tells the caller whether this client has the event.
 
 #### `Auctionite:GetState(path)`
 
-[Core.lua:603](../../Auctionite/Core.lua#L603)
+[Core.lua:613](../../Auctionite/Core.lua#L613)
 
 | Parameter | Type | Description |
 |---|---|---|
@@ -630,7 +652,7 @@ Returns:
 
 #### `Auctionite:SetState(path, value)`
 
-[Core.lua:613](../../Auctionite/Core.lua#L613)
+[Core.lua:623](../../Auctionite/Core.lua#L623)
 
 | Parameter | Type | Description |
 |---|---|---|
@@ -646,7 +668,7 @@ table to signal a change instead of mutating it in place.
 
 #### `Auctionite:IsModuleName(name)`
 
-[Core.lua:664](../../Auctionite/Core.lua#L664)
+[Core.lua:683](../../Auctionite/Core.lua#L683)
 
 | Parameter | Type | Description |
 |---|---|---|
@@ -658,7 +680,7 @@ Returns:
 
 #### `Auctionite:IsModuleAddOn(addon)`
 
-[Core.lua:673](../../Auctionite/Core.lua#L673)
+[Core.lua:692](../../Auctionite/Core.lua#L692)
 
 | Parameter | Type | Description |
 |---|---|---|
@@ -673,7 +695,7 @@ load triggers. A module also declares "## X-Auctionite-Module: 1" in its toc.
 
 #### `Auctionite:ModuleNameOf(addon)`
 
-[Core.lua:679](../../Auctionite/Core.lua#L679)
+[Core.lua:698](../../Auctionite/Core.lua#L698)
 
 | Parameter | Type | Description |
 |---|---|---|
@@ -685,7 +707,7 @@ Returns:
 
 #### `Auctionite:RegisterModule(addon, opts)`
 
-[Core.lua:686](../../Auctionite/Core.lua#L686)
+[Core.lua:705](../../Auctionite/Core.lua#L705)
 
 | Parameter | Type | Description |
 |---|---|---|
@@ -698,7 +720,7 @@ Returns:
 
 #### `ModuleMethods:NewComponent(name, opts)`
 
-[Core.lua:741](../../Auctionite/Core.lua#L741)
+[Core.lua:759](../../Auctionite/Core.lua#L759)
 
 | Parameter | Type | Description |
 |---|---|---|
@@ -715,7 +737,7 @@ the dependencies resolved, so SortComponents checks it.
 
 #### `ComponentMethods:RegisterEvent(event, fn)`
 
-[Core.lua:801](../../Auctionite/Core.lua#L801)
+[Core.lua:818](../../Auctionite/Core.lua#L818)
 
 | Parameter | Type | Description |
 |---|---|---|
@@ -728,7 +750,7 @@ Returns:
 
 #### `ComponentMethods:UnregisterEvent(event)`
 
-[Core.lua:808](../../Auctionite/Core.lua#L808)
+[Core.lua:825](../../Auctionite/Core.lua#L825)
 
 | Parameter | Type | Description |
 |---|---|---|
@@ -736,7 +758,7 @@ Returns:
 
 #### `ComponentMethods:RegisterMessage(name, fn)`
 
-[Core.lua:815](../../Auctionite/Core.lua#L815)
+[Core.lua:832](../../Auctionite/Core.lua#L832)
 
 | Parameter | Type | Description |
 |---|---|---|
@@ -745,7 +767,7 @@ Returns:
 
 #### `ComponentMethods:UnregisterMessage(name)`
 
-[Core.lua:822](../../Auctionite/Core.lua#L822)
+[Core.lua:839](../../Auctionite/Core.lua#L839)
 
 | Parameter | Type | Description |
 |---|---|---|
@@ -753,7 +775,7 @@ Returns:
 
 #### `ComponentMethods:GetState(key)`
 
-[Core.lua:831](../../Auctionite/Core.lua#L831)
+[Core.lua:848](../../Auctionite/Core.lua#L848)
 
 | Parameter | Type | Description |
 |---|---|---|
@@ -768,7 +790,7 @@ WARN: keys are relative to the component: self:SetState("ActiveTab", key) writes
 
 #### `ComponentMethods:SetState(key, value)`
 
-[Core.lua:835](../../Auctionite/Core.lua#L835)
+[Core.lua:852](../../Auctionite/Core.lua#L852)
 
 | Parameter | Type | Description |
 |---|---|---|
@@ -781,7 +803,7 @@ Returns:
 
 #### `ComponentMethods:GetConfig(key)`
 
-[Core.lua:838](../../Auctionite/Core.lua#L838)
+[Core.lua:855](../../Auctionite/Core.lua#L855)
 
 | Parameter | Type | Description |
 |---|---|---|
@@ -793,7 +815,7 @@ Returns:
 
 #### `ComponentMethods:SetConfig(key, value)`
 
-[Core.lua:843](../../Auctionite/Core.lua#L843)
+[Core.lua:860](../../Auctionite/Core.lua#L860)
 
 | Parameter | Type | Description |
 |---|---|---|
@@ -807,7 +829,7 @@ Returns:
 
 #### `ComponentMethods:After(seconds, fn)`
 
-[Core.lua:875](../../Auctionite/Core.lua#L875)
+[Core.lua:893](../../Auctionite/Core.lua#L893)
 
 | Parameter | Type | Description |
 |---|---|---|
@@ -820,7 +842,7 @@ Returns:
 
 #### `ComponentMethods:NewTicker(seconds, fn, iterations)`
 
-[Core.lua:884](../../Auctionite/Core.lua#L884)
+[Core.lua:902](../../Auctionite/Core.lua#L902)
 
 | Parameter | Type | Description |
 |---|---|---|
@@ -834,15 +856,17 @@ Returns:
 
 #### `ComponentMethods:OwnFrame(frame)`
 
-[Core.lua:894](../../Auctionite/Core.lua#L894)
+[Core.lua:913](../../Auctionite/Core.lua#L913)
 
 | Parameter | Type | Description |
 |---|---|---|
-| `frame` | `Frame` |  |
+| `frame` | `F` |  |
 
 Returns:
 
-- `Frame`: frame
+- `F`: frame
+
+Annotations: `@generic F : Frame`.
 
 WARN: WoW cannot delete a frame or remove a hook before /reload, so off means hidden and inactive.  
 Owned frames are hidden on disable; the ones the core hid are shown again on enable, before OnEnable.  
@@ -850,7 +874,7 @@ A hidden frame still gets events from frame:RegisterEvent: use self:RegisterEven
 
 #### `ComponentMethods:Hook(object, method, fn)`
 
-[Core.lua:928](../../Auctionite/Core.lua#L928)
+[Core.lua:947](../../Auctionite/Core.lua#L947)
 
 | Parameter | Type | Description |
 |---|---|---|
@@ -860,7 +884,7 @@ A hidden frame still gets events from frame:RegisterEvent: use self:RegisterEven
 
 #### `ComponentMethods:HookScript(frame, script, fn)`
 
-[Core.lua:937](../../Auctionite/Core.lua#L937)
+[Core.lua:956](../../Auctionite/Core.lua#L956)
 
 | Parameter | Type | Description |
 |---|---|---|
@@ -870,7 +894,7 @@ A hidden frame still gets events from frame:RegisterEvent: use self:RegisterEven
 
 #### `ModuleMethods:GetComponent(name)`
 
-[Core.lua:968](../../Auctionite/Core.lua#L968)
+[Core.lua:987](../../Auctionite/Core.lua#L987)
 
 | Parameter | Type | Description |
 |---|---|---|
@@ -882,7 +906,7 @@ Returns:
 
 #### `Auctionite:GetComponent(fullName)`
 
-[Core.lua:974](../../Auctionite/Core.lua#L974)
+[Core.lua:993](../../Auctionite/Core.lua#L993)
 
 | Parameter | Type | Description |
 |---|---|---|
@@ -894,7 +918,7 @@ Returns:
 
 #### `Auctionite:FindComponent(text)`
 
-[Core.lua:983](../../Auctionite/Core.lua#L983)
+[Core.lua:1002](../../Auctionite/Core.lua#L1002)
 
 | Parameter | Type | Description |
 |---|---|---|
@@ -907,7 +931,7 @@ Returns:
 
 #### `Auctionite:EnableComponent(component)`
 
-[Core.lua:1069](../../Auctionite/Core.lua#L1069)
+[Core.lua:1088](../../Auctionite/Core.lua#L1088)
 
 | Parameter | Type | Description |
 |---|---|---|
@@ -924,7 +948,7 @@ enable tries again; a cascade does not.
 
 #### `Auctionite:DisableComponent(component)`
 
-[Core.lua:1124](../../Auctionite/Core.lua#L1124)
+[Core.lua:1143](../../Auctionite/Core.lua#L1143)
 
 | Parameter | Type | Description |
 |---|---|---|
@@ -937,18 +961,18 @@ Returns:
 
 #### `Auctionite:InitializeComponents()`
 
-[Core.lua:1143](../../Auctionite/Core.lua#L1143)
+[Core.lua:1162](../../Auctionite/Core.lua#L1162)
 
 WARN: idempotent on purpose: it runs for every module that loads. Components are enabled only once  
 the player is logged in, so OnEnable can rely on realm and player data.
 
 #### `Auctionite:EnablePendingComponents()`
 
-[Core.lua:1159](../../Auctionite/Core.lua#L1159)
+[Core.lua:1178](../../Auctionite/Core.lua#L1178)
 
 #### `Auctionite:GetAddOnState(addon)`
 
-[Core.lua:1182](../../Auctionite/Core.lua#L1182)
+[Core.lua:1201](../../Auctionite/Core.lua#L1201)
 
 | Parameter | Type | Description |
 |---|---|---|
@@ -963,7 +987,7 @@ addons, and a disabled load-on-demand addon must not be reported as loadable.
 
 #### `Auctionite:ScanModules()`
 
-[Core.lua:1229](../../Auctionite/Core.lua#L1229)
+[Core.lua:1248](../../Auctionite/Core.lua#L1248)
 
 Returns:
 
@@ -973,7 +997,7 @@ WARN: the load policy and triggers are read when the core initializes; changes a
 
 #### `Auctionite:ModuleLoaded(addon)`
 
-[Core.lua:1264](../../Auctionite/Core.lua#L1264)
+[Core.lua:1283](../../Auctionite/Core.lua#L1283)
 
 | Parameter | Type | Description |
 |---|---|---|
@@ -981,7 +1005,7 @@ WARN: the load policy and triggers are read when the core initializes; changes a
 
 #### `Auctionite:LoadModule(name)`
 
-[Core.lua:1276](../../Auctionite/Core.lua#L1276)
+[Core.lua:1295](../../Auctionite/Core.lua#L1295)
 
 | Parameter | Type | Description |
 |---|---|---|
@@ -994,17 +1018,17 @@ Returns:
 
 #### `Auctionite:RegisterLoadTriggers()`
 
-[Core.lua:1312](../../Auctionite/Core.lua#L1312)
+[Core.lua:1331](../../Auctionite/Core.lua#L1331)
 
 #### `Auctionite:LoadTriggeredModules()`
 
-[Core.lua:1339](../../Auctionite/Core.lua#L1339)
+[Core.lua:1358](../../Auctionite/Core.lua#L1358)
 
 WARN: a trigger addon can already be loaded when the core initializes; its ADDON_LOADED was missed.
 
 #### `Auctionite:RegisterCommand(name, handler, help, owner)`
 
-[Core.lua:1360](../../Auctionite/Core.lua#L1360)
+[Core.lua:1379](../../Auctionite/Core.lua#L1379)
 
 | Parameter | Type | Description |
 |---|---|---|
@@ -1019,7 +1043,7 @@ help lists the command under the owner's module, or under Core without an owner.
 
 #### `Auctionite:RunCommand(name, arg)`
 
-[Core.lua:1395](../../Auctionite/Core.lua#L1395)
+[Core.lua:1414](../../Auctionite/Core.lua#L1414)
 
 | Parameter | Type | Description |
 |---|---|---|
@@ -1032,7 +1056,7 @@ Returns:
 
 #### `Auctionite:ApplyDebug(on)`
 
-[Core.lua:1547](../../Auctionite/Core.lua#L1547)
+[Core.lua:1566](../../Auctionite/Core.lua#L1566)
 
 | Parameter | Type | Description |
 |---|---|---|
@@ -1043,17 +1067,17 @@ component switched on, so a Debug component enabled on its own is not switched o
 
 #### `Auctionite:Initialize()`
 
-[Core.lua:1629](../../Auctionite/Core.lua#L1629)
+[Core.lua:1648](../../Auctionite/Core.lua#L1648)
 
 #### `Auctionite:OnLogin()`
 
-[Core.lua:1637](../../Auctionite/Core.lua#L1637)
+[Core.lua:1656](../../Auctionite/Core.lua#L1656)
 
 ### Functions defined inside local and anonymous functions
 
-#### Function at Core.lua:850
+#### Function at Core.lua:867
 
-[Core.lua:850](../../Auctionite/Core.lua#L850)
+[Core.lua:867](../../Auctionite/Core.lua#L867)
 
 `local function StartTimer(component, seconds, fn, iterations)`
 
@@ -1070,45 +1094,45 @@ Returns:
 
 Defines while it runs:
 
-- `handle:Cancel()` ([Core.lua:854](../../Auctionite/Core.lua#L854))
+- `handle:Cancel()` ([Core.lua:872](../../Auctionite/Core.lua#L872))
 
 ### Fields set at load
 
 | Field | Value | Line |
 |---|---|---|
-| `Auctionite.Enums` | see the source | [53](../../Auctionite/Core.lua#L53) |
-| `Auctionite.API` | see the source | [86](../../Auctionite/Core.lua#L86) |
-| `API.GetAddOnMetadata` | see the source | [90](../../Auctionite/Core.lua#L90) |
-| `API.GetNumAddOns` | see the source | [91](../../Auctionite/Core.lua#L91) |
-| `API.GetAddOnInfo` | see the source | [92](../../Auctionite/Core.lua#L92) |
-| `API.IsAddOnLoadOnDemand` | see the source | [93](../../Auctionite/Core.lua#L93) |
-| `API.LoadAddOn` | see the source | [94](../../Auctionite/Core.lua#L94) |
-| `API.UpdateAddOnMemoryUsage` | see the source | [95](../../Auctionite/Core.lua#L95) |
-| `API.GetAddOnMemoryUsage` | see the source | [96](../../Auctionite/Core.lua#L96) |
-| `API.DoesAddOnExist` | see the source | [106](../../Auctionite/Core.lua#L106) |
-| `API.GetAutoCompleteRealms` | see the source | [124](../../Auctionite/Core.lua#L124) |
-| `API.GetItemQualityColor` | see the source | [126](../../Auctionite/Core.lua#L126) |
-| `API.GetItemInfo` | see the source | [127](../../Auctionite/Core.lua#L127) |
-| `API.GetItemInfoInstant` | see the source | [128](../../Auctionite/Core.lua#L128) |
-| `API.Client` | see the source | [143](../../Auctionite/Core.lua#L143) |
-| `Auctionite.Util` | see the source | [150](../../Auctionite/Core.lua#L150) |
-| `Auctionite.Perf` | see the source | [319](../../Auctionite/Core.lua#L319) |
-| `Timer.__index` | see the source | [325](../../Auctionite/Core.lua#L325) |
-| `Auctionite.Name` | see the source | [365](../../Auctionite/Core.lua#L365) |
-| `Auctionite.Version` | see the source | [366](../../Auctionite/Core.lua#L366) |
-| `Auctionite.ModulePrefix` | see the source | [367](../../Auctionite/Core.lua#L367) |
-| `Auctionite.ModuleField` | see the source | [368](../../Auctionite/Core.lua#L368) |
-| `Auctionite.LoadOnField` | see the source | [369](../../Auctionite/Core.lua#L369) |
-| `Auctionite.CommandField` | see the source | [370](../../Auctionite/Core.lua#L370) |
-| `Auctionite.MessageField` | see the source | [371](../../Auctionite/Core.lua#L371) |
-| `Auctionite.Defaults` | see the source | [375](../../Auctionite/Core.lua#L375) |
-| `Auctionite.Migrations` | see the source | [382](../../Auctionite/Core.lua#L382) |
-| `Auctionite.Messages` | see the source | [482](../../Auctionite/Core.lua#L482) |
-| `Auctionite.State` | see the source | [580](../../Auctionite/Core.lua#L580) |
-| `Auctionite.Module` | see the source | [627](../../Auctionite/Core.lua#L627) |
-| `Auctionite.ComponentOrder` | see the source | [628](../../Auctionite/Core.lua#L628) |
-| `Auctionite.Available` | see the source | [629](../../Auctionite/Core.lua#L629) |
-| `SlashCmdList.AUCTIONITE` | see the source | [1620](../../Auctionite/Core.lua#L1620) |
+| `Auctionite.Enums` | see the source | [63](../../Auctionite/Core.lua#L63) |
+| `Auctionite.API` | see the source | [96](../../Auctionite/Core.lua#L96) |
+| `API.GetAddOnMetadata` | see the source | [100](../../Auctionite/Core.lua#L100) |
+| `API.GetNumAddOns` | see the source | [101](../../Auctionite/Core.lua#L101) |
+| `API.GetAddOnInfo` | see the source | [102](../../Auctionite/Core.lua#L102) |
+| `API.IsAddOnLoadOnDemand` | see the source | [103](../../Auctionite/Core.lua#L103) |
+| `API.LoadAddOn` | see the source | [104](../../Auctionite/Core.lua#L104) |
+| `API.UpdateAddOnMemoryUsage` | see the source | [105](../../Auctionite/Core.lua#L105) |
+| `API.GetAddOnMemoryUsage` | see the source | [106](../../Auctionite/Core.lua#L106) |
+| `API.DoesAddOnExist` | see the source | [116](../../Auctionite/Core.lua#L116) |
+| `API.GetAutoCompleteRealms` | see the source | [134](../../Auctionite/Core.lua#L134) |
+| `API.GetItemQualityColor` | see the source | [136](../../Auctionite/Core.lua#L136) |
+| `API.GetItemInfo` | see the source | [137](../../Auctionite/Core.lua#L137) |
+| `API.GetItemInfoInstant` | see the source | [138](../../Auctionite/Core.lua#L138) |
+| `API.Client` | see the source | [153](../../Auctionite/Core.lua#L153) |
+| `Auctionite.Util` | see the source | [160](../../Auctionite/Core.lua#L160) |
+| `Auctionite.Perf` | see the source | [329](../../Auctionite/Core.lua#L329) |
+| `Timer.__index` | see the source | [335](../../Auctionite/Core.lua#L335) |
+| `Auctionite.Name` | see the source | [375](../../Auctionite/Core.lua#L375) |
+| `Auctionite.Version` | see the source | [376](../../Auctionite/Core.lua#L376) |
+| `Auctionite.ModulePrefix` | see the source | [377](../../Auctionite/Core.lua#L377) |
+| `Auctionite.ModuleField` | see the source | [378](../../Auctionite/Core.lua#L378) |
+| `Auctionite.LoadOnField` | see the source | [379](../../Auctionite/Core.lua#L379) |
+| `Auctionite.CommandField` | see the source | [380](../../Auctionite/Core.lua#L380) |
+| `Auctionite.MessageField` | see the source | [381](../../Auctionite/Core.lua#L381) |
+| `Auctionite.Defaults` | see the source | [385](../../Auctionite/Core.lua#L385) |
+| `Auctionite.Migrations` | see the source | [392](../../Auctionite/Core.lua#L392) |
+| `Auctionite.Messages` | see the source | [492](../../Auctionite/Core.lua#L492) |
+| `Auctionite.State` | see the source | [590](../../Auctionite/Core.lua#L590) |
+| `Auctionite.Module` | see the source | [637](../../Auctionite/Core.lua#L637) |
+| `Auctionite.ComponentOrder` | see the source | [638](../../Auctionite/Core.lua#L638) |
+| `Auctionite.Available` | see the source | [639](../../Auctionite/Core.lua#L639) |
+| `SlashCmdList.AUCTIONITE` | see the source | [1639](../../Auctionite/Core.lua#L1639) |
 
 ## Frames/ConfigPanel.xml
 
@@ -1122,6 +1146,12 @@ Defines while it runs:
 
 ## Config.lua
 
+### Classes
+
+#### Class `Auctionite`
+
+[Config.lua:1](../../Auctionite/Config.lua#L1)
+
 - **Messages handled:** `Initialized`, `ConfigChanged`.
 - **Messages sent:** `ConfigChanged`.
 
@@ -1129,22 +1159,22 @@ Defines while it runs:
 
 #### `Auctionite:CreateSettingsPage()`
 
-[Config.lua:50](../../Auctionite/Config.lua#L50)
+[Config.lua:51](../../Auctionite/Config.lua#L51)
 
 WARN: runs on the core's Initialized event; clients without the Settings API get no page,  
 and /nite config still works there.
 
 #### `Auctionite:RefreshSettingsPage()`
 
-[Config.lua:75](../../Auctionite/Config.lua#L75)
+[Config.lua:76](../../Auctionite/Config.lua#L76)
 
 #### `Auctionite:OpenSettings()`
 
-[Config.lua:83](../../Auctionite/Config.lua#L83)
+[Config.lua:84](../../Auctionite/Config.lua#L84)
 
 #### `Auctionite:RegisterEnumOption(path, enumName)`
 
-[Config.lua:103](../../Auctionite/Config.lua#L103)
+[Config.lua:104](../../Auctionite/Config.lua#L104)
 
 | Parameter | Type | Description |
 |---|---|---|
@@ -1153,7 +1183,7 @@ and /nite config still works there.
 
 #### `Auctionite:SetConfig(path, value)`
 
-[Config.lua:217](../../Auctionite/Config.lua#L217)
+[Config.lua:218](../../Auctionite/Config.lua#L218)
 
 | Parameter | Type | Description |
 |---|---|---|
@@ -1171,7 +1201,7 @@ Returns ok, reason (a toggle can fail on a missing dependency).
 
 #### `Auctionite:RunConfigCommand(arg)`
 
-[Config.lua:249](../../Auctionite/Config.lua#L249)
+[Config.lua:250](../../Auctionite/Config.lua#L250)
 
 | Parameter | Type | Description |
 |---|---|---|
@@ -1181,4 +1211,4 @@ Returns ok, reason (a toggle can fail on a missing dependency).
 
 | Field | Value | Line |
 |---|---|---|
-| `Auctionite.EnumOptions` | see the source | [96](../../Auctionite/Config.lua#L96) |
+| `Auctionite.EnumOptions` | see the source | [97](../../Auctionite/Config.lua#L97) |
