@@ -1,14 +1,14 @@
 #!/usr/bin/env bash
-# Renders docs/images/icon.svg to Auctionite/Icon.tga, the toc IconTexture, and one variant per module with its
-# symbol from docs/images/symbols.svg in the bottom right quarter (<Module>/Icon.tga). WoW loads only power-of-two
+# Renders tools/icons/icon.svg to Auctionite/Icon.tga, the toc IconTexture, and one variant per module with its
+# symbol from tools/icons/symbols.svg in the bottom right quarter (<Module>/Icon.tga). WoW loads only power-of-two
 # TGA sizes, so each icon is 256x256, 32-bit with alpha for the rounded corners, uncompressed. Auctionite/Icon.png
 # is the same core icon as a lossless PNG, for use outside the game.
 # Needs rsvg-convert (librsvg) and ImageMagick 7.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-icon="$ROOT/docs/images/icon.svg"
-symbols="$ROOT/docs/images/symbols.svg"
+icon="$ROOT/tools/icons/icon.svg"
+symbols="$ROOT/tools/icons/symbols.svg"
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
 
