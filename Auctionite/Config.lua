@@ -218,7 +218,7 @@ end
 function nite:SetConfig(path, value)
    local component = EnabledComponent(path, false)
    if component then
-      assert(type(value) == "boolean", "Auctionite: SetConfig: " .. path .. " expects a boolean")
+      self:Assert(type(value) == "boolean", "SetConfig", "%s expects a boolean", path)
       -- WARN: a skipped component has no config table; EnableComponent returns why.
       local old = component.config and component.config.Enabled
       local ok, reason
@@ -231,13 +231,12 @@ function nite:SetConfig(path, value)
       return ok, reason
    end
    local parent, key, canonical = Resolve(path, false)
-   assert(parent, "Auctionite: SetConfig: unknown config path '" .. tostring(path) .. "'")
+   self:Assert(parent, "SetConfig", "unknown config path '%s'", path)
    local old = parent[key]
-   assert(type(old) ~= "table", "Auctionite: SetConfig: " .. canonical .. " is a table; set one of its keys")
-   assert(type(value) == type(old), "Auctionite: SetConfig: " .. canonical .. " expects a " .. type(old))
+   self:Assert(type(old) ~= "table", "SetConfig", "%s is a table; set one of its keys", canonical)
+   self:Assert(type(value) == type(old), "SetConfig", "%s expects a %s", canonical, type(old))
    local enum = EnumFor(canonical)
-   assert(not enum or self:IsEnumValue(enum, value),
-      "Auctionite: SetConfig: " .. canonical .. " expects an enum value")
+   self:Assert(not enum or self:IsEnumValue(enum, value), "SetConfig", "%s expects an enum value", canonical)
    if old == value then return true end
    parent[key] = value
    local owner = self:GetComponent(canonical:match("^([^%.]+%.[^%.]+)%.") or "")

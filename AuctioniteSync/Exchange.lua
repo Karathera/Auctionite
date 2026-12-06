@@ -159,7 +159,7 @@ end
 ---@param text string a format string
 ---@param ... any
 local function Log(text, ...)
-   nite:Debug("Sync: " .. text:format(...))
+   Exchange:Debug(text:format(...))
 end
 
 ---@param scanner string
@@ -1030,12 +1030,12 @@ end
 ---------------------------------------------------------------------------
 
 function Exchange:PrintStatus()
-   if not self.isEnabled then return nite:Print("Sync is off (/nite sync on)") end
+   if not self.isEnabled then return self:Print("off (/nite sync on)") end
    local scans, heard = #self:ScanData():GetScans(self.houseKey, self:WindowStart()), 0
    for _ in pairs(self.heard) do heard = heard + 1 end
-   nite:Print("Sync on - house", self.houseKey or "?", "- scans held", scans, "- scans heard from scanners", heard)
-   nite:Print("Queued", #self.control, "control,", #self.data, "scan transfers")
-   nite:Print("Sent", self.stats.Sent, "messages - received", self.stats.Received, "points, stored",
+   self:Print("on - house", self.houseKey or "?", "- scans held", scans, "- scans heard from scanners", heard)
+   self:Print("queued", #self.control, "control,", #self.data, "scan transfers")
+   self:Print("sent", self.stats.Sent, "messages - received", self.stats.Received, "points, stored",
       self.stats.Merged, "- rejected copies", self.stats.Rejected)
 end
 
@@ -1043,7 +1043,7 @@ end
 nite:RegisterCommand("sync", function(arg)
    arg = (arg or ""):lower()
    if arg == "now" then
-      if not Exchange:Announce() then nite:Print("Sync: off, or not in a guild or group.") end
+      if not Exchange:Announce() then Exchange:Print("off, or not in a guild or group.") end
    elseif arg == "on" or arg == "off" then
       local ok, reason
       if arg == "on" then
@@ -1051,7 +1051,7 @@ nite:RegisterCommand("sync", function(arg)
       else
          ok, reason = nite:DisableComponent(Exchange)
       end
-      nite:Print("Sync", ok and arg or tostring(reason))
+      Exchange:Print(ok and arg or tostring(reason))
    else
       Exchange:PrintStatus()
    end

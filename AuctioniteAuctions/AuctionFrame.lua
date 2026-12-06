@@ -342,8 +342,8 @@ end
 ---@param owner Auctionite.Component the component that owns the panel
 ---@return Frame # the panel, built once per builder
 function AuctionFrame:OnTabInit(key, builder, owner)
-   local container = assert(self.tabs[key], "Auctionite: unknown tab '" .. tostring(key) .. "'")
-   assert(type(owner) == "table" and owner.OwnFrame, "Auctionite: OnTabInit needs the owning component")
+   local container = self:Assert(self.tabs[key], "unknown tab '%s'", key)
+   self:Assert(type(owner) == "table" and owner.OwnFrame, "OnTabInit needs the owning component")
    container.panels = container.panels or {}
    if container.panels[builder] then return container.panels[builder] end
    local panel = owner:OwnFrame(CreateFrame("Frame", nil, container))
@@ -360,6 +360,7 @@ nite:RegisterCommand("layout", function(arg)
       AuctionFrame:SetLayout(side, tonumber(pixels))
    else
       local layout = AuctionFrame.config.Layout
-      nite:Print(("left=%d right=%d top=%d bottom=%d"):format(layout.Left, layout.Right, layout.Top, layout.Bottom))
+      AuctionFrame:Print(("left=%d right=%d top=%d bottom=%d"):format(layout.Left, layout.Right, layout.Top,
+         layout.Bottom))
    end
 end, "layout <left|right|top|bottom> <pixels>", AuctionFrame)

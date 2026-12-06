@@ -35,8 +35,8 @@ end
 
 nite:RegisterCommand("state", function()
    local ah = AuctionFrame:GetBlizzardFrame()
-   if not ah then return nite:Print("AuctionHouseFrame not attached yet") end
-   nite:Print("active tab:", tostring(AuctionFrame:GetActiveTab()),
+   if not ah then return Debug:Print("AuctionHouseFrame not attached yet") end
+   Debug:Print("active tab:", tostring(AuctionFrame:GetActiveTab()),
       "| Blizzard tab:", tostring(PanelTemplates_GetSelectedTab(ah)),
       "| AH open:", tostring(AH:IsOpen()))
 end, "print attach and tab state", Debug)
@@ -79,9 +79,9 @@ function Debug:FinishDump()
    end
    local db = self:GetDumpDB()
    db.Dumps[#db.Dumps + 1] = record
-   nite:Print("dump", #db.Dumps, "saved:", record.Total, "auctions,", record.NoLink,
+   Debug:Print("dump", #db.Dumps, "saved:", record.Total, "auctions,", record.NoLink,
       "without a link; /reload or log out to write the file")
-   nite:Print(string.format("dump: wait %.1f s, %d events over %.1f s, read %.1f s in %d frames, peak frame %.0f ms%s",
+   Debug:Print(string.format("dump: wait %.1f s, %d events over %.1f s, read %.1f s in %d frames, peak frame %.0f ms%s",
       perf.WaitMs / 1000, record.Events, perf.EventsMs / 1000, perf.ReadMs / 1000, perf.Frames, perf.PeakFrameMs,
       perf.MemoryKB and string.format(", AuctioniteAuctions memory %.1f MB", perf.MemoryKB / 1024) or ""))
 end
@@ -131,16 +131,16 @@ function Debug:OnReplicateListUpdate()
 end
 
 function Debug:StartDump()
-   if self.dump then return nite:Print("a dump is already running") end
-   if not AH:IsOpen() then return nite:Print("open the Auction House first") end
+   if self.dump then return Debug:Print("a dump is already running") end
+   if not AH:IsOpen() then return Debug:Print("open the Auction House first") end
    local dump = { Events = 0, WaitTimer = nite:StartTimer("Auctions.Debug.Dump.Wait") }
    self.dump = dump
    AH:ReplicateItems()
-   nite:Print("dump requested; keep the Auction House open")
+   Debug:Print("dump requested; keep the Auction House open")
    self:After(GIVE_UP, function()
       if self.dump == dump and dump.Events == 0 then
          self.dump = nil
-         nite:Print("dump: no data after", GIVE_UP, "s; ReplicateItems may be throttled or unsupported here")
+         Debug:Print("dump: no data after", GIVE_UP, "s; ReplicateItems may be throttled or unsupported here")
       end
    end)
 end
@@ -159,13 +159,13 @@ nite:RegisterCommand("dump", function(arg)
    arg = (arg or ""):lower()
    if arg == "clear" then
       Debug:GetDumpDB().Dumps = {}
-      return nite:Print("dumps cleared")
+      return Debug:Print("dumps cleared")
    elseif arg == "list" then
       local dumps = Debug:GetDumpDB().Dumps
       for i, d in ipairs(dumps) do
-         nite:Print(i, d.House, date("%Y-%m-%d %H:%M", d.Time), d.Total, "auctions")
+         Debug:Print(i, d.House, date("%Y-%m-%d %H:%M", d.Time), d.Total, "auctions")
       end
-      return nite:Print(#dumps, "dumps")
+      return Debug:Print(#dumps, "dumps")
    end
    Debug:StartDump()
 end, "save every auction of the open house to AuctioniteDebugDB (dump list, dump clear)", Debug)

@@ -22,7 +22,7 @@ end
 ---@param name string
 ---@param constructor fun(parent: Frame?, opts: table): Auctionite.Widget
 function W:Register(name, constructor)
-   assert(type(name) == "string" and type(constructor) == "function", "Register(name, constructor)")
+   self:Assert(type(name) == "string" and type(constructor) == "function", "Register expects (name, constructor)")
    if not self.registry[name] then table.insert(self.order, name) end
    self.registry[name] = constructor
 end
@@ -33,7 +33,7 @@ end
 ---@return Auctionite.Widget
 function W:Create(name, parent, opts)
    local constructor = self.registry[name]
-   if not constructor then error("Auctionite: unknown widget '" .. tostring(name) .. "'", 2) end
+   self:Assert(constructor, "unknown widget '%s'", name)
    local widget = constructor(parent, opts or {})
    widget.widgetType = name
    return widget
@@ -250,7 +250,8 @@ W:Register("ItemButton", function(parent, opts)
    ---@param itemKey ItemKey
    ---@param count number?
    function frame:SetItemKey(itemKey, count)
-      local AH = assert(nite.Module.Auctions and nite.Module.Auctions.AH, "Auctionite: SetItemKey needs AuctioniteAuctions (/nite load Auctions)")
+      local AH = W:Assert(nite.Module.Auctions and nite.Module.Auctions.AH,
+         "SetItemKey needs AuctioniteAuctions (/nite load Auctions)")
       self:Reset()
       self.itemKey = itemKey
       local info = AH:GetItemKeyInfo(itemKey)

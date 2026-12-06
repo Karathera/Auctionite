@@ -36,11 +36,16 @@ _G.Auctionite = { Enums = enum, Module = {}, Util = { NextFrameName = function(p
    AddEnums = function(self, e) for k, v in pairs(e) do self.Enums[k] = v end end,
    RegisterModule = function(self, addon)
       local m = { name = addon:sub(11) }
-      function m:NewComponent(n, opts) local c = { name = n, config = opts.defaults } self[n] = c return c end
+      function m:NewComponent(n, opts)
+         local c = { name = n, config = opts.defaults, fullName = m.name .. "." .. n }
+         function c:Assert(cond, fmt, ...) if not cond then error(fmt:format(...), 2) end return cond end
+         function c:Error(...) print("ERROR", ...) end
+         self[n] = c
+         return c
+      end
       self.Module[m.name] = m
       return m
-   end,
-   Error = function(self, ...) print("ERROR", ...) end }
+   end }
 assert(loadfile(root .. "AuctioniteCharts/Chart.lua"))("AuctioniteCharts", ns)
 local Charts = Auctionite.Module.Charts.Chart
 

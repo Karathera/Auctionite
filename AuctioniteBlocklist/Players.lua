@@ -79,7 +79,7 @@ function Players:PurgeBlocked()
       removed = removed + scanData:DropScanner(scanner)
       count = count + 1
    end
-   nite:Print(("Blocklist: deleted %d price points from %d ignored or blocked players."):format(removed, count))
+   Players:Print(("deleted %d price points from %d ignored or blocked players."):format(removed, count))
    return removed
 end
 

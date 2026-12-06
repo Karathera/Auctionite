@@ -97,7 +97,7 @@ end
 function ChartMixin:ApplyFont()
    local size = self.fontSize
    if not self.Text:SetFont(Chart.FontPath, size, "") then
-      nite:Error("AuctioniteCharts: could not load font", Chart.FontPath)
+      Chart:Error("could not load font", Chart.FontPath)
    end
    self.Measure:SetFont(Chart.FontPath, size, "")
    self.Text:SetSpacing(0)
@@ -215,7 +215,7 @@ end
 
 ---@param style integer Enums.ChartStyle
 function ChartMixin:SetStyle(style)
-   assert(StyleMethods[style], "AuctioniteCharts: invalid ChartStyle " .. tostring(style))
+   Chart:Assert(StyleMethods[style], "invalid ChartStyle %s", style)
    self.style = style
    self:Draw()
 end

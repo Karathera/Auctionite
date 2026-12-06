@@ -278,7 +278,9 @@ assert(retailModule.ModernAPI ~= nil and retailModule.AuctionFrame.unsupported =
 local _, era = backendFor("Era", 2)
 assert(era.AuctionFrame.unsupported == NEEDS_MODERN and era.Tabs.unsupported, "no overlay on the legacy backend")
 local ok, err = pcall(era.AH.IsReady, era.AH)
-assert(not ok and err:find("legacy Auction House backend", 1, true), "wrappers refuse on Legacy")
+local legacyText = "Auctionite Auctions.AH: the Legacy backend is not implemented yet"
+   .. " (AH:IsThrottledMessageSystemReady)"
+assert(not ok and err:find(legacyText, 1, true), "wrappers refuse on Legacy")
 
 -- /nite dump: every auction of the open house via ReplicateItems, read in batches, no player names kept
 local CAH = env.C_AuctionHouse

@@ -28,6 +28,44 @@ Auctionite = {}
 ---@class Auctionite
 local nite = Auctionite
 
+-- INFO: every message starts "<addon> <source>: ", the source naming who speaks: a module in chat
+-- (Auctionite Sync: ...), a component or core function in developer errors (Auctionite Sync.Exchange: ...).
+---@param source string?
+---@return string
+local function Prefix(source)
+   return source and (addonName .. " " .. source) or addonName
+end
+
+-- WARN: error level 4 counts Raise, Assert or Fail, the function holding that call, and its caller: the caller
+-- is blamed, the usual place of a wrong argument. Callers of Raise must stay one call deep. The message is
+-- formatted only on failure; arguments go through tostring, since Lua 5.1's %s refuses nil.
+---@param source string the component or core function the error belongs to
+---@param fmt string a string.format pattern
+---@param ... any
+local function Raise(source, fmt, ...)
+   local args = { ... }
+   for i = 1, select("#", ...) do args[i] = tostring(args[i]) end
+   error(Prefix(source) .. ": " .. fmt:format(unpack(args, 1, select("#", ...))), 4)
+end
+
+---@generic T
+---@param cond T
+---@param source string the component or core function the error belongs to
+---@param fmt string a string.format pattern
+---@param ... any
+---@return T # cond
+function nite:Assert(cond, source, fmt, ...)
+   if not cond then Raise(source, fmt, ...) end
+   return cond
+end
+
+---@param source string the component or core function the error belongs to
+---@param fmt string a string.format pattern
+---@param ... any
+function nite:Fail(source, fmt, ...)
+   Raise(source, fmt, ...)
+end
+
 local Enums = {
    LogLevel = {
       Debug   = 1,
@@ -66,7 +104,7 @@ nite.Enums = {}
 ---@param enums table<string, table<string, integer>> enum name to enum
 function nite:AddEnums(enums)
    for name, enum in pairs(enums) do
-      assert(self.Enums[name] == nil or self.Enums[name] == enum, "Auctionite: enum '" .. name .. "' already exists")
+      self:Assert(self.Enums[name] == nil or self.Enums[name] == enum, "AddEnums", "enum '%s' already exists", name)
       self.Enums[name] = enum
    end
 end
@@ -293,11 +331,15 @@ local safecall = nite.SafeCall
 -- Logging
 ---------------------------------------------------------------------------
 
-local CHAT_PREFIX = "|cff33ccffAuctionite|r: "
+---@param source string?
+---@param ... any
+local function Say(source, ...)
+   print("|cff33ccff" .. Prefix(source) .. "|r: " .. strjoin(" ", tostringall(...)))
+end
 
 ---@param ... any
 function nite:Print(...)
-   print(CHAT_PREFIX .. strjoin(" ", tostringall(...)))
+   Say(nil, ...)
 end
 
 ---@return boolean
@@ -310,10 +352,17 @@ end
 ---@param level integer Enums.LogLevel
 ---@param ... any
 function nite:Log(level, ...)
+   self:LogFrom(nil, level, ...)
+end
+
+---@param source string? nil for the core
+---@param level integer Enums.LogLevel
+---@param ... any
+function nite:LogFrom(source, level, ...)
    local config = self.Config and self.Config[addonName]
    local threshold = self:IsDebug() and Enums.LogLevel.Debug or (config and config.LogLevel or Enums.LogLevel.Info)
    if level < threshold then return end
-   self:Print("[" .. (self:GetEnumKey(Enums.LogLevel, level) or "?") .. "]", ...)
+   Say(source, "[" .. (self:GetEnumKey(Enums.LogLevel, level) or "?") .. "]", ...)
 end
 
 ---@param ... any
@@ -542,7 +591,7 @@ end
 ---@param owner any passed to fn as its first argument
 ---@return boolean # false when this client lacks the event
 function nite:RegisterEvent(event, fn, owner)
-   assert(type(event) == "string" and type(fn) == "function", "RegisterEvent(event, fn [, owner])")
+   nite:Assert(type(event) == "string" and type(fn) == "function", "RegisterEvent", "expects (event, fn [, owner])")
    AddHandler(events, event, fn, owner)
    if knownEvents[event] == nil then
       knownEvents[event] = pcall(eventFrame.RegisterEvent, eventFrame, event) and true or false
@@ -559,8 +608,8 @@ end
 ---@param name string
 ---@param method string
 local function AssertMessage(name, method)
-   assert(type(name) == "string" and nite.Messages[name], "Auctionite: " .. method .. ": message '"
-      .. tostring(name) .. "' is not declared (## " .. nite.MessageField .. " in the sending module's toc)")
+   nite:Assert(type(name) == "string" and nite.Messages[name], method,
+      "message '%s' is not declared (## %s in the sending module's toc)", name, nite.MessageField)
 end
 
 ---@param name string
@@ -568,7 +617,7 @@ end
 ---@param owner any passed to fn as its first argument
 function nite:RegisterMessage(name, fn, owner)
    AssertMessage(name, "RegisterMessage")
-   assert(type(fn) == "function", "RegisterMessage(name, fn [, owner])")
+   nite:Assert(type(fn) == "function", "RegisterMessage", "expects (name, fn [, owner])")
    AddHandler(messages, name, fn, owner)
 end
 
@@ -624,7 +673,7 @@ end
 ---@return boolean # false when the value is unchanged
 function nite:SetState(path, value)
    local parent, key = StateParent(path, true)
-   assert(key, "Auctionite: empty state path")
+   nite:Assert(key, "SetState", "empty state path")
    local old = parent[key]
    if old == value then return false end
    parent[key] = value
@@ -680,6 +729,25 @@ local ModuleMethods = {}
 ---@field reportedBroken string? the broken reason last reported
 local ComponentMethods = {}
 
+---@generic T
+---@param cond T
+---@param fmt string a string.format pattern
+---@param ... any
+---@return T # cond
+function ComponentMethods:Assert(cond, fmt, ...)
+   if not cond then Raise(self.fullName, fmt, ...) end
+   return cond
+end
+
+---@param ... any
+function ComponentMethods:Print(...) Say(self.module.name, ...) end
+---@param ... any
+function ComponentMethods:Debug(...) nite:LogFrom(self.module.name, Enums.LogLevel.Debug, ...) end
+---@param ... any
+function ComponentMethods:Warn(...) nite:LogFrom(self.module.name, Enums.LogLevel.Warning, ...) end
+---@param ... any
+function ComponentMethods:Error(...) nite:LogFrom(self.module.name, Enums.LogLevel.Error, ...) end
+
 ---@param name any
 ---@return boolean
 function nite:IsModuleName(name)
@@ -705,10 +773,10 @@ end
 ---@param opts { description: string? }?
 ---@return Auctionite.Module
 function nite:RegisterModule(addon, opts)
-   assert(self:IsModuleAddOn(addon), "Auctionite: '" .. tostring(addon)
-      .. "' is not an Auctionite module (needs the Auctionite name prefix and ## " .. self.ModuleField .. ": 1)")
+   self:Assert(self:IsModuleAddOn(addon), "RegisterModule",
+      "'%s' is not a module (needs the %s name prefix and ## %s: 1)", addon, self.ModulePrefix, self.ModuleField)
    local name = self:ModuleNameOf(addon)
-   assert(not self.Module[name], "Auctionite: module '" .. name .. "' is already registered")
+   self:Assert(not self.Module[name], "RegisterModule", "module '%s' is already registered", name)
    opts = opts or {}
    local module = {
       name        = name,
@@ -761,23 +829,23 @@ end
 ---@param opts Auctionite.ComponentOptions?
 ---@return Auctionite.Component
 function ModuleMethods:NewComponent(name, opts)
-   assert(type(name) == "string" and self[name] == nil,
-      "Auctionite: component name '" .. tostring(name) .. "' is taken in module " .. self.name)
+   nite:Assert(type(name) == "string" and self[name] == nil, self.name,
+      "component name '%s' is taken in module %s", name, self.name)
    opts = opts or {}
-   local where = "Auctionite: component " .. self.name .. "." .. name
+   local where = self.name .. "." .. name
    for key in pairs(opts) do
-      assert(COMPONENT_OPTIONS[key], where .. " has unknown option '" .. tostring(key) .. "'")
+      nite:Assert(COMPONENT_OPTIONS[key], where, "unknown component option '%s'", key)
    end
-   assert(opts.enabledByDefault ~= false or opts.toggleable, where .. ": enabledByDefault = false needs toggleable")
-   assert(opts.defaults == nil or opts.defaults.Enabled == nil, where .. ": Enabled is reserved in defaults")
+   nite:Assert(opts.enabledByDefault ~= false or opts.toggleable, where, "enabledByDefault = false needs toggleable")
+   nite:Assert(opts.defaults == nil or opts.defaults.Enabled == nil, where, "Enabled is reserved in defaults")
    local unsupportedReason
-   assert(opts.requires == nil or type(opts.requires) == "table", where .. ": requires must be a list of global names")
+   nite:Assert(opts.requires == nil or type(opts.requires) == "table", where, "requires must be a list of global names")
    for _, path in ipairs(opts.requires or {}) do
-      assert(type(path) == "string", where .. ": requires must be a list of global names")
+      nite:Assert(type(path) == "string", where, "requires must be a list of global names")
       if not unsupportedReason and FindGlobal(path) == nil then unsupportedReason = "needs " .. path end
    end
    -- WARN: called once, like requires: what it reads must be settled when the component is created.
-   assert(opts.supported == nil or type(opts.supported) == "function", where .. ": supported must be a function")
+   nite:Assert(opts.supported == nil or type(opts.supported) == "function", where, "supported must be a function")
    if opts.supported and not unsupportedReason then
       local ok, reason = opts.supported()
       if not ok then unsupportedReason = reason or "not supported on this client" end
@@ -818,8 +886,8 @@ end
 ---@param component Auctionite.Component
 ---@param method string
 local function AssertEnabled(component, method)
-   assert(component.isEnabled, "Auctionite: " .. component.fullName .. ":" .. method
-      .. " needs the component enabled (call it from OnEnable)")
+   nite:Assert(component.isEnabled, component.fullName, "%s needs the component enabled (call it from OnEnable)",
+      method)
 end
 
 ---@param event string
@@ -955,8 +1023,8 @@ end
 ---@param method string
 ---@param fn fun(self: Auctionite.Component, ...: any)
 function ComponentMethods:Hook(object, method, fn)
-   assert(type(object) == "table" and type(object[method]) == "function",
-      "Auctionite: " .. self.fullName .. ":Hook needs an object and the name of one of its methods")
+   self:Assert(type(object) == "table" and type(object[method]) == "function",
+      "Hook needs an object and the name of one of its methods")
    InstallHook(self, "method:", object, method, fn, hooksecurefunc)
 end
 
@@ -1390,7 +1458,7 @@ local commands = {}
 ---@param owner Auctionite.Component|Auctionite.Module?
 function nite:RegisterCommand(name, handler, help, owner)
    name = name:lower()
-   assert(not commands[name], "Auctionite: command '" .. name .. "' is already registered")
+   nite:Assert(not commands[name], "RegisterCommand", "command '%s' is already registered", name)
    commands[name] = { handler = handler, help = help or name, owner = owner }
 end
 

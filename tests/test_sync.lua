@@ -115,8 +115,8 @@ assert(next(B.Auctionite.Perf) == nil, "no timings recorded outside debug mode")
 local function Logged(env, text, anywhere)
    local n = 0
    for _, line in ipairs(env.printed) do
-      local start = line:find("[Debug] Sync: ", 1, true)
-      if start and line:find(anywhere and text or "[Debug] Sync: " .. text, start, true) then n = n + 1 end
+      local start = line:find("Auctionite Sync|r: [Debug] ", 1, true)
+      if start and line:find(anywhere and text or "Auctionite Sync|r: [Debug] " .. text, start, true) then n = n + 1 end
    end
    return n
 end

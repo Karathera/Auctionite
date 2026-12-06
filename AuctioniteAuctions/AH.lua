@@ -47,7 +47,7 @@ end
 local function call(name, ...)
    local api = Auctions.ModernAPI
    if not api then
-      error("Auctionite: the legacy Auction House backend is not implemented yet (AH:" .. name .. ")", 2)
+      return nite:Fail("Auctions.AH", "the Legacy backend is not implemented yet (AH:%s)", name)
    end
    return api[name](...)
 end
@@ -74,7 +74,7 @@ function AH:OnInitialize()
    end)
    nite:RegisterEvent("AUCTION_HOUSE_CLOSED", function() self:SetState("IsOpen", false) end)
    if not Auctions:IsBackend(nite.Enums.Backend.Modern) then
-      nite:Warn("AuctioniteAuctions: this client has the legacy Auction House; AH wrappers are not available yet")
+      self:Warn("this client has the Legacy Auction House; AH wrappers are not available yet")
    end
 end
 

@@ -408,5 +408,48 @@ env.SlashCmdList.AUCTIONITE("disable Lib")
 env.SlashCmdList.AUCTIONITE("enable Lib")
 assert(not Lib.panel:IsShown(), "a frame the component hid stays hidden")
 
+-- error and chat helpers: one "Auctionite <source>: " prefix, formatted only on failure, blaming the caller
+local function Raised(fn)
+   local ok, err = pcall(fn)
+   assert(not ok, "expected an error")
+   return err
+end
+assert(Raised(function() nite:Fail("Src", "got %s and %s", nil, 3) end) == "Auctionite Src: got nil and 3",
+   "Fail formats nil args through tostring")
+assert(Raised(function() nite:Fail(nil, "plain") end) == "Auctionite: plain", "no source, addon name alone")
+assert(nite:Assert(7, "Src", "%d", "not a number") == 7, "a passing Assert returns cond without formatting")
+assert(Test.Base:Assert("v", "%d", "not a number") == "v", "a passing component Assert skips formatting too")
+local setLine
+local setErr = Raised(function()
+   setLine = debug.getinfo(1, "l").currentline + 1
+   nite:SetConfig("Test.Base.Mode", "B")
+end)
+assert(setErr:find("test_core.lua:" .. setLine .. ": Auctionite SetConfig: ", 1, true),
+   "blames the caller of SetConfig: " .. setErr)
+local baseLine
+local baseErr = Raised(function()
+   local function Check() Test.Base:Assert(false, "bad %s", "x") end
+   baseLine = debug.getinfo(1, "l").currentline + 1
+   Check()
+end)
+assert(baseErr:find("test_core.lua:" .. baseLine .. ": Auctionite Test.Base: bad x", 1, true),
+   "component Assert names the component and blames the caller: " .. baseErr)
+env.printed = {}
+nite:Print("core line")
+Test.Base:Print("module line")
+Test.Base:Warn("careful")
+assert(env.printed[1] == "|cff33ccffAuctionite|r: core line", tostring(env.printed[1]))
+assert(env.printed[2] == "|cff33ccffAuctionite Test|r: module line",
+   "chat names the module: " .. tostring(env.printed[2]))
+assert(env.printed[3] == "|cff33ccffAuctionite Test|r: [Warning] careful", tostring(env.printed[3]))
+local wasDebug = nite:IsDebug()
+nite.Config.Auctionite.Debug = false
+env.printed = {}
+Test.Base:Debug("hidden")
+nite:LogFrom("Src", nite.Enums.LogLevel.Error, "shown")
+assert(#env.printed == 1 and env.printed[1] == "|cff33ccffAuctionite Src|r: [Error] shown",
+   "LogFrom keeps the threshold: " .. table.concat(env.printed, " / "))
+nite.Config.Auctionite.Debug = wasDebug
+
 os.remove(testFile)
 print("core tests passed")

@@ -215,7 +215,7 @@ end
 ScanData.ToB36, ScanData.FromB36 = ToB36, FromB36
 
 -- WARN: the record pattern and DecodeInto spell out the five PointFields for speed; change them together.
-assert(#FIELDS == 5, "ScanData: the packed record format expects five point fields")
+ScanData:Assert(#FIELDS == 5, "the packed record format expects five point fields")
 local RECORD = "([^,;]*),([^,;]*),([^,;]*),([^,;]*),([^,;]*)"
 
 -- WARN: a block is newest first: the first record is the newest packed point as it is, each later record the
@@ -470,7 +470,7 @@ end
 ---@param point Auctionite.ScanPoint
 ---@return boolean # the point is stored
 function ScanData:AddLocal(houseKey, itemKey, point)
-   assert(IsPoint(point), "AddLocal: point needs a number in every field of ScanData.PointFields")
+   self:Assert(IsPoint(point), "AddLocal: point needs a number in every field of PointFields")
    local house, key = self:Get(houseKey)
    local series = house.Local[itemKey] or NewSeries()
    if not self:Store(series, point) then return false end

@@ -1,5 +1,6 @@
 # Written by tools/check-luals.sh accept: lua-language-server warnings reviewed and kept.
 # file<TAB>diagnostic<TAB>source line
+Auctionite/Config.lua	need-check-nil	local old = parent[key]
 Auctionite/Config.lua	need-check-nil	local owner = self:GetComponent(canonical:match("^([^%.]+%.[^%.]+)%.") or "")
 Auctionite/Config.lua	need-check-nil	parent[key] = value
 Auctionite/Config.lua	param-type-mismatch	if rest == "" then return self:Print(path .. " = " .. FormatValue(path, current)) end
@@ -9,6 +10,7 @@ Auctionite/Config.lua	param-type-mismatch	local value = ParseValue(path, current
 Auctionite/Config.lua	param-type-mismatch	self:Print(path .. " = " .. FormatValue(path, value))
 Auctionite/Core.lua	cast-local-type	if type(component) == "string" then component = self:FindComponent(component) end
 Auctionite/Core.lua	need-check-nil	local old = parent[key]
+Auctionite/Core.lua	need-check-nil	parent[key] = value
 AuctioniteAuctions/AuctionFrame.lua	need-check-nil	for _, name in ipairs(names) do self:HookScript(ah[name], "OnShow", HideIfHiding) end
 AuctioniteAuctions/AuctionFrame.lua	need-check-nil	if ah[name]:IsShown() then ah[name]:Hide() end
 AuctioniteAuctions/AuctionFrame.lua	param-type-mismatch	AuctionFrame:SetLayout(side, tonumber(pixels))
