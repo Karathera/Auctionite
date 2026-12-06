@@ -58,17 +58,17 @@ The MoP Classic Interface number is not verified against a client.
 
 ## Testing
 
-Functional tests, run by hand in each client with the steps logged. ✓ passed in game, – not tested.
+Functional tests, run by hand in each client with the steps logged. $\color{#009E73}{\checkmark}$ passed in game, – implemented but not tested, $\color{#D55E00}{\times}$ not available on that client.
 
 | Client | Detection | Houses | Items | Overlay | Packing | Hashing | Ignore | Blocklist | Icons | Sync |
 |---|:-:|:-:|:-:|:-:|:-:|:-:|:-:|:-:|:-:|:-:|
-| Retail | ✓ | ✓ | – | – | – | – | ✓ | – | ✓ | – |
-| WoW Forever | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | – | – |
-| TBC Anniversary | ✓ | ✓ | ✓ | – | – | – | ✓ | – | – | – |
-| MoP Classic | ✓ | – | – | – | – | – | – | – | – | – |
-| Classic Era | ✓ | – | – | – | – | – | – | – | – | – |
+| Retail | $\color{#009E73}{\checkmark}$ | $\color{#009E73}{\checkmark}$ | – | – | – | – | $\color{#009E73}{\checkmark}$ | – | $\color{#009E73}{\checkmark}$ | – |
+| WoW Forever | $\color{#009E73}{\checkmark}$ | $\color{#009E73}{\checkmark}$ | $\color{#009E73}{\checkmark}$ | $\color{#009E73}{\checkmark}$ | $\color{#009E73}{\checkmark}$ | $\color{#009E73}{\checkmark}$ | $\color{#009E73}{\checkmark}$ | $\color{#009E73}{\checkmark}$ | – | – |
+| TBC Anniversary | $\color{#009E73}{\checkmark}$ | $\color{#009E73}{\checkmark}$ | $\color{#009E73}{\checkmark}$ | $\color{#D55E00}{\times}$ | – | – | $\color{#009E73}{\checkmark}$ | – | – | – |
+| MoP Classic | $\color{#009E73}{\checkmark}$ | – | – | – | – | – | – | – | – | – |
+| Classic Era | $\color{#009E73}{\checkmark}$ | – | – | $\color{#D55E00}{\times}$ | – | – | – | – | – | – |
 
-The Legacy backend (TBC Anniversary, Classic Era) is not written yet, so nothing on it is tested.
+The Legacy backend (TBC Anniversary, Classic Era) is not written yet, so those clients have no overlay.
 
 ## Development
 
