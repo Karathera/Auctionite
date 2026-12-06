@@ -5,6 +5,8 @@ local Auctions = nite.Module.Auctions
 
 -- WARN: the overlay targets Blizzard_AuctionHouseUI, which only Modern-backend clients load. Classic Era and
 -- TBC Anniversary keep Blizzard's legacy AuctionFrame until a Legacy overlay exists.
+-- WARN: the tab containers are empty, so the overlay shows only in debug mode; Blizzard's Auction House works
+-- as usual otherwise. Remove the debug condition once the tabs have content.
 ---@class Auctionite.AuctionFrame : Auctionite.Component
 ---@field frame Frame the overlay
 ---@field blizzard Frame? AuctionHouseFrame once attached
@@ -40,6 +42,9 @@ end
 function AuctionFrame:OnEnable()
    self:RegisterEvent("ADDON_LOADED", function(_, name)
       if name == "Blizzard_AuctionHouseUI" then self:TryAttach() end
+   end)
+   self:RegisterMessage("ConfigChanged", function(_, path)
+      if path == nite.Name .. ".Debug" then self:Refresh() end
    end)
    self:RegisterEvent("AUCTION_HOUSE_SHOW", self.TryAttach)
    self:TryAttach()
@@ -132,9 +137,14 @@ end
 -- Blizzard content
 ---------------------------------------------------------------------------
 
+---@return boolean # attached, enabled and in debug mode
+function AuctionFrame:IsActive()
+   return self.isEnabled and self.blizzard ~= nil and nite:IsDebug()
+end
+
 ---@return boolean
 function AuctionFrame:IsHidingBlizzard()
-   return self.isEnabled and self.blizzard ~= nil and self.config.HideBlizzardContent
+   return self:IsActive() and self.config.HideBlizzardContent
 end
 
 function AuctionFrame:HideBlizzardContent()
@@ -189,8 +199,23 @@ function AuctionFrame:SelectTab(key)
    end
 end
 
+-- WARN: only on the change from active to inactive, so Blizzard's own display mode changes are left alone.
+function AuctionFrame:Deactivate()
+   if not self.frame:IsShown() then return end
+   for key, container in pairs(self.tabs) do
+      if container:IsShown() then
+         container:Hide()
+         nite:SendMessage("TabHidden", key, container)
+      end
+   end
+   self:SetState("ActiveTab", nil)
+   self.frame:Hide()
+   self:RestoreBlizzard()
+end
+
 function AuctionFrame:Refresh()
    if not (self.isEnabled and self.blizzard) then return end
+   if not self:IsActive() then return self:Deactivate() end
    self.frame:Show()
    if self.config.HideBlizzardContent then self:HideBlizzardContent() end
    self:ActivateTab(self:ResolveTab())

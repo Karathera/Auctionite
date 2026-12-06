@@ -28,10 +28,27 @@ function ah:GetDisplayMode() return self.mode end
 function ah:SetDisplayMode(mode) self.mode = mode end
 env.PanelTemplates_GetSelectedTab = function(frame) return frame.selected end
 env.AuctionHouseFrame = ah
+-- the mock ignores the XML hidden="true" of AuctioniteTabContainerTemplate
+for _, container in pairs(AuctionFrame.tabs) do container:Hide() end
+local tabEvents = {}
+nite:RegisterMessage("TabShown", function(key) tabEvents[#tabEvents + 1] = "shown " .. key end)
+nite:RegisterMessage("TabHidden", function(key) tabEvents[#tabEvents + 1] = "hidden " .. key end)
 env.FireEvent("AUCTION_HOUSE_SHOW")
 
-assert(AuctionFrame:GetBlizzardFrame() == ah and AuctionFrame.frame:IsShown(), "attached and shown")
+-- the tabs are empty, so outside debug mode the overlay stays hidden and Blizzard's Auction House works
+assert(AuctionFrame:GetBlizzardFrame() == ah and not AuctionFrame.frame:IsShown(), "attached, hidden outside debug")
+assert(ah.BrowseResultsFrame:IsShown() and nite:GetState("Auctions.AuctionFrame.ActiveTab") == nil, "Blizzard kept")
+ah.BrowseResultsFrame:Hide()
+ah:SetDisplayMode(env.AuctionHouseFrameDisplayMode.Buy)
+assert(not ah.BrowseResultsFrame:IsShown() and not AuctionFrame.frame:IsShown(), "hooks leave Blizzard alone")
+ah.BrowseResultsFrame:Show()
+assert(#tabEvents == 0, "no tab messages outside debug mode")
+
+env.SlashCmdList.AUCTIONITE("enable debug")
+assert(AuctionFrame.frame:IsShown(), "debug mode shows the overlay")
 assert(not ah.BrowseResultsFrame:IsShown(), "Blizzard content hidden")
+assert(table.concat(tabEvents, ",") == "shown buy" and nite:GetState("Auctions.AuctionFrame.ActiveTab") == "buy",
+   "buy tab shown")
 local buyPanel = AuctionFrame.tabs.buy.panels[Tabs.Buy]
 assert(buyPanel and buyPanel:IsShown() and Tabs.frames[buyPanel] ~= nil, "Tabs owns its buy panel")
 
@@ -56,6 +73,18 @@ assert(AuctionFrame.frame:IsShown() and not ah.BrowseResultsFrame:IsShown(), "ov
 assert(Tabs.isEnabled and buyPanel:IsShown(), "Tabs came back with its panel")
 ah.ItemSellFrame:Show()
 assert(not ah.ItemSellFrame:IsShown(), "OnShow hook active again, installed once")
+
+-- debug mode off hides the overlay, sends TabHidden and gives Blizzard's content back
+tabEvents = {}
+env.SlashCmdList.AUCTIONITE("disable debug")
+assert(not AuctionFrame.frame:IsShown() and ah.BrowseResultsFrame:IsShown(), "overlay hidden, Blizzard restored")
+assert(tabEvents[1] == "hidden buy" and #tabEvents == 1, "TabHidden for the open tab")
+assert(nite:GetState("Auctions.AuctionFrame.ActiveTab") == nil, "no active tab")
+ah.ItemSellFrame:Show()
+ah:SetDisplayMode(env.AuctionHouseFrameDisplayMode.Sell)
+assert(ah.ItemSellFrame:IsShown() and not AuctionFrame.frame:IsShown(), "hooks quiet again outside debug")
+env.SlashCmdList.AUCTIONITE("enable AuctionFrame")
+assert(not AuctionFrame.frame:IsShown(), "an enabled AuctionFrame stays hidden outside debug mode")
 
 -- classic gaps: bag count, sample link and item button fall back on clients that lack the newer API
 local AH = Auctions.AH
