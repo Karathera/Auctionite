@@ -61,58 +61,64 @@ Not tested yet: a Sync exchange between two characters, the module icons on Fore
 
 ```mermaid
 flowchart TD
-    Core{{"Auctionite core<br/>LoadAddOn, /nite, settings"}}:::core
-    CFG[("AuctioniteCFG")]:::data
-
-    subgraph Charts["AuctioniteCharts"]
-        Chart["Chart"]:::component
-    end
-    subgraph Frame["AuctioniteFrame"]
-        Widgets["Widgets, Window, Gallery"]:::component
-    end
-    subgraph Auctions["AuctioniteAuctions"]
-        Overlay["AuctionFrame, Tabs"]:::component
-        AH["AH"]:::component
-        ScanData["ScanData"]:::component
-    end
-    subgraph Sync["AuctioniteSync"]
-        Exchange["Exchange"]:::component
-    end
-    subgraph Blocklist["AuctioniteBlocklist"]
-        Players["Players"]:::component
-    end
-
-    Core -->|"AUCTION_HOUSE_SHOW"| Auctions
-    Core -->|"after AuctioniteAuctions"| Exchange
-    Core -->|"PLAYER_LOGIN"| Players
-    Core --->|"dependency, load policy"| Frame
-    Core --->|"load policy"| Charts
-    Core --> CFG
-    Exchange <-->|"scans"| ScanData
-    Exchange -->|"IsBlocked"| Players
-
-    subgraph WoW["WoW client"]
-        AHF[/"AuctionHouseFrame"/]:::api
-        CAH[/"C_AuctionHouse"/]:::api
-        Chat[/"C_ChatInfo.SendAddonMessage<br/>GUILD, PARTY, RAID, WHISPER"/]:::api
-        Ignore[/"C_FriendList.IsIgnored"/]:::api
-    end
-    DB[("AuctioniteDB")]:::data
-
-    Overlay -->|"hooks"| AHF
-    AH -->|"call"| CAH
-    ScanData --> DB
-    Exchange -->|"Send"| Chat
-    Players --> Ignore
-
     subgraph Legend
+        direction TB
         L1{{"core"}}:::core
         L2["component"]:::component
         L3[/"Blizzard API or frame"/]:::api
         L4[("saved variables")]:::data
+        L1 ~~~ L2 ~~~ L3 ~~~ L4
     end
-    Legend ~~~ Exchange
+    subgraph Main[" "]
+        Core{{"Auctionite core<br/>LoadAddOn, /nite, settings"}}:::core
+        CFG[("AuctioniteCFG")]:::data
 
+        subgraph Charts["AuctioniteCharts"]
+            Chart["Chart"]:::component
+        end
+        subgraph Frame["AuctioniteFrame"]
+            Widgets["Widgets, Window, Gallery"]:::component
+        end
+        subgraph Auctions["AuctioniteAuctions"]
+            Overlay["AuctionFrame, Tabs"]:::component
+            AH["AH"]:::component
+            ScanData["ScanData"]:::component
+        end
+        subgraph Sync["AuctioniteSync"]
+            Exchange["Exchange"]:::component
+        end
+        subgraph Blocklist["AuctioniteBlocklist"]
+            Players["Players"]:::component
+        end
+
+        Core -->|"AUCTION_HOUSE_SHOW"| Auctions
+        Core -->|"after AuctioniteAuctions"| Exchange
+        Core -->|"PLAYER_LOGIN"| Players
+        Core -->|"dependency, load policy"| Frame
+        Core -->|"load policy"| Charts
+        Core --> CFG
+        Exchange <-->|"scans"| ScanData
+        Exchange -->|"IsBlocked"| Players
+        Exchange ~~~ Spacer ~~~ Widgets
+        Spacer ~~~ Chart
+        Spacer[" "]:::spacer
+
+        subgraph WoW["WoW client"]
+            AHF[/"AuctionHouseFrame"/]:::api
+            CAH[/"C_AuctionHouse"/]:::api
+            Chat[/"C_ChatInfo.SendAddonMessage<br/>GUILD, PARTY, RAID, WHISPER"/]:::api
+            Ignore[/"C_FriendList.IsIgnored"/]:::api
+        end
+        DB[("AuctioniteDB")]:::data
+
+        Overlay -->|"hooks"| AHF
+        AH -->|"call"| CAH
+        ScanData --> DB
+        Exchange -->|"Send"| Chat
+        Players --> Ignore
+    end
+
+    classDef spacer fill:none,stroke:none,color:transparent
     classDef core fill:#0072B2,stroke:#000,color:#fff
     classDef component fill:#56B4E9,stroke:#000,color:#000
     classDef api fill:#E69F00,stroke:#000,color:#000
@@ -124,6 +130,7 @@ flowchart TD
     style Blocklist fill:none
     style WoW fill:none
     style Legend fill:none
+    style Main fill:none,stroke:none
 ```
 
 Tests are plain Lua 5.1 with a WoW API mock:
