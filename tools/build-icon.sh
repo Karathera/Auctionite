@@ -1,14 +1,14 @@
 #!/usr/bin/env bash
-# Renders tools/icons/icon.svg to Auctionite/Icon.tga, the toc IconTexture, and one variant per module with its
-# symbol from tools/icons/symbols.svg in the bottom right quarter (<Module>/Icon.tga). WoW loads only power-of-two
-# TGA sizes, so each icon is 256x256, 32-bit with alpha for the rounded corners, uncompressed. Auctionite/Icon.png
+# Renders images/icon.svg to Auctionite/Icon.tga, the toc IconTexture, and one variant per module with its
+# symbol from images/symbols.svg in the bottom right quarter (<Module>/Icon.tga). WoW loads only power-of-two
+# TGA sizes, so each icon is 256x256, 32-bit with alpha for the rounded corners, uncompressed. images/Icon.png
 # is the same core icon as a lossless PNG, for use outside the game.
 # Needs rsvg-convert (librsvg) and ImageMagick 7.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-icon="$ROOT/tools/icons/icon.svg"
-symbols="$ROOT/tools/icons/symbols.svg"
+icon="$ROOT/images/icon.svg"
+symbols="$ROOT/images/symbols.svg"
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
 
@@ -16,8 +16,8 @@ to_tga() { magick "$1" -type TrueColorAlpha -compress none "$2"; echo "built $2"
 
 rsvg-convert -w 256 -h 256 "$icon" -o "$tmp/base.png"
 to_tga "$tmp/base.png" "$ROOT/Auctionite/Icon.tga"
-magick "$tmp/base.png" -define png:color-type=6 -define png:bit-depth=8 -strip "$ROOT/Auctionite/Icon.png"
-echo "built $ROOT/Auctionite/Icon.png"
+magick "$tmp/base.png" -define png:color-type=6 -define png:bit-depth=8 -strip "$ROOT/images/Icon.png"
+echo "built $ROOT/images/Icon.png"
 
 # Every module folder (Auctionite<Name>/ with a toc of the same name) needs a symbol with id <name> in symbols.svg.
 for dir in "$ROOT"/Auctionite?*/; do
