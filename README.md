@@ -110,7 +110,6 @@ flowchart TD
         L2["component"]:::component
         L3[/"Blizzard API or frame"/]:::api
         L4[("saved variables")]:::data
-        L1 ~~~ L2 ~~~ L3 ~~~ L4
     end
     Legend ~~~ CFG
 
