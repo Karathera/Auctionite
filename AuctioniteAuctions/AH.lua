@@ -157,7 +157,9 @@ function AH:GetItemHouseKey(itemKey)
    return commodity and self:GetCommodityHouseKey() or self:GetHouseKey()
 end
 function AH:Close() call("CloseAuctionHouse") end
--- WARN: false means a query now would be queued or dropped by the server throttle.
+-- WARN: false means a query now would be queued or dropped by the server throttle. AH has no queue: a caller
+-- checks this before a query and otherwise waits for AUCTION_HOUSE_THROTTLED_SYSTEM_READY, as Blizzard's sell
+-- frame does; Scan yields while the player is querying.
 --- AUCTION_HOUSE_THROTTLED_SYSTEM_READY fires when it turns true.
 ---@return boolean
 function AH:IsReady() return call("IsThrottledMessageSystemReady") end
