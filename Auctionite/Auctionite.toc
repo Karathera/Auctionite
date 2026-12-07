@@ -5,10 +5,11 @@
 ## Author: Karathera
 ## X-Website: https://github.com/Karathera/Auctionite
 ## X-License: MIT
-## Version: 0.6.0
+## Version: 0.6.1
 ## SavedVariables: AuctioniteCFG
 ## IconTexture: Interface\AddOns\Auctionite\Icon
 
 Core.lua
+Modules.lua
 Frames\ConfigPanel.xml
 Config.lua

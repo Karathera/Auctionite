@@ -42,6 +42,9 @@ function H.Bit(signed)
 end
 H.bit = H.Bit(true)
 
+-- The core's Lua files in toc order; test_core.lua checks them against Auctionite.toc.
+H.CoreFiles = { "Auctionite/Core.lua", "Auctionite/Modules.lua", "Auctionite/Config.lua" }
+
 local function deepcopy(t) local r = {} for k, v in pairs(t) do r[k] = type(v) == "table" and deepcopy(v) or v end return r end
 
 -- addons: list of { name=, lod=, enabled=, loadOn= }
@@ -107,7 +110,7 @@ function H.NewPeer(name, opts)
    env.C_AddOns = {
       GetAddOnMetadata = function(n, f)
          local a = find(n)
-         if f == "Version" then return "0.6.0" end
+         if f == "Version" then return "0.6.1" end
          if not a then return nil end
          if f == "X-Auctionite-Module" then return a.module end
          if f == "X-Auctionite-LoadOn" then return a.loadOn end
