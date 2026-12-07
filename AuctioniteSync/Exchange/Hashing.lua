@@ -6,14 +6,14 @@ local P = ns.Protocol
 local Exchange = nite.Module.Sync.Exchange
 ---@type integer
 local HOME = ns.HOME
----@type fun(text: string, ...: any)
-local Log = ns.Log
+---@type fun(status: string, progress: string?, source: string?, hash: string?, reason: string?)
+local LogEvent = ns.LogEvent
+---@type fun(scanner: string, time: integer, class: integer): string
+local ClassName = ns.ClassName
 ---@type fun(): number
 local Now = ns.Now
 ---@type fun(scanner: string, time: integer): string
 local ScanKey = ns.ScanKey
----@type fun(scanner: string, time: integer): string
-local ScanName = ns.ScanName
 ---@type fun(classes: table<integer, integer>): integer
 local Total = ns.Total
 
@@ -59,8 +59,8 @@ function Exchange:OwnHash(time, class, count)
    local hash = self.hashes[key]
    if hash or self.hashingOwn[key] then return hash end
    self.hashingOwn[key] = true
-   local houseKey, name = self.houseKey, ScanName(self.playerName, time)
-   Log("hashing own scan %s class %s (%d points)", name, class, count)
+   local houseKey, name = self.houseKey, ClassName(self.playerName, time, class)
+   LogEvent("HASHING", ("0/%d points"):format(count), name)
    self:QueueHash("Sync.Exchange.HashScan", P.NewScanHash(houseKey, self.playerName, time, class),
       function()
          local sd = self:ScanData()
@@ -68,8 +68,9 @@ function Exchange:OwnHash(time, class, count)
             return sd:GetScanPoint(houseKey, nil, itemKey, time)
          end
       end,
-      function(_, result, _, ms, frames)
-         Log("hashed own scan %s class %s in %.0f ms over %d frames", name, class, ms, frames)
+      function(_, result, points, ms, frames)
+         LogEvent("HASHED", ("%d/%d points"):format(#points, count), name, result,
+            ("%.0f ms over %d frames"):format(ms, frames))
          self.hashingOwn[key] = nil
          self.hashes[key] = result
          if not next(self.hashingOwn) then self:ScheduleAnnounce(0) end
@@ -150,8 +151,9 @@ function Exchange:Announce()
    local channels = self:BroadcastChannels()
    if #channels == 0 then return false end
    local messages, own, waiting, held = self:BuildInventory()
-   Log("announcing %d own and %d held scans in %d messages on %s%s", own, held, #messages, table.concat(channels, ", "),
-      waiting > 0 and (", %d own scans wait for their hashes"):format(waiting) or "")
+   LogEvent("ANNOUNCED", ("%d messages"):format(#messages),
+      ("%d own and %d held scans on %s"):format(own, held, table.concat(channels, "/")), nil,
+      waiting > 0 and ("%d own scans wait for their hashes"):format(waiting) or nil)
    for _, channel in ipairs(channels) do
       for _, text in ipairs(messages) do self:Enqueue(text, channel) end
    end

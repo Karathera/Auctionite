@@ -4,8 +4,12 @@ local nite = Auctionite
 local P = ns.Protocol
 ---@class Auctionite.Exchange
 local Exchange = nite.Module.Sync.Exchange
----@type fun(text: string, ...: any)
-local Log = ns.Log
+---@type fun(status: string, progress: string?, source: string?, hash: string?, reason: string?)
+local LogEvent = ns.LogEvent
+---@type fun(scanner: string, time: integer, class: integer): string
+local ClassName = ns.ClassName
+---@type fun(peers: table<string, any>): string
+local FromPeers = ns.FromPeers
 ---@type fun(): number
 local Now = ns.Now
 ---@type fun(scanner: string, time: integer): string
@@ -67,7 +71,12 @@ function Exchange:WantMissing()
    local now, from = Now(), self:WindowStart()
    for key, incoming in pairs(self.incoming) do
       if now - incoming.Since > INCOMING_TIMEOUT then
-         Log("gave up on an incomplete copy %s (%d of %d points)", key, incoming.N, incoming.Count)
+         local scanner, timeText, classText = key:match("^(.+)~(%d+)~(%-?%d+)$")
+         local time, class = tonumber(timeText) --[[@as integer]], tonumber(classText) --[[@as integer]]
+         LogEvent("GAVE_UP", ("%d/%d points"):format(incoming.N, incoming.Count),
+            ClassName(scanner, time, class) .. FromPeers(incoming.Peers),
+            self:HashOf(false, scanner, time, class, incoming.Count),
+            ("incomplete after %d s"):format(INCOMING_TIMEOUT))
          self.incoming[key] = nil
       end
    end
@@ -111,9 +120,9 @@ function Exchange:WantMissing()
       local ask = asks[askKey]
       table.sort(ask.Classes)
       local wants = { { Time = ask.Time, Classes = ask.Classes } }
-      Log("asking %s for %s classes %s on %s%s", ask.Holder, ScanName(ask.Scanner, ask.Time),
-         table.concat(ask.Classes, ","), ask.Channel,
-         ask.Previous and (", no answer from %s"):format(ask.Previous) or "")
+      LogEvent("ASKED", ("%d classes"):format(#ask.Classes),
+         ("%s classes %s from %s on %s"):format(ScanName(ask.Scanner, ask.Time), table.concat(ask.Classes, " "),
+            ask.Holder, ask.Channel), nil, ask.Previous and ("no answer from " .. ask.Previous))
       for _, text in ipairs(P.EncodeWant(self.houseKey, ask.Holder, ask.Scanner, wants)) do
          self:Enqueue(text, ask.Channel)
       end

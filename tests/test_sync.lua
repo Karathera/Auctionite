@@ -110,22 +110,51 @@ end
 assert(next(B.Auctionite.Perf) == nil, "no timings recorded outside debug mode")
 -- debug mode logs Sync's actions to chat, one line each
 -- counts the Sync lines that start with text, or that hold it anywhere
+-- Counts Sync debug lines, status color removed, that start with text, hold it (anywhere), or match it when it
+-- starts with "^" (a Lua pattern).
 local function Logged(env, text, anywhere)
-   local n = 0
+   local n, prefix = 0, "Auctionite Sync|r: [Debug] "
    for _, line in ipairs(env.printed) do
-      local start = line:find("Auctionite Sync|r: [Debug] ", 1, true)
-      if start and line:find(anywhere and text or "Auctionite Sync|r: [Debug] " .. text, start, true) then n = n + 1 end
+      local start = line:find(prefix, 1, true)
+      if start then
+         local rest = line:sub(start + #prefix):gsub("^|cff%x%x%x%x%x%x(<[%u_]+>)|r", "%1")
+         local at
+         if text:sub(1, 1) == "^" then at = rest:find(text) else at = rest:find(text, 1, true) end
+         if at and (anywhere or at == 1) then n = n + 1 end
+      end
    end
    return n
 end
-for _, text in ipairs({ "announcing ", "hashing own scan Alice-Realm ", "hashed own scan Alice-Realm ",
-                        "inventory from Bob-Realm on GUILD: 1 scans by them", "asking Bob-Realm for Bob-Realm ",
-                        "Bob-Realm wants Alice-Realm ", "sending Alice-Realm ", "sent Alice-Realm ",
-                        "receiving Bob-Realm ", "checking the hash of Bob-Realm ", "checked Bob-Realm ",
-                        "stored 300 of 300 points of Bob-Realm " }) do
+for _, text in ipairs({ "<ANNOUNCED> ", "<HASHING> ", "^<HASHED> %d+/%d+ points, Alice%-Realm .- class %-?%d+, %S+ %- ",
+                        "<HEARD> 1 scans, Bob-Realm from Bob-Realm on GUILD, -",
+                        "^<ASKED> %d+ classes, Bob%-Realm .- from Bob%-Realm on ",
+                        "^<WANTED> %-, Alice%-Realm .- by Bob%-Realm, %-$", "^<SENDING> %d+ classes, Alice%-Realm ",
+                        "^<SENT> %d+/%d+ messages, Alice%-Realm .- class %-?%d+ to %S+, [^-]",
+                        "^<RECEIVING> 0/300 points, Bob%-Realm .- from ", "^<CHECKING> 300/300 points, Bob%-Realm ",
+                        "^<CHECKED> 300/300 points, Bob%-Realm ",
+                        "^<STORED> 300/300 points, Bob%-Realm .- from %S+, [^-]" }) do
    assert(Logged(A, text) > 0, "debug mode logs: " .. text)
 end
 assert(Logged(B, "") == 0, "no Sync lines outside debug mode")
+local LogEvent = A.namespaces.AuctioniteSync.LogEvent
+local function LastLine() return A.printed[#A.printed]:match("%[Debug%] (.*)$") end
+LogEvent("STORED", "7000/7000 points", "Zz-Test 12-07 09:53 class -1 from Peer-Realm", "3f9a1c2eXYZ")
+assert(LastLine() == "|cff009e73<STORED>|r 7000/7000 points, Zz-Test 12-07 09:53 class -1 from Peer-Realm, 3f9a1c2e",
+   "an event line: status, progress, source and the hash's first 8 characters")
+LogEvent("REJECTED", nil, nil, nil, "hash does not match")
+assert(LastLine() == "|cffd55e00<REJECTED>|r -, -, - - hash does not match", "empty fields print -, a reason follows")
+LogEvent("HASHING")
+assert(LastLine():find("^|cfff0e442<HASHING>|r "), "work in progress is yellow")
+LogEvent("HEARD")
+assert(LastLine():find("^|cffffffff<HEARD>|r "), "information is white")
+LogEvent("SOMETHING_NEW")
+assert(LastLine():find("^|cffffffff<SOMETHING_NEW>|r "), "a status without a color prints white")
+for _, file in ipairs(H.SyncFiles) do
+   local handle = assert(io.open(ROOT .. file))
+   local source = handle:read("*a")
+   handle:close()
+   assert(not source:find("[^%w_]Log%("), file .. " logs through LogEvent only")
+end
 assert(EX(A).stats.Merged == 300 and EX(C).stats.Merged == 600, "stored points are counted")
 -- a reload forgets which copies passed their hash; the scan index still shows them held
 for _, env in ipairs({ A, B, C }) do env.wipe(EX(env).complete) end
@@ -175,7 +204,8 @@ A.SlashCmdList.AUCTIONITE("sync off")
 EX(B):Announce()
 assert(RunUntil(400, function() return Holds(C, "Alice-Realm", t3) == 120 end), "Cara took the scan from Bob")
 assert(Messages("W", "Bob-Realm~Alice-Realm", t3, "GUILD") > 0, "after Alice did not answer, Cara asked Bob")
-assert(Logged(C, "asking Bob-Realm for Alice-Realm ") > 0 and Logged(C, ", no answer from Alice-Realm", true) > 0,
+assert(Logged(C, "^<ASKED> %d+ classes, Alice%-Realm .- from Bob%-Realm on %S+, %- %- no answer from Alice%-Realm$")
+   > 0,
    "asking another holder is logged")
 A.SlashCmdList.AUCTIONITE("sync on")
 
@@ -213,8 +243,8 @@ assert(exC.verifying["Zed-Realm~" .. zedTime .. "~7"] == 4 and exC.stats.Rejecte
 H.Step(0)
 assert(Holds(C, "Zed-Realm", zedTime) == 0 and exC.stats.Rejected == 1 and exC.rejected["Mallory-Realm"],
    "a copy that does not match the scanner's hash is rejected")
-assert(Logged(C, "rejected a copy of Zed-Realm ") == 1
-   and Logged(C, "hash does not match, Mallory-Realm is not asked again this session", true) == 1,
+assert(Logged(C, "<REJECTED> 4/4 points, Zed-Realm ") == 1
+   and Logged(C, " - hash does not match, Mallory-Realm is not asked again this session", true) == 1,
    "a rejection is logged")
 assert(exC:PickHolder("Zed-Realm~" .. zedTime, "Zed-Realm", 7, 4) == "Zed-Realm"
    and exC:PickHolder("Zed-Realm~" .. zedTime, "Zed-Realm", 7, 4, "Zed-Realm") == "Zed-Realm",
@@ -339,8 +369,7 @@ Fire(B, P.EncodeWant(house, "Bob-Realm", "Quinn-Realm", { { Time = dayStart + 60
 H.Run(5)
 assert(#EX(B).data == wantCount and Messages("S", "Quinn-Realm", dayStart + 60, "WHISPER") == 0,
    "a scan over the cap is not served")
-assert(Logged(B, "Cara-Realm wants Quinn-Realm ") == 1
-   and Logged(B, "not served: outside the window or the caps", true) == 1,
+assert(Logged(B, "^<REFUSED> %-, Quinn%-Realm .- by Cara%-Realm, %- %- outside the window or the caps$") == 1,
    "a want that is not served is logged")
 B.SlashCmdList.AUCTIONITE("disable debug")
 
@@ -378,7 +407,7 @@ assert(not heardBefore and not exC.heard["Kim-Realm~" .. (dayStart + 3600)],
    "messages from a blocked peer are dropped")
 Fire(C, P.EncodeInventory(house, "Kim-Realm", { { Time = dayStart + 3600, Classes = { [7] = 4 },
    Hashes = { [7] = zedHash } } })[1], "GUILD", "Kim-Realm")
-assert(Logged(C, "ignoring messages from Kim-Realm (blocked)") == 1, "a blocked peer is logged once")
+assert(Logged(C, "<BLOCKED> -, Kim-Realm, - - messages ignored") == 1, "a blocked peer is logged once")
 B.SlashCmdList.AUCTIONITE("disable Blocklist.Players")
 assert(not blB.isEnabled and not EX(B):IsBlocked("Quinn-Realm"), "with Blocklist off, no one is blocked")
 B.SlashCmdList.AUCTIONITE("enable Blocklist.Players")
@@ -486,43 +515,48 @@ repeat
    H.Step(0)
    steps = steps + 1
 until not exQ.hashingOwn[hashKey] or steps > 10
-assert(steps == 3 and Logged(A, "hashing own scan Alice-Realm ") > 0 and Logged(A, "class 7 (450 points)", true) == 1
-   and Logged(A, " over 3 frames", true) == 1, "450 records take three frames at 200 per frame, logged")
+assert(steps == 3 and Logged(A, "^<HASHING> 0/450 points, Alice%-Realm .- class 7, %-$") == 1
+   and Logged(A, "^<HASHED> 450/450 points, Alice%-Realm .- class 7, %S+ %- %d+ ms over 3 frames$") == 1,
+   "450 records take three frames at 200 per frame, logged")
 local qHash = P.ScanHash(house, "Alice-Realm", tQ, 7, SD(A):GetScanPoints(nil, nil, tQ, 7))
 assert(exQ.hashes[hashKey] == qHash and exQ.announceTimer, "the queued hash is right; the inventory is announced again")
 H.Step(0)
 assert(Announced() and Announced():find(qHash, 1, true), "the own scan is announced with its hash")
-assert(Logged(A, "announcing ") > 1 and Logged(A, "own scans wait for their hashes", true) > 0,
+assert(Logged(A, "<ANNOUNCED> ") > 1
+   and Logged(A, "^<ANNOUNCED> %d+ messages, %d+ own and %d+ held scans on %S+, %- %- %d+ own scans wait for") > 0,
    "an announce logs the own scans still waiting for hashes")
 A.InCombatLockdown = function() return true end
 exQ:Announce()
 H.Run(1)
-assert(#exQ.control > 0 and Logged(A, "sending paused: in combat") == 1, "a pause is logged once")
+assert(#exQ.control > 0 and Logged(A, "^<PAUSED> %d+ queued, send queue, %- %- in combat$") == 1,
+   "a pause is logged once")
 A.InCombatLockdown = function() return false end
 H.Run(1)
-assert(Logged(A, "sending resumed") == 1, "resuming is logged")
+assert(Logged(A, "<RESUMED> -, send queue, -") == 1, "resuming is logged")
 assert(RunUntil(600, function() return #exQ.control == 0 and #exQ.data == 0 end), "the send queue drains")
 A.InCombatLockdown = function() return true end
 H.Run(1)
 A.InCombatLockdown = function() return false end
-assert(Logged(A, "sending paused") == 1, "a pause with nothing to send is not logged")
+assert(Logged(A, ", send queue, - - ", true) == 1, "a pause with nothing to send is not logged")
 A.SlashCmdList.AUCTIONITE("config Sync.Exchange.MaxQueue 0")
 exQ:EnqueueScan("Alice-Realm", true, tQ, 7, "GUILD")
-assert(Logged(A, "queue full (MaxQueue 0), not sending Alice-Realm ") == 1, "a full queue is logged")
+assert(Logged(A, "^<DROPPED> %-, Alice%-Realm .- class %-?%d+ to %S+, %- %- queue full %(MaxQueue 0%)$") == 1,
+   "a full queue is logged")
 A.SlashCmdList.AUCTIONITE("config reset Sync.Exchange")
 H.sendResult = 3
 exQ:Enqueue("x", "GUILD")
 H.Run(10)
-assert(Logged(A, "dropped a message on GUILD after 5 throttled tries") == 1,
+assert(Logged(A, "<DROPPED> 1 message, control to GUILD, - - throttled 5 times") == 1,
    "a message dropped after throttling is logged")
 H.sendResult = "error"
 exQ:Enqueue("x", "GUILD")
 H.Run(1)
 H.sendResult = nil
-assert(Logged(A, "send failed on GUILD") >= 1, "a failed send is logged")
+assert(Logged(A, "<FAILED> 1 message, control to GUILD, -") >= 1, "a failed send is logged")
 exQ.incoming["Zed-Realm~1~7"] = { Points = {}, N = 1, Count = 4, Peers = {}, Since = -1000 }
 exQ:WantMissing()
-assert(Logged(A, "gave up on an incomplete copy Zed-Realm~1~7 (1 of 4 points)") == 1, "a timed-out copy is logged")
+assert(Logged(A, "^<GAVE_UP> 1/4 points, Zed%-Realm .- class 7, %- %- incomplete after 300 s$") == 1,
+   "a timed-out copy is logged")
 local fakeClock, realClock = 0, A.debugprofilestop
 A.debugprofilestop = function() fakeClock = fakeClock + 1 return fakeClock end
 exQ.hashes[hashKey] = nil
@@ -590,28 +624,30 @@ assert(#combatSeen == 200, "the first frame runs before combat")
 A.InCombatLockdown = function() return true end
 for _ = 1, 3 do H.Step(0) end
 H.Run(1)
-assert(#combatSeen == 200 and #exQ.workJobs == 1 and not exQ.workTimer and Logged(A, "work paused: in combat") == 1,
+local WORK_PAUSED = "^<PAUSED> %d+ jobs, work queue, %- %- in combat$"
+local WORK_RESUMED = "^<RESUMED> %d+ jobs, work queue, %-$"
+assert(#combatSeen == 200 and #exQ.workJobs == 1 and not exQ.workTimer and Logged(A, WORK_PAUSED) == 1,
    "no work and no timer in combat; the pause is logged once")
 exQ:QueueWork("Sync.Exchange.TestWork", function() return Range(1, 2) end, function() end, function() end)
 H.Step(0)
-assert(#exQ.workJobs == 2 and Logged(A, "work paused: in combat") == 1, "work queued in combat waits, logged once")
+assert(#exQ.workJobs == 2 and Logged(A, WORK_PAUSED) == 1, "work queued in combat waits, logged once")
 A.InCombatLockdown = function() return false end
 A.FireEvent("PLAYER_REGEN_ENABLED")
-assert(Drain(exQ) and #combatSeen == 450 and combatSeen[201] == "201" and Logged(A, "work resumed") == 1,
+assert(Drain(exQ) and #combatSeen == 450 and combatSeen[201] == "201" and Logged(A, WORK_RESUMED) == 1,
    "after combat the job goes on where it stopped")
 A.FireEvent("PLAYER_REGEN_ENABLED")
-assert(Logged(A, "work resumed") == 1, "leaving combat without paused work logs nothing")
+assert(Logged(A, WORK_RESUMED) == 1, "leaving combat without paused work logs nothing")
 A.InCombatLockdown = function() return true end
 exQ:QueueWork("Sync.Exchange.TestWork", function() return Range(1, 2) end, function() end, function() end)
 H.Step(0)
 A.InCombatLockdown = function() return false end
 H.Run(1)
-assert(#exQ.workJobs == 0 and not exQ.workPaused and Logged(A, "work resumed") == 2,
+assert(#exQ.workJobs == 0 and not exQ.workPaused and Logged(A, WORK_RESUMED) == 2,
    "a missed PLAYER_REGEN_ENABLED is caught by the send ticker")
 A.InCombatLockdown = function() return true end
 H.Step(0)
 A.InCombatLockdown = function() return false end
-assert(Logged(A, "work paused") == 2, "combat with no work logs nothing")
+assert(Logged(A, ", work queue, - - in combat", true) == 2, "combat with no work logs nothing")
 A.InCombatLockdown = function() return true end
 exQ:QueueWork("Sync.Exchange.TestWork", function() return Range(1, 2) end, function() end, function() end)
 H.Step(0)

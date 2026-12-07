@@ -7,8 +7,8 @@ local SyncMessage = nite.Enums.SyncMessage
 local Exchange = nite.Module.Sync.Exchange
 ---@type integer
 local HOME = ns.HOME
----@type fun(text: string, ...: any)
-local Log = ns.Log
+---@type fun(status: string, progress: string?, source: string?, hash: string?, reason: string?)
+local LogEvent = ns.LogEvent
 ---@type fun(): number
 local Now = ns.Now
 ---@type fun(scanner: string, time: integer): string
@@ -17,6 +17,10 @@ local ScanName = ns.ScanName
 local ScanKey = ns.ScanKey
 ---@type fun(scanKey: string, class: integer): string
 local ClassKey = ns.ClassKey
+---@type fun(scanner: string, time: integer, class: integer): string
+local ClassName = ns.ClassName
+---@type fun(peers: table<string, any>): string
+local FromPeers = ns.FromPeers
 ---@type fun(name: string?): string?
 local FullName = ns.FullName
 
@@ -41,8 +45,8 @@ local BroadcastSetting = {
 ---@param channel string
 function Exchange:OnInventory(peer, message, channel)
    if message.Scanner == self.playerName then return end
-   Log("inventory from %s on %s: %d scans by %s", peer, channel, #message.Scans,
-      message.Scanner == peer and "them" or message.Scanner)
+   LogEvent("HEARD", ("%d scans"):format(#message.Scans),
+      ("%s from %s on %s"):format(message.Scanner, peer, channel))
    local from, limit = self:WindowStart(), GetServerTime() + MAX_FUTURE_SKEW
    for _, scan in ipairs(message.Scans) do
       if scan.Time >= from and scan.Time <= limit then
@@ -79,9 +83,10 @@ function Exchange:OnWant(peer, message, channel)
    for _, want in ipairs(message.Wants) do
       local wanted = ScanName(message.Scanner, want.Time)
       if want.Time < from or not (isLocal or (self.relayable or {})[ScanKey(message.Scanner, want.Time)]) then
-         Log("%s wants %s, not served: outside the window or the caps", peer, wanted)
+         LogEvent("REFUSED", nil, wanted .. " by " .. peer, nil, "outside the window or the caps")
       else
-         Log("%s wants %s classes %s", peer, wanted, want.Classes and table.concat(want.Classes, ",") or "all")
+         LogEvent("WANTED", nil, ("%s classes %s by %s"):format(wanted,
+            want.Classes and table.concat(want.Classes, " ") or "all", peer))
          local scanKey = ScanKey(message.Scanner, want.Time)
          local request = self.requests[scanKey]
          if not request then
@@ -121,8 +126,8 @@ function Exchange:SendRequested()
       local classes = {}
       for class in pairs(request.Classes) do classes[#classes + 1] = class end
       table.sort(classes)
-      Log("sending %s, %d classes, %s", ScanName(request.Scanner, request.Time), #classes,
-         target and ("whispered to " .. target) or ("on " .. channel))
+      LogEvent("SENDING", ("%d classes"):format(#classes),
+         ScanName(request.Scanner, request.Time) .. " to " .. (target or channel))
       for _, class in ipairs(classes) do
          self:EnqueueScan(request.Scanner, request.Local, request.Time, class, channel, target)
       end
@@ -148,7 +153,8 @@ function Exchange:OnScan(peer, message)
    if not incoming or incoming.Count ~= count then
       incoming = { Points = {}, N = 0, Count = count, Peers = {}, Since = Now() }
       self.incoming[classKey] = incoming
-      Log("receiving %s class %s from %s (%d points)", ScanName(heard.Scanner, heard.Time), message.Class, peer, count)
+      LogEvent("RECEIVING", ("0/%d points"):format(count),
+         ClassName(heard.Scanner, heard.Time, message.Class) .. " from " .. peer, heard.Hashes[message.Class])
    end
    incoming.Peers[peer] = true
    for _, point in ipairs(message.Points) do
@@ -172,7 +178,8 @@ end
 function Exchange:VerifyScan(heard, class, incoming)
    local classKey = ClassKey(ScanKey(heard.Scanner, heard.Time), class)
    self.verifying[classKey] = incoming.Count
-   Log("checking the hash of %s class %s", ScanName(heard.Scanner, heard.Time), class)
+   local name = ClassName(heard.Scanner, heard.Time, class) .. FromPeers(incoming.Peers)
+   LogEvent("CHECKING", ("%d/%d points"):format(incoming.N, incoming.Count), name, heard.Hashes[class])
    self:QueueHash("Sync.Exchange.VerifyScan", P.NewScanHash(self.houseKey, heard.Scanner, heard.Time, class),
       function()
          local keys = {}
@@ -181,7 +188,8 @@ function Exchange:VerifyScan(heard, class, incoming)
          return keys, function(itemKey) return incoming.Points[itemKey] end
       end,
       function(_, hash, points, ms, frames)
-         Log("checked %s class %s in %.0f ms over %d frames", ScanName(heard.Scanner, heard.Time), class, ms, frames)
+         LogEvent("CHECKED", ("%d/%d points"):format(#points, incoming.Count), name, hash,
+            ("%.0f ms over %d frames"):format(ms, frames))
          self:StoreScan(heard, class, incoming, points, hash)
       end)
 end
@@ -202,8 +210,9 @@ function Exchange:StoreScan(heard, class, incoming, points, hash)
       local peer = next(incoming.Peers)
       local alone = peer and not next(incoming.Peers, peer) and peer ~= heard.Scanner
       if alone then self.rejected[peer] = true end
-      Log("rejected a copy of %s class %s: hash does not match%s", ScanName(heard.Scanner, heard.Time), class,
-         alone and (", %s is not asked again this session"):format(peer) or "")
+      LogEvent("REJECTED", ("%d/%d points"):format(#points, incoming.Count),
+         ClassName(heard.Scanner, heard.Time, class) .. FromPeers(incoming.Peers), hash,
+         "hash does not match" .. (alone and (", %s is not asked again this session"):format(peer) or ""))
       return
    end
    local sd, changed = self:ScanData(), 0
@@ -217,7 +226,8 @@ function Exchange:StoreScan(heard, class, incoming, points, hash)
       self.verifying[classKey] = nil
       self.complete[classKey] = incoming.Count
       self.wants[classKey] = nil
-      Log("stored %d of %d points of %s class %s", changed, #points, ScanName(heard.Scanner, heard.Time), class)
+      LogEvent("STORED", ("%d/%d points"):format(changed, #points),
+         ClassName(heard.Scanner, heard.Time, class) .. FromPeers(incoming.Peers), hash)
       if changed > 0 then
          self.stats.Merged = self.stats.Merged + changed
          sd:NotifyUpdated(self.houseKey, changed, addonName)
@@ -237,7 +247,7 @@ function Exchange:CHAT_MSG_ADDON(prefix, text, channel, sender)
    if self:IsBlocked(peer) then
       if not self.blockedLogged[peer] then
          self.blockedLogged[peer] = true
-         Log("ignoring messages from %s (blocked)", peer)
+         LogEvent("BLOCKED", nil, peer, nil, "messages ignored")
       end
       return
    end
