@@ -4,7 +4,7 @@ dofile(ROOT .. "tests/harness.lua")
 
 local files = {
    Auctionite = H.CoreFiles,
-   AuctioniteFrame = { "AuctioniteFrame/Widgets.lua" },
+   AuctioniteFrame = H.WidgetFiles,
    AuctioniteAuctions = { "AuctioniteAuctions/Backend.lua", "AuctioniteAuctions/AH.lua",
                           "AuctioniteAuctions/AuctionFrame.lua", "AuctioniteAuctions/Tabs.lua" },
    AuctioniteDebug = { "AuctioniteDebug/Debug.lua", "AuctioniteDebug/Overlay.lua", "AuctioniteDebug/Gallery.lua" },
@@ -223,7 +223,7 @@ assert(AH:GetItemKeySampleLink({ itemID = 9 }) == "sample:9", "the real API wher
 local ui = H.NewPeer("Cara", {
    files = {
       Auctionite = files.Auctionite,
-      AuctioniteFrame = { "AuctioniteFrame/Widgets.lua" },
+      AuctioniteFrame = H.WidgetFiles,
       AuctioniteAuctions = { "AuctioniteAuctions/Backend.lua", "AuctioniteAuctions/AH.lua" },
    },
    addons = { { name = "AuctioniteFrame", module = "1" }, { name = "AuctioniteAuctions", module = "1" } },

@@ -514,15 +514,15 @@ off.SlashCmdList.AUCTIONITE("load Missing")
 assert(Watch.First.isEnabled and Watch.Second.isEnabled and not Watch.First.waiting, "the wait ends at the load")
 os.remove(waitFile)
 
--- toc lists the core files in the harness order
-do
+-- each toc lists its addon's Lua files in the harness order
+for addon, files in pairs({ Auctionite = H.CoreFiles, AuctioniteFrame = H.FrameFiles }) do
    local listed = {}
-   for line in io.lines(ROOT .. "Auctionite/Auctionite.toc") do
-      line = line:gsub("\r$", "")
-      if line:match("%.lua$") and not line:match("^#") then listed[#listed + 1] = "Auctionite/" .. line:gsub("\\", "/") end
+   for line in io.lines(ROOT .. addon .. "/" .. addon .. ".toc") do
+      line = line:match("^%s*(.-)%s*$")
+      if line:match("%.lua$") and not line:match("^#") then listed[#listed + 1] = addon .. "/" .. line:gsub("\\", "/") end
    end
-   assert(table.concat(listed, " ") == table.concat(H.CoreFiles, " "),
-      "Auctionite.toc lists " .. table.concat(listed, " ") .. ", the harness " .. table.concat(H.CoreFiles, " "))
+   assert(table.concat(listed, " ") == table.concat(files, " "),
+      addon .. ".toc lists " .. table.concat(listed, " ") .. ", the harness " .. table.concat(files, " "))
 end
 
 os.remove(testFile)

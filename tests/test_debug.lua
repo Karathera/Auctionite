@@ -6,7 +6,7 @@ dofile(ROOT .. "tests/harness.lua")
 -- means the mock and the facts disagree.
 local files = {
    Auctionite = H.CoreFiles,
-   AuctioniteFrame = { "AuctioniteFrame/Widgets.lua", "AuctioniteFrame/Window.lua" },
+   AuctioniteFrame = H.FrameFiles,
    AuctioniteAuctions = { "AuctioniteAuctions/Backend.lua", "AuctioniteAuctions/AH.lua",
                           "AuctioniteAuctions/AuctionFrame.lua", "AuctioniteAuctions/Tabs.lua",
                           "AuctioniteAuctions/ScanData.lua" },
