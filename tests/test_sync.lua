@@ -583,6 +583,51 @@ A.SlashCmdList.AUCTIONITE("sync on")
 H.Step(0)
 H.Step(0)
 assert(#exQ.workJobs == 0 and #exQ.data == 0, "a dropped encode job leaves nothing behind")
+local exB = EX(B)
+local tZ = Now() - 60
+local zScanKey = "Zoe-Realm~" .. tZ
+local zKey = zScanKey .. "~7"
+local zPoints = {}
+for i = 1, 450 do
+   local point = Pt(tZ, 1000 + i)
+   point.ItemKey = tostring(i)
+   zPoints[i] = point
+end
+local zHeard = { Scanner = "Zoe-Realm", Time = tZ, Hashes = { [7] = "zhash" }, Counts = { [7] = 450 } }
+local notified, realNotify = 0, SD(B).NotifyUpdated
+SD(B).NotifyUpdated = function(...)
+   notified = notified + 1
+   return realNotify(...)
+end
+exB.heard[zScanKey] = zHeard
+exB.verifying[zKey] = 450
+exB.wants[zKey] = { Holder = "Zoe-Realm", Since = 0 }
+exB:StoreScan(zHeard, 7, { Count = 450, Peers = { ["Yan-Realm"] = true } }, zPoints, "zhash")
+assert(exB.verifying[zKey] == 450 and not exB.complete[zKey] and #exB.workJobs == 1,
+   "a copy that passed its hash waits for its store job")
+H.Step(0)
+assert(exB.verifying[zKey] == 450 and notified == 0, "the class stays marked while it is stored")
+exB:OnScan("Yan-Realm", { Scanner = "Zoe-Realm", Time = tZ, Class = 7, Points = { zPoints[1] } })
+assert(not exB.incoming[zKey], "a copy arriving while the class is stored is ignored")
+steps = 1
+repeat
+   H.Step(0)
+   steps = steps + 1
+until not exB.verifying[zKey] or steps > 10
+assert(steps == 3 and exB.complete[zKey] == 450 and not exB.wants[zKey] and notified == 1
+   and Holds(B, "Zoe-Realm", tZ) == 450, "450 points store over three frames, then one update is sent")
+exB.verifying[zKey], exB.complete[zKey] = 450, nil
+exB:StoreScan(zHeard, 7, { Count = 450, Peers = { ["Yan-Realm"] = true } }, zPoints, "other")
+assert(not exB.verifying[zKey] and exB.rejected["Yan-Realm"] and #exB.workJobs == 0,
+   "a copy with the wrong hash is rejected at once")
+exB.rejected["Yan-Realm"] = nil
+exB:QueueWork("Sync.Exchange.TestWork", function() return Range(1, 450) end, function() end, function() end)
+exB:StoreScan(zHeard, 7, { Count = 450, Peers = { ["Yan-Realm"] = true } }, zPoints, "zhash")
+H.Step(0)
+assert(exB.workJobs[1].Next - 1 == 200 and exB.workJobs[2].Next == 1,
+   "two jobs share one budget of 200 items per frame")
+RunUntil(1, function() return #exB.workJobs == 0 end)
+SD(B).NotifyUpdated = realNotify
 
 local function Timers(ex) local n = 0 for _ in pairs(ex.timers) do n = n + 1 end return n end
 local exA = EX(A)
