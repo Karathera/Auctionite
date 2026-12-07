@@ -916,7 +916,7 @@ def blizzard_page():
     rows = out.stdout.splitlines()
     clients = rows[0].split()
     zips = sorted(os.path.basename(p) for p in glob.glob(os.path.join(ROOT, "tools", "BlizzardInterfaceCode_*.zip")))
-    files = sorted(glob.glob(os.path.join(ROOT, CORE + "*", "*.lua"))
+    files = sorted(glob.glob(os.path.join(ROOT, CORE + "*", "**", "*.lua"), recursive=True)
                    + glob.glob(os.path.join(ROOT, CORE + "*", "Frames", "*.xml")))
     texts = {}
     for path in files:
