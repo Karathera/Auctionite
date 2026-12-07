@@ -8,7 +8,7 @@ local min = math.min
 local Exchange = nite.Module.Sync.Exchange
 ---@type fun(text: string, channel: string, target: string?): integer
 local Send = ns.Send
----@type fun(): boolean
+---@type (fun(): boolean)?
 local InChatMessagingLockdown = ns.InChatMessagingLockdown
 ---@type fun(text: string, ...: any)
 local Log = ns.Log
