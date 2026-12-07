@@ -82,8 +82,27 @@ assert(table.concat(labels, "|") == "Auto (4 ms at 140 FPS and up, 6 ms below)|2
 assert(radios[1].IsSelected(radios[1].Value) and not radios[5].IsSelected(radios[5].Value), "Auto is selected")
 radios[5].Set(radios[5].Value)
 assert(nite:GetConfig().MaxFrameTime == 5 and radios[5].IsSelected(radios[5].Value), "choosing 5 ms saves 5")
+for i = 2, #radios do
+   assert(radios[i].Label == radios[i].Value .. " ms", "each choice saves the value its label names")
+end
+local generated = settingsPage.MaxFrameTimeDropdown.generated or 0
 settingsPage.ResetButton.scripts.OnClick(settingsPage.ResetButton)
 assert(nite:GetConfig().MaxFrameTime == 0, "reset gives Auto")
+assert(settingsPage.MaxFrameTimeDropdown.generated == generated + 1, "a reset redraws the menu")
+
+-- the log level dropdown lists every level, lowest first, under its label
+radios = {}
+settingsPage.LogLevelDropdown.menu(settingsPage.LogLevelDropdown, { CreateRadio = CreateRadio })
+labels = {}
+for _, radio in ipairs(radios) do labels[#labels + 1] = radio.Label end
+assert(table.concat(labels, "|") == "Debug|Info|Warning|Error|None", "levels in order: " .. table.concat(labels, "|"))
+radios[3].Set(radios[3].Value)
+assert(nite:GetConfig().LogLevel == nite.Enums.LogLevel.Warning and radios[3].IsSelected(radios[3].Value),
+   "choosing Warning saves it")
+radios = {}
+settingsPage.LoadPolicyDropdown.menu(settingsPage.LoadPolicyDropdown, { CreateRadio = CreateRadio })
+assert(radios[#radios].Label == "When the Auction House opens", "load policies show their labels, not enum keys")
+nite:ResetConfig()
 
 -- the Blocklist page is a subcategory; its checkbox and /nite config change the same setting
 local players = nite.Module.Blocklist.Players

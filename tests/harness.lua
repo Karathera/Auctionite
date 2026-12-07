@@ -84,6 +84,7 @@ function H.NewPeer(name, opts)
       function f:CreateFontString() return NewFrame() end
       function f:SetText(t) self.text = t end
       function f:SetupMenu(generator) self.menu = generator end
+      function f:GenerateMenu() self.generated = (self.generated or 0) + 1 end
       function f:SetChecked(v) self.checked = v and true or false end
       function f:GetChecked() return self.checked end
       return f
