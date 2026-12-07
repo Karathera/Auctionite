@@ -123,6 +123,19 @@ function nite:RegisterEnumOption(path, enumName)
    self.EnumOptions[path] = enumName
 end
 
+-- path -> { min, max }: whole numbers only, checked like enum values.
+nite.RangeOptions = {
+   [nite.Name .. ".MaxFrameTime"] = { 0, 16 },
+}
+
+---@param path string a canonical path
+---@param value any
+---@return boolean # false when the path has a range and value is not a whole number in it
+local function InRange(path, value)
+   local range = nite.RangeOptions[path]
+   return not range or (type(value) == "number" and value % 1 == 0 and value >= range[1] and value <= range[2])
+end
+
 -- WARN: paths only reach existing keys; new keys are never created. The root "version" key belongs to the
 -- migrations and is never reachable. Code passes exact paths; only typed paths (/nite config) ignore case.
 ---@param path string
@@ -220,7 +233,8 @@ local function ParseValue(path, current, text)
       if text == "true" or text == "on" or text == "1" then return true end
       if text == "false" or text == "off" or text == "0" then return false end
    elseif kind == "number" then
-      return tonumber(text)
+      local n = tonumber(text)
+      if InRange(path, n) then return n end
    elseif kind == "string" then
       return text
    end
@@ -255,6 +269,9 @@ function nite:SetConfig(path, value)
    self:Assert(type(value) == type(old), "SetConfig", "%s expects a %s", canonical, type(old))
    local enum = EnumFor(canonical)
    self:Assert(not enum or self:IsEnumValue(enum, value), "SetConfig", "%s expects an enum value", canonical)
+   local range = self.RangeOptions[canonical]
+   self:Assert(InRange(canonical, value), "SetConfig", "%s expects a whole number from %s to %s", canonical,
+      range and range[1], range and range[2])
    if old == value then return true end
    parent[key] = value
    local owner = self:GetComponent(canonical:match("^([^%.]+%.[^%.]+)%.") or "")
