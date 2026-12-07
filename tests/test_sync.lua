@@ -307,6 +307,13 @@ exC:WantMissing()
 local kimWants = 0
 for key in pairs(exC.wants) do if key:find("^Kim%-Realm~") then kimWants = kimWants + 1 end end
 assert(kimWants == 8, "only allowed scans are asked for")
+local kimKey = next(exC.wants)
+local kimScanKey, kimClass = kimKey:match("^(.+)~(%-?%d+)$")
+exC.wants[kimKey] = nil
+exC.verifying[kimKey] = exC.heard[kimScanKey].Counts[tonumber(kimClass)]
+exC:WantMissing()
+assert(not exC.wants[kimKey], "a class whose copy is being checked or stored is not asked for again")
+exC.verifying[kimKey] = nil
 Fire(C, P.EncodeScan(house, "Kim-Realm", dayStart + 60, 7, KimPoints(dayStart + 60))[1], "WHISPER", "Kim-Realm")
 H.Step(0)
 assert(Holds(C, "Kim-Realm", dayStart + 60) == 0, "a copy of a scan over the cap is not stored")
@@ -594,9 +601,16 @@ assert(Drain(exQ) and #combatSeen == 450 and combatSeen[201] == "201" and Logged
 A.FireEvent("PLAYER_REGEN_ENABLED")
 assert(Logged(A, "work resumed") == 1, "leaving combat without paused work logs nothing")
 A.InCombatLockdown = function() return true end
+exQ:QueueWork("Sync.Exchange.TestWork", function() return Range(1, 2) end, function() end, function() end)
 H.Step(0)
 A.InCombatLockdown = function() return false end
-assert(Logged(A, "work paused") == 1, "combat with no work logs nothing")
+H.Run(1)
+assert(#exQ.workJobs == 0 and not exQ.workPaused and Logged(A, "work resumed") == 2,
+   "a missed PLAYER_REGEN_ENABLED is caught by the send ticker")
+A.InCombatLockdown = function() return true end
+H.Step(0)
+A.InCombatLockdown = function() return false end
+assert(Logged(A, "work paused") == 2, "combat with no work logs nothing")
 A.InCombatLockdown = function() return true end
 exQ:QueueWork("Sync.Exchange.TestWork", function() return Range(1, 2) end, function() end, function() end)
 H.Step(0)
