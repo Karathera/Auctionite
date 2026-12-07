@@ -128,7 +128,8 @@ end
 for _, text in ipairs({ "<ANNOUNCED> ", "<HASHING> ", "^<HASHED> %d+/%d+ points, Alice%-Realm .- class %-?%d+, %S+ %- ",
                         "<HEARD> 1 scans, Bob-Realm from Bob-Realm on GUILD, -",
                         "^<ASKED> %d+ classes, Bob%-Realm .- from Bob%-Realm on ",
-                        "^<WANTED> %-, Alice%-Realm .- by Bob%-Realm, %-$", "^<SENDING> %d+ classes, Alice%-Realm ",
+                        "^<WANTED> %-, Alice%-Realm %S+ %S+ classes [%d%- ]*%d by Bob%-Realm, %-$",
+                        "^<SENDING> %d+ classes, Alice%-Realm ",
                         "^<SENT> %d+/%d+ messages, Alice%-Realm .- class %-?%d+ to %S+, [^-]",
                         "^<RECEIVING> 0/300 points, Bob%-Realm .- from ", "^<CHECKING> 300/300 points, Bob%-Realm ",
                         "^<CHECKED> 300/300 points, Bob%-Realm ",
@@ -143,10 +144,17 @@ assert(LastLine() == "|cff009e73<STORED>|r 7000/7000 points, Zz-Test 12-07 09:53
    "an event line: status, progress, source and the hash's first 8 characters")
 LogEvent("REJECTED", nil, nil, nil, "hash does not match")
 assert(LastLine() == "|cffd55e00<REJECTED>|r -, -, - - hash does not match", "empty fields print -, a reason follows")
-LogEvent("HASHING")
-assert(LastLine():find("^|cfff0e442<HASHING>|r "), "work in progress is yellow")
-LogEvent("HEARD")
-assert(LastLine():find("^|cffffffff<HEARD>|r "), "information is white")
+for color, statuses in pairs({
+   ["009e73"] = { "STORED", "SENT", "CHECKED", "HASHED", "RESTORED", "RESUMED" },
+   f0e442 = { "HASHING", "CHECKING", "SENDING", "RECEIVING", "ASKED", "PAUSED", "SAVED" },
+   d55e00 = { "REJECTED", "DROPPED", "FAILED", "GAVE_UP", "BLOCKED", "REFUSED" },
+   ffffff = { "HEARD", "WANTED", "ANNOUNCED" },
+}) do
+   for _, status in ipairs(statuses) do
+      LogEvent(status)
+      assert(LastLine():find("^|cff" .. color .. "<" .. status .. ">|r "), status .. " is " .. color)
+   end
+end
 LogEvent("SOMETHING_NEW")
 assert(LastLine():find("^|cffffffff<SOMETHING_NEW>|r "), "a status without a color prints white")
 for _, file in ipairs(H.SyncFiles) do
@@ -523,13 +531,14 @@ assert(exQ.hashes[hashKey] == qHash and exQ.announceTimer, "the queued hash is r
 H.Step(0)
 assert(Announced() and Announced():find(qHash, 1, true), "the own scan is announced with its hash")
 assert(Logged(A, "<ANNOUNCED> ") > 1
-   and Logged(A, "^<ANNOUNCED> %d+ messages, %d+ own and %d+ held scans on %S+, %- %- %d+ own scans wait for") > 0,
+   and Logged(A, "^<ANNOUNCED> %d+ messages, %d+ own and %d+ held scans on %S+, %- %- [1-9]%d* own scans wait for") > 0
+   and Logged(A, " - 0 own scans wait", true) == 0,
    "an announce logs the own scans still waiting for hashes")
 A.InCombatLockdown = function() return true end
 exQ:Announce()
 H.Run(1)
-assert(#exQ.control > 0 and Logged(A, "^<PAUSED> %d+ queued, send queue, %- %- in combat$") == 1,
-   "a pause is logged once")
+assert(#exQ.control > 0 and Logged(A, ("^<PAUSED> %d queued, send queue, %%- %%- in combat$"):format(#exQ.control
+   + #exQ.data)) == 1, "a pause is logged once, with the number of queued items")
 A.InCombatLockdown = function() return false end
 H.Run(1)
 assert(Logged(A, "<RESUMED> -, send queue, -") == 1, "resuming is logged")
@@ -553,9 +562,28 @@ exQ:Enqueue("x", "GUILD")
 H.Run(1)
 H.sendResult = nil
 assert(Logged(A, "<FAILED> 1 message, control to GUILD, -") >= 1, "a failed send is logged")
-exQ.incoming["Zed-Realm~1~7"] = { Points = {}, N = 1, Count = 4, Peers = {}, Since = -1000 }
+local SENT_HASH = "[^%-%s]%S*"
+H.sendResult = 3
+exQ:EnqueueScan("Alice-Realm", true, tQ, 7, "GUILD")
+H.Run(15)
+assert(Logged(A, "^<DROPPED> 0/%d+ messages, Alice%-Realm .- class 7 to GUILD, " .. SENT_HASH
+   .. " %- throttled 5 times$") == 1, "a scan transfer dropped after throttling names the scan and its hash")
+H.sendResult = "error"
+exQ:EnqueueScan("Alice-Realm", true, tQ, 7, "PARTY")
+H.Run(2)
+H.sendResult = nil
+assert(Logged(A, "^<FAILED> 0/%d+ messages, Alice%-Realm .- class 7 to PARTY, " .. SENT_HASH .. "$") == 1,
+   "a failed scan transfer names the scan")
+exQ.heard["Hal-Realm~5"] = { Scanner = "Hal-Realm", Time = 5, Counts = { [7] = 1 }, Hashes = { [7] = "halhash" } }
+assert(exQ:HashOf(false, "Hal-Realm", 5, 7, 1) == "halhash" and exQ:HashOf(false, "Hal-Realm", 5, 8, 1) == nil
+   and exQ:HashOf(false, "Nobody-Realm", 5, 7, 1) == nil, "another scanner's hash is the one it announced")
+exQ.heard["Hal-Realm~5"] = nil
+exQ.incoming["Zed-Realm~1~7"] = { Points = {}, N = 1, Count = 4, Peers = { ["Yan-Realm"] = true, ["Bea-Realm"] = true },
+   Since = -1000 }
+exQ.heard["Zed-Realm~1"] = { Scanner = "Zed-Realm", Time = 1, Counts = { [7] = 4 }, Hashes = { [7] = "zedhash1xyz" } }
 exQ:WantMissing()
-assert(Logged(A, "^<GAVE_UP> 1/4 points, Zed%-Realm .- class 7, %- %- incomplete after 300 s$") == 1,
+assert(Logged(A, "^<GAVE_UP> 1/4 points, Zed%-Realm .- class 7 from Bea%-Realm/Yan%-Realm, zedhash1 %- "
+   .. "incomplete after 300 s$") == 1,
    "a timed-out copy is logged")
 local fakeClock, realClock = 0, A.debugprofilestop
 A.debugprofilestop = function() fakeClock = fakeClock + 1 return fakeClock end
