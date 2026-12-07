@@ -589,6 +589,7 @@ H.Step(0)
 assert(#combatSeen == 200, "the first frame runs before combat")
 A.InCombatLockdown = function() return true end
 for _ = 1, 3 do H.Step(0) end
+H.Run(1)
 assert(#combatSeen == 200 and #exQ.workJobs == 1 and not exQ.workTimer and Logged(A, "work paused: in combat") == 1,
    "no work and no timer in combat; the pause is logged once")
 exQ:QueueWork("Sync.Exchange.TestWork", function() return Range(1, 2) end, function() end, function() end)
