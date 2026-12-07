@@ -45,7 +45,9 @@ H.bit = H.Bit(true)
 -- The core's Lua files in toc order; test_core.lua checks them against Auctionite.toc.
 H.CoreFiles = { "Auctionite/Core.lua", "Auctionite/Modules.lua", "Auctionite/Config.lua" }
 -- AuctioniteFrame's widget toolkit files in toc order, and with the window: the module's Lua files in toc order.
-H.WidgetFiles = { "AuctioniteFrame/Widgets.lua" }
+H.WidgetFiles = { "AuctioniteFrame/Widgets.lua", "AuctioniteFrame/Widgets/Display.lua", "AuctioniteFrame/Widgets/Buttons.lua",
+   "AuctioniteFrame/Widgets/Inputs.lua", "AuctioniteFrame/Widgets/Containers.lua", "AuctioniteFrame/Widgets/ScrollTable.lua",
+   "AuctioniteFrame/Widgets/TreeGroup.lua" }
 H.FrameFiles = { unpack(H.WidgetFiles) }
 H.FrameFiles[#H.FrameFiles + 1] = "AuctioniteFrame/Window.lua"
 
