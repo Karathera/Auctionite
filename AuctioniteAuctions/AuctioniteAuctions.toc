@@ -5,7 +5,7 @@
 ## Author: Karathera
 ## X-Website: https://github.com/Karathera/Auctionite
 ## X-License: MIT
-## Version: 0.6.1
+## Version: 0.6.2
 ## Dependencies: Auctionite, AuctioniteFrame
 ## LoadOnDemand: 1
 ## X-Auctionite-Module: 1

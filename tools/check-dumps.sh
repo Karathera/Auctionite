@@ -9,7 +9,8 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"
-LUA=(Auctionite*/*.lua)
+shopt -s globstar
+LUA=(Auctionite*/**/*.lua)
 XML=(Auctionite*/Frames/*.xml)
 symbols="$(mktemp)"
 trap 'rm -f "$symbols"' EXIT

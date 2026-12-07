@@ -12,7 +12,7 @@ Settings.RegisterCanvasLayoutSubcategory = function(parent, frame, name)
 end
 local files = {
    Auctionite = H.CoreFiles,
-   AuctioniteFrame = { "AuctioniteFrame/Widgets.lua", "AuctioniteFrame/Window.lua" },
+   AuctioniteFrame = H.FrameFiles,
    AuctioniteBlocklist = { "AuctioniteBlocklist/Players.lua" },
 }
 local env = H.NewPeer("Alice", { files = files, settings = Settings, addons = {

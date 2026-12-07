@@ -44,6 +44,12 @@ H.bit = H.Bit(true)
 
 -- The core's Lua files in toc order; test_core.lua checks them against Auctionite.toc.
 H.CoreFiles = { "Auctionite/Core.lua", "Auctionite/Modules.lua", "Auctionite/Config.lua" }
+-- AuctioniteFrame's widget toolkit files in toc order, and with the window: the module's Lua files in toc order.
+H.WidgetFiles = { "AuctioniteFrame/Widgets.lua", "AuctioniteFrame/Widgets/Display.lua", "AuctioniteFrame/Widgets/Buttons.lua",
+   "AuctioniteFrame/Widgets/Inputs.lua", "AuctioniteFrame/Widgets/Containers.lua", "AuctioniteFrame/Widgets/ScrollTable.lua",
+   "AuctioniteFrame/Widgets/TreeGroup.lua" }
+H.FrameFiles = { unpack(H.WidgetFiles) }
+H.FrameFiles[#H.FrameFiles + 1] = "AuctioniteFrame/Window.lua"
 
 local function deepcopy(t) local r = {} for k, v in pairs(t) do r[k] = type(v) == "table" and deepcopy(v) or v end return r end
 
@@ -110,7 +116,7 @@ function H.NewPeer(name, opts)
    env.C_AddOns = {
       GetAddOnMetadata = function(n, f)
          local a = find(n)
-         if f == "Version" then return "0.6.1" end
+         if f == "Version" then return "0.6.2" end
          if not a then return nil end
          if f == "X-Auctionite-Module" then return a.module end
          if f == "X-Auctionite-LoadOn" then return a.loadOn end
