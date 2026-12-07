@@ -551,6 +551,13 @@ until workDone or steps > 10
 assert(workDone and workDone.self == exQ and workDone.frames == 3 and type(workDone.ms) == "number"
    and #seen == 450 and seen[1] == "1" and seen[450] == "450" and #exQ.workJobs == 0,
    "a work job of 450 items runs over three frames, each item once and in order, then done")
+local function Drain(ex)
+   for _ = 1, 20 do
+      if #ex.workJobs == 0 then return true end
+      H.Step(0)
+   end
+   return #ex.workJobs == 0
+end
 assert(#exQ.control == 0 and #exQ.data == 0 and #exQ.workJobs == 0, "nothing queued before the encode test")
 local qPoints = SD(A):GetScanPoints(nil, nil, tQ, 7)
 local qMessages = P.EncodeScan(house, "Alice-Realm", tQ, 7, qPoints)
@@ -583,6 +590,13 @@ A.SlashCmdList.AUCTIONITE("sync on")
 H.Step(0)
 H.Step(0)
 assert(#exQ.workJobs == 0 and #exQ.data == 0, "a dropped encode job leaves nothing behind")
+exQ:EnqueueScan("Alice-Realm", true, tQ, 7, "GUILD")
+exQ:NextMessage()
+assert(Drain(exQ) and exQ.data[1].Messages
+   and table.concat(exQ.data[1].Messages, "\n") == table.concat(qMessages, "\n"),
+   "after a dropped encode job the next scan encodes as usual")
+A.SlashCmdList.AUCTIONITE("sync off")
+A.SlashCmdList.AUCTIONITE("sync on")
 local exB = EX(B)
 local tZ = Now() - 60
 local zScanKey = "Zoe-Realm~" .. tZ
@@ -626,7 +640,30 @@ exB:StoreScan(zHeard, 7, { Count = 450, Peers = { ["Yan-Realm"] = true } }, zPoi
 H.Step(0)
 assert(exB.workJobs[1].Next - 1 == 200 and exB.workJobs[2].Next == 1,
    "two jobs share one budget of 200 items per frame")
-RunUntil(1, function() return #exB.workJobs == 0 end)
+assert(Drain(exB), "the work queue drains")
+local tY = Now() - 30
+local yPoints = {}
+for i = 1, 450 do
+   local point = Pt(tY, 2000 + i)
+   point.ItemKey = tostring(i)
+   yPoints[i] = point
+end
+local yHeard = { Scanner = "Yara-Realm", Time = tY, Hashes = { [7] = "yhash" }, Counts = { [7] = 450 } }
+exB.verifying["Yara-Realm~" .. tY .. "~7"] = 450
+exB:StoreScan(yHeard, 7, { Count = 450, Peers = { ["Yan-Realm"] = true } }, yPoints, "yhash")
+H.Step(0)
+local realIsBlocked = exB.IsBlocked
+exB.IsBlocked = function(self, name) return name == "Yara-Realm" or realIsBlocked(self, name) end
+assert(Drain(exB), "the work queue drains")
+exB.IsBlocked = realIsBlocked
+assert(Holds(B, "Yara-Realm", tY) == 200, "a scanner blocked while its copy is stored gets no more points stored")
+exB:StoreScan(zHeard, 7, { Count = 450, Peers = { ["Yan-Realm"] = true } }, zPoints, "zhash")
+H.Step(0)
+B.SlashCmdList.AUCTIONITE("sync off")
+assert(#exB.workJobs == 0 and not next(exB.verifying) and not exB.workTimer, "turning Sync off drops a store job")
+B.SlashCmdList.AUCTIONITE("sync on")
+H.Step(0)
+assert(#exB.workJobs == 0, "a dropped store job leaves nothing behind")
 SD(B).NotifyUpdated = realNotify
 
 local function Timers(ex) local n = 0 for _ in pairs(ex.timers) do n = n + 1 end return n end

@@ -208,7 +208,9 @@ function Exchange:StoreScan(heard, class, incoming, points, hash)
    end
    local sd, changed = self:ScanData(), 0
    self:QueueWork("Sync.Exchange.StoreScan", function() return points end, function(point)
-      if self:KeepPoint(point.ItemKey, class) and sd:AddRemote(self.houseKey, point.ItemKey, heard.Scanner, point) then
+      -- WARN: a scanner blocked mid-store may already be purged; storing the rest would bring its data back.
+      if not self:IsBlocked(heard.Scanner) and self:KeepPoint(point.ItemKey, class)
+         and sd:AddRemote(self.houseKey, point.ItemKey, heard.Scanner, point) then
          changed = changed + 1
       end
    end, function()
