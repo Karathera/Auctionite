@@ -16,3 +16,8 @@
 SHA256.lua
 Protocol.lua
 Exchange.lua
+Exchange\Limits.lua
+Exchange\SendQueue.lua
+Exchange\Hashing.lua
+Exchange\Wanting.lua
+Exchange\Handlers.lua

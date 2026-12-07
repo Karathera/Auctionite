@@ -23,13 +23,13 @@ AuctioniteAuctions/ScanData.lua	param-type-mismatch	if ScanData.IsNewer(best, la
 AuctioniteAuctions/ScanData.lua	param-type-mismatch	if ScanData.IsNewer(view[itemKey], latest) then view[itemKey] = latest end
 AuctioniteBlocklist/Players.lua	need-check-nil	removed = removed + scanData:DropScanner(scanner)
 AuctioniteFrame/Widgets.lua	param-type-mismatch	for _, handler in ipairs(list) do nite.SafeCall(handler, self, ...) end
-AuctioniteSync/Exchange.lua	need-check-nil	if alone then self.rejected[peer] = true end
-AuctioniteSync/Exchange.lua	need-check-nil	self.blockedLogged[peer] = true
-AuctioniteSync/Exchange.lua	param-type-mismatch	if self:IsBlocked(peer) then
-AuctioniteSync/Exchange.lua	param-type-mismatch	local result = Send(text, channel, target)
-AuctioniteSync/Exchange.lua	param-type-mismatch	self:OnInventory(peer, message, channel)
-AuctioniteSync/Exchange.lua	param-type-mismatch	self:OnScan(peer, message)
-AuctioniteSync/Exchange.lua	param-type-mismatch	self:OnWant(peer, message, channel)
+AuctioniteSync/Exchange/Handlers.lua	need-check-nil	if alone then self.rejected[peer] = true end
+AuctioniteSync/Exchange/Handlers.lua	need-check-nil	self.blockedLogged[peer] = true
+AuctioniteSync/Exchange/Handlers.lua	param-type-mismatch	if self:IsBlocked(peer) then
+AuctioniteSync/Exchange/SendQueue.lua	param-type-mismatch	local result = Send(text, channel, target)
+AuctioniteSync/Exchange/Handlers.lua	param-type-mismatch	self:OnInventory(peer, message, channel)
+AuctioniteSync/Exchange/Handlers.lua	param-type-mismatch	self:OnScan(peer, message)
+AuctioniteSync/Exchange/Handlers.lua	param-type-mismatch	self:OnWant(peer, message, channel)
 AuctioniteSync/Protocol.lua	param-type-mismatch	class, count = FromB36(class), FromB36(count)
 AuctioniteSync/Protocol.lua	param-type-mismatch	time = FromB36(time)
 AuctioniteSync/Protocol.lua	param-type-mismatch	time, class = FromB36(time), FromB36(class)
