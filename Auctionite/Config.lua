@@ -128,11 +128,11 @@ nite.RangeOptions = {
    [nite.Name .. ".MaxFrameTime"] = { 0, 16 },
 }
 
----@param path string a canonical path
+---@param path string? a canonical path
 ---@param value any
 ---@return boolean # false when the path has a range and value is not a whole number in it
 local function InRange(path, value)
-   local range = nite.RangeOptions[path]
+   local range = path and nite.RangeOptions[path]
    return not range or (type(value) == "number" and value % 1 == 0 and value >= range[1] and value <= range[2])
 end
 
