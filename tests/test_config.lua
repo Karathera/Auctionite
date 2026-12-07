@@ -67,6 +67,23 @@ env.SlashCmdList.AUCTIONITE("config reset")
 assert(nite:GetConfig().MaxFrameTime == 0, "reset gives Auto")
 H.framerate = 144
 
+-- the settings page lists Auto, then fixed values; a choice saves it
+local settingsPage = nite.SettingsPage
+assert(settingsPage.MaxFrameTimeLabel.text == "Max frame time", "labelled")
+local radios = {}
+settingsPage.MaxFrameTimeDropdown.menu(settingsPage.MaxFrameTimeDropdown, { CreateRadio = function(_, label, isSelected,
+   setSelected, value) radios[#radios + 1] = { Label = label, IsSelected = isSelected, Set = setSelected, Value = value }
+end })
+local labels = {}
+for _, radio in ipairs(radios) do labels[#labels + 1] = radio.Label end
+assert(table.concat(labels, "|") == "Auto (4 ms at 140 FPS and up, 6 ms below)|2 ms|3 ms|4 ms|5 ms|6 ms|8 ms",
+   "choices in order: " .. table.concat(labels, "|"))
+assert(radios[1].IsSelected(radios[1].Value) and not radios[5].IsSelected(radios[5].Value), "Auto is selected")
+radios[5].Set(radios[5].Value)
+assert(nite:GetConfig().MaxFrameTime == 5 and radios[5].IsSelected(radios[5].Value), "choosing 5 ms saves 5")
+settingsPage.ResetButton.scripts.OnClick(settingsPage.ResetButton)
+assert(nite:GetConfig().MaxFrameTime == 0, "reset gives Auto")
+
 -- the Blocklist page is a subcategory; its checkbox and /nite config change the same setting
 local players = nite.Module.Blocklist.Players
 local page, check = env.AuctioniteBlocklistSettingsPage, env.AuctioniteBlocklistPurgeCheck

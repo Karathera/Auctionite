@@ -26,24 +26,39 @@ end
 -- Settings page: "Auctionite" in Blizzard's Settings window
 ---------------------------------------------------------------------------
 
+local MaxFrameTimeChoices = {
+   { 0, "Auto (4 ms at 140 FPS and up, 6 ms below)" },
+   { 2, "2 ms" }, { 3, "3 ms" }, { 4, "4 ms" }, { 5, "5 ms" }, { 6, "6 ms" }, { 8, "8 ms" },
+}
+
+---@param dropdown table a dropdown button
+---@param choices { [1]: any, [2]: string }[] value and label, in menu order
+---@param key string the core setting
+local function SetupChoiceDropdown(dropdown, choices, key)
+   dropdown:SetupMenu(function(_, rootDescription)
+      for _, choice in ipairs(choices) do
+         rootDescription:CreateRadio(
+            choice[2],
+            function(v) return nite:GetConfig()[key] == v end,
+            function(v) SetCoreOption(key, v) end,
+            choice[1]
+         )
+      end
+   end)
+end
+
 ---@param dropdown table a dropdown button
 ---@param enum table<string, integer>
 ---@param labels table<integer, string>
 ---@param key string the core setting
 local function SetupEnumDropdown(dropdown, enum, labels, key)
-   dropdown:SetupMenu(function(_, rootDescription)
-      local values = {}
-      for _, value in pairs(enum) do values[#values + 1] = value end
-      table.sort(values)
-      for _, value in ipairs(values) do
-         rootDescription:CreateRadio(
-            labels[value] or nite:GetEnumKey(enum, value),
-            function(v) return nite:GetConfig()[key] == v end,
-            function(v) SetCoreOption(key, v) end,
-            value
-         )
-      end
-   end)
+   local values, choices = {}, {}
+   for _, value in pairs(enum) do values[#values + 1] = value end
+   table.sort(values)
+   for _, value in ipairs(values) do
+      choices[#choices + 1] = { value, labels[value] or nite:GetEnumKey(enum, value) }
+   end
+   SetupChoiceDropdown(dropdown, choices, key)
 end
 
 -- WARN: runs on the core's Initialized event; clients without the Settings API get no page,
@@ -55,12 +70,14 @@ function nite:CreateSettingsPage()
    frame.Version:SetText("v" .. self.Version)
    frame.LogLevelLabel:SetText("Log level")
    frame.LoadPolicyLabel:SetText("Load modules")
+   frame.MaxFrameTimeLabel:SetText("Max frame time")
    frame.ShowLoginMessage.Text:SetText("Show login message")
    frame.ShowLoginMessage:SetScript("OnClick", function(button)
       SetCoreOption("ShowLoginMessage", button:GetChecked() and true or false)
    end)
    SetupEnumDropdown(frame.LogLevelDropdown, Enums.LogLevel, LogLevelLabels, "LogLevel")
    SetupEnumDropdown(frame.LoadPolicyDropdown, Enums.ModuleLoadPolicy, LoadPolicyLabels, "ModuleLoadPolicy")
+   SetupChoiceDropdown(frame.MaxFrameTimeDropdown, MaxFrameTimeChoices, "MaxFrameTime")
    frame.ResetButton:SetText("Reset to defaults")
    frame.ResetButton:SetScript("OnClick", function()
       nite:ResetConfig()
@@ -79,6 +96,7 @@ function nite:RefreshSettingsPage()
    frame.ShowLoginMessage:SetChecked(self:GetConfig().ShowLoginMessage)
    frame.LogLevelDropdown:GenerateMenu()
    frame.LoadPolicyDropdown:GenerateMenu()
+   frame.MaxFrameTimeDropdown:GenerateMenu()
 end
 
 function nite:OpenSettings()

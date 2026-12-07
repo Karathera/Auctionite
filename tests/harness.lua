@@ -82,6 +82,8 @@ function H.NewPeer(name, opts)
       function f:SetShown(v) if v then self:Show() else self:Hide() end end
       function f:IsShown() return self.shown end
       function f:CreateFontString() return NewFrame() end
+      function f:SetText(t) self.text = t end
+      function f:SetupMenu(generator) self.menu = generator end
       function f:SetChecked(v) self.checked = v and true or false end
       function f:GetChecked() return self.checked end
       return f
@@ -94,7 +96,8 @@ function H.NewPeer(name, opts)
       end
       if template == "AuctioniteConfigPanelTemplate" then
          for _, key in ipairs({ "Title", "Version", "LogLevelLabel", "LoadPolicyLabel", "ShowLoginMessage",
-                                "LogLevelDropdown", "LoadPolicyDropdown", "ResetButton" }) do f[key] = NewFrame() end
+                                "LogLevelDropdown", "LoadPolicyDropdown", "MaxFrameTimeLabel",
+                                "MaxFrameTimeDropdown", "ResetButton" }) do f[key] = NewFrame() end
          f.ShowLoginMessage.Text = NewFrame()
       end
       if template == "UICheckButtonTemplate" then f.Text = NewFrame() end
