@@ -9,9 +9,9 @@
 ## Dependencies: Auctionite, AuctioniteFrame
 ## LoadOnDemand: 1
 ## X-Auctionite-Module: 1
-## SavedVariables: AuctioniteDB, AuctioniteDebugDB
+## SavedVariables: AuctioniteDB
 ## X-Auctionite-LoadOn: AUCTION_HOUSE_SHOW, Blizzard_AuctionHouseUI
-## X-Auctionite-Commands: layout, state, dump
+## X-Auctionite-Commands: layout
 ## X-Auctionite-Messages: Attached, TabShown, TabHidden, ScanDataUpdated
 ## IconTexture: Interface\AddOns\AuctioniteAuctions\Icon
 
@@ -20,5 +20,4 @@ Backend.lua
 AH.lua
 AuctionFrame.lua
 Tabs.lua
-Debug.lua
 ScanData.lua

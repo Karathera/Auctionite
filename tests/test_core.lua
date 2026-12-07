@@ -458,10 +458,28 @@ nite.Config.Auctionite.LogLevel = level
 nite.Config.Auctionite.Debug = wasDebug
 
 -- setting paths in X-Auctionite-LoadOn: load when the setting is true, at login or on the change
+local waitFile = ROOT .. "tests/WaitModule.lua"
+f = io.open(waitFile, "w")
+f:write([[
+local addonName = ...
+local Mod = Auctionite:RegisterModule(addonName)
+if addonName == "AuctioniteMissing" then
+   Mod:NewComponent("Thing")
+else
+   Mod:NewComponent("First", { deps = { "Missing.Thing" } })
+   Mod:NewComponent("Second", { deps = { "First" } })
+   local Third = Mod:NewComponent("Third", { deps = { "Gone.Thing" } })
+   Auctionite:RegisterCommand("thirdcmd", function() Third.ran = true end, "third", Third)
+end
+]])
+f:close()
 local function SettingPeer(name, debug)
    return H.NewPeer(name, {
-      files = { Auctionite = { "Auctionite/Core.lua", "Auctionite/Config.lua" } },
-      addons = { { name = "AuctioniteWatch", module = "1", lod = true, loadOn = "Auctionite.Debug" } },
+      files = { Auctionite = { "Auctionite/Core.lua", "Auctionite/Config.lua" },
+                AuctioniteWatch = { "tests/WaitModule.lua" }, AuctioniteMissing = { "tests/WaitModule.lua" } },
+      addons = { { name = "AuctioniteWatch", module = "1", lod = true, loadOn = "Auctionite.Debug" },
+                 { name = "AuctioniteMissing", module = "1", lod = true },
+                 { name = "AuctioniteGone", module = "1", lod = true, enabled = false } },
       cfg = { version = 1, Auctionite = { Debug = debug } },
    })
 end
@@ -484,6 +502,17 @@ off.SlashCmdList.AUCTIONITE("enable debug")
 assert(watch.Loaded, "the change to true loads it")
 off.SlashCmdList.AUCTIONITE("disable debug")
 assert(watch.Loaded and watch.State == off.Auctionite.Enums.ModuleState.Loaded, "stays loaded after off")
+-- a dependency in a module not loaded yet: waiting, also for a component behind it, and no error
+local Watch = off.Auctionite.Module.Watch
+assert(Watch.First.waiting == "Missing" and Watch.Second.waiting == "Missing", "a wait passes down the chain")
+assert(not Watch.First.broken and not Watch.Second.broken and not Watch.Second.unsupported, "waiting is no error")
+off.printed = {}
+off.SlashCmdList.AUCTIONITE("thirdcmd")
+assert(not Watch.Third.ran and #off.printed == 1 and off.printed[1]:find("thirdcmd: Watch.Third waits for module Gone", 1, true),
+   "a module that cannot load leaves the command waiting: " .. tostring(off.printed[1]))
+off.SlashCmdList.AUCTIONITE("load Missing")
+assert(Watch.First.isEnabled and Watch.Second.isEnabled and not Watch.First.waiting, "the wait ends at the load")
+os.remove(waitFile)
 
 os.remove(testFile)
 print("core tests passed")

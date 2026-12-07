@@ -6,12 +6,17 @@ local files = {
    Auctionite = { "Auctionite/Core.lua", "Auctionite/Config.lua" },
    AuctioniteFrame = { "AuctioniteFrame/Widgets.lua" },
    AuctioniteAuctions = { "AuctioniteAuctions/Backend.lua", "AuctioniteAuctions/AH.lua",
-                          "AuctioniteAuctions/AuctionFrame.lua", "AuctioniteAuctions/Tabs.lua",
-                          "AuctioniteAuctions/Debug.lua" },
+                          "AuctioniteAuctions/AuctionFrame.lua", "AuctioniteAuctions/Tabs.lua" },
+   AuctioniteDebug = { "AuctioniteDebug/Overlay.lua", "AuctioniteDebug/Gallery.lua" },
 }
+local debugAddon = { name = "AuctioniteDebug", module = "1", lod = true, loadOn = "Auctionite.Debug",
+                     commands = "state, dump" }
 local env = H.NewPeer("Alice", {
    files = files,
-   addons = { { name = "AuctioniteFrame", module = "1" }, { name = "AuctioniteAuctions", module = "1" } },
+   -- WARN: no debug commands here: the frame mock cannot build the gallery that debug mode opens.
+   addons = { { name = "AuctioniteFrame", module = "1" }, { name = "AuctioniteAuctions", module = "1" },
+              { name = "AuctioniteDebug", module = "1", lod = true, loadOn = "Auctionite.Debug", commands = "state, dump",
+                debugCommands = "" } },
    cfg = { version = 1 },
 })
 local nite = env.Auctionite
@@ -249,7 +254,7 @@ local Backend = old.Auctionite.Enums.Backend
 assert(legacy:IsBackend(Backend.Legacy) and not legacy:IsBackend(Backend.Modern), "IsBackend is the switch")
 assert(legacy.AuctionFrame.unsupported == NEEDS_MODERN and not legacy.AuctionFrame.isEnabled)
 assert(legacy.Tabs.unsupported == "needs unsupported component Auctions.AuctionFrame" and not legacy.Tabs.isEnabled)
-assert(legacy.Debug.unsupported and legacy.AH.isEnabled, "AH runs without C_AuctionHouse")
+assert(legacy.AH.isEnabled, "AH runs without C_AuctionHouse")
 for _, line in ipairs(old.printed) do
    assert(not line:find("skipped", 1, true), "no error for unsupported: " .. line)
 end
@@ -296,8 +301,8 @@ local function Printed(text)
    for _, line in ipairs(env.printed) do if line:find(text, 1, true) then return true end end
 end
 env.SlashCmdList.AUCTIONITE("dump")
-assert(not Printed("dump requested"), "dump is off while Debug is off")
-env.SlashCmdList.AUCTIONITE("enable Auctions.Debug")
+assert(not Printed("dump requested"), "dump is off while Overlay is off")
+env.SlashCmdList.AUCTIONITE("enable Debug.Overlay")
 env.SlashCmdList.AUCTIONITE("dump")
 assert(replicated == 1 and Printed("dump requested"), "dump asks for the whole house")
 env.SlashCmdList.AUCTIONITE("dump")
@@ -331,7 +336,7 @@ assert(Printed("2 events over") and Printed("in 3 frames") and Printed("Auctioni
    "the dump prints its times")
 assert(next(nite.Perf) == nil, "timings are not recorded outside debug mode")
 env.SlashCmdList.AUCTIONITE("dump list")
-assert(Printed("1 dumps"), "dump list")
+assert(Printed("1 dumps") and Printed("1 " .. dump.House .. " "), "dump list")
 env.SlashCmdList.AUCTIONITE("dump")
 H.Run(61)
 assert(replicated == 2 and #dumpDB.Dumps == 1 and Printed("no data after 60 s"), "a throttled request gives up")
@@ -340,8 +345,8 @@ env.SlashCmdList.AUCTIONITE("dump")
 assert(replicated == 2 and Printed("open the Auction House first"), "dump needs the open Auction House")
 env.FireEvent("AUCTION_HOUSE_SHOW")
 env.SlashCmdList.AUCTIONITE("dump clear")
-assert(#dumpDB.Dumps == 0, "dump clear")
-env.SlashCmdList.AUCTIONITE("disable Auctions.Debug")
+assert(#dumpDB.Dumps == 0 and Printed("dumps cleared"), "dump clear")
+env.SlashCmdList.AUCTIONITE("disable Debug.Overlay")
 
 -- house key: realm plus house; split clients take the house from the auctioneer's faction
 local houseFiles = { Auctionite = files.Auctionite,
@@ -697,7 +702,8 @@ assert(linkKey("item:7") == "7" and linkKey("no link") == nil and linkKey(nil) =
 print("auctions tests passed")
 
 -- components of a module that is not loaded yet: Module.Component loads it; a bare name explains why it is unknown
-local lodAddons = { { name = "AuctioniteAuctions", module = "1", lod = true } }
+local lodAddons = { { name = "AuctioniteFrame", module = "1", lod = true },
+   { name = "AuctioniteAuctions", module = "1", lod = true }, debugAddon }
 local function LodPeer(peerName, cfg)
    local peer = H.NewPeer(peerName, { files = files, addons = lodAddons, cfg = cfg or { version = 1 } })
    assert(peer.Auctionite.Module.Auctions == nil, "Auctions not loaded before the Auction House opens")
@@ -708,37 +714,64 @@ local function LodPeer(peerName, cfg)
 end
 local early, earlySaid = LodPeer("Early")
 early.SlashCmdList.AUCTIONITE("enable Tabs")
-assert(earlySaid("unknown. Not loaded yet: Auctions. Use Module.Component, as in Auctions.Tabs"),
+assert(earlySaid("unknown. Not loaded yet: Auctions, Debug, Frame. Use Module.Component, as in Auctions.Tabs"),
    "a bare name names the unloaded modules")
 assert(early.Auctionite.Module.Auctions == nil, "a bare name loads nothing")
-early.SlashCmdList.AUCTIONITE("enable Auctions.Debug")
-assert(early.Auctionite.Module.Auctions and early.Auctionite.Module.Auctions.Debug.isEnabled,
+early.SlashCmdList.AUCTIONITE("enable Auctions.Tabs")
+assert(early.Auctionite.Module.Auctions and early.Auctionite.Module.Auctions.Tabs.isEnabled,
    "Module.Component loads the module and enables the component")
-assert(earlySaid("Auctions.Debug: enabled"))
+assert(earlySaid("Auctions.Tabs: enabled"))
 
--- debug mode: /nite enable debug switches the core and every module's Debug component, also for later loads
+-- a component that needs a module not loaded yet waits for it without an error; its command loads that module
+local waiter, waiterSaid = LodPeer("Waiter", { version = 1, Auctionite = { Debug = true } })
+H.Step(0.25)
+local overlay = waiter.Auctionite.Module.Debug and waiter.Auctionite.Module.Debug.Overlay
+assert(overlay and overlay.waiting == "Auctions" and not overlay.isEnabled, "Overlay waits for Auctions")
+assert(not waiterSaid("skipped"), "waiting is not an error")
+waiter.SlashCmdList.AUCTIONITE("modules")
+assert(waiterSaid("(waits for module Auctions)"), "/nite modules shows the wait")
+waiter.SlashCmdList.AUCTIONITE("help")
+assert(waiterSaid("(loads Auctions)"), "help says the command loads the module")
+waiter.SlashCmdList.AUCTIONITE("state")
+assert(waiter.Auctionite.Module.Auctions and overlay.isEnabled and not overlay.waiting, "state loaded Auctions")
+assert(waiterSaid("AuctionHouseFrame not attached yet"), "and then ran")
+
+-- debug mode: /nite enable debug loads AuctioniteDebug and switches its components, also once their dependency
+-- loads
 local dbg, dbgSaid = LodPeer("Debugger")
 local dnite = dbg.Auctionite
 dnite:Debug("hidden")
 assert(not dbgSaid("hidden"), "debug messages hidden outside debug mode")
+-- the gallery waits for AuctioniteFrame; /nite gallery runs on the change to debug mode on and loads it
+dbg.SlashCmdList.AUCTIONITE("load Debug")
+local gallery = dnite.Module.Debug.Gallery
+assert(gallery.waiting == "Frame" and not dnite.Module.Frame, "Gallery waits for Frame")
+-- WARN: the frame mock cannot build the gallery's widgets, so Build returns a plain hidden frame.
+function gallery:Build() local frame = dbg.CreateFrame("Frame") frame:Hide() return frame end
 dbg.SlashCmdList.AUCTIONITE("enable debug")
+assert(dnite.Module.Frame and gallery.isEnabled and gallery.window:IsShown(), "debug mode on opened the gallery")
 assert(dbgSaid("debug mode on") and dbg.AuctioniteCFG.Auctionite.Debug == true and dnite:IsDebug(), "debug mode on")
 dnite:Debug("shown")
 assert(dbgSaid("[Debug] shown"), "debug messages shown in debug mode")
 dbg.FireEvent("AUCTION_HOUSE_SHOW")
-assert(dnite.Module.Auctions and dnite.Module.Auctions.Debug.isEnabled, "a module loading later gets its Debug on")
+assert(dnite.Module.Auctions and dnite.Module.Debug.Overlay.isEnabled, "on once its dependency loads")
 dbg.SlashCmdList.AUCTIONITE("disable debug")
-assert(dbgSaid("debug mode off") and not dnite:IsDebug() and not dnite.Module.Auctions.Debug.isEnabled,
+assert(dbgSaid("debug mode off") and not dnite:IsDebug() and not dnite.Module.Debug.Overlay.isEnabled,
    "debug mode off switches Debug components off")
+assert(not gallery.isEnabled and not gallery.window:IsShown(), "debug mode off closes the gallery")
 dbg.SlashCmdList.AUCTIONITE("toggle debug")
-assert(dnite:IsDebug() and dnite.Module.Auctions.Debug.isEnabled, "toggle debug on")
+assert(dnite:IsDebug() and dnite.Module.Debug.Overlay.isEnabled, "toggle debug on")
+assert(gallery.window:IsShown(), "the gallery opens again, not toggled shut by its restore")
 dbg.SlashCmdList.AUCTIONITE("toggle debug")
-assert(not dnite:IsDebug() and not dnite.Module.Auctions.Debug.isEnabled, "toggle debug off")
+assert(not dnite:IsDebug() and not dnite.Module.Debug.Overlay.isEnabled, "toggle debug off")
 dbg.SlashCmdList.AUCTIONITE("config Auctionite.Debug true")
-assert(dnite.Module.Auctions.Debug.isEnabled, "/nite config Auctionite.Debug does the same")
-local own = LodPeer("Own", { version = 1, Auctions = { Debug = { Enabled = true } } })
+assert(dnite.Module.Debug.Overlay.isEnabled, "/nite config Auctionite.Debug does the same")
+local own = LodPeer("Own", { version = 1, Debug = { Overlay = { Enabled = true } } })
+own.SlashCmdList.AUCTIONITE("load Debug")
 own.FireEvent("AUCTION_HOUSE_SHOW")
-assert(own.Auctionite.Module.Auctions.Debug.isEnabled, "a Debug component enabled on its own stays on at load")
+assert(own.Auctionite.Module.Debug.Overlay.isEnabled, "a component enabled on its own stays on at load")
+own.SlashCmdList.AUCTIONITE("load Frame")
+assert(not own.Auctionite.Module.Debug.Gallery.isEnabled, "the gallery is off outside debug mode")
 
 -- timers: always measured, recorded in Auctionite.Perf only in debug mode; /nite perf prints them and memory
 H.cpuMs = 0

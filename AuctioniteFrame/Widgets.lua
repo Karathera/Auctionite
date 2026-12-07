@@ -2,7 +2,7 @@ local addonName = ...
 local nite = Auctionite
 local Util = nite.Util
 
-local Frame = nite:RegisterModule(addonName, { description = "Widget toolkit, widget gallery and the Auctionite window" })
+local Frame = nite:RegisterModule(addonName, { description = "Widget toolkit and the Auctionite window" })
 ---@class Auctionite.Widgets : Auctionite.Component
 ---@field registry table<string, fun(parent: Frame?, opts: table): Auctionite.Widget>
 ---@field order string[]
