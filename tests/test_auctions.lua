@@ -622,6 +622,17 @@ H.Run(1)
 sealed = 0
 for _, s in pairs(budgeted["Budget-Shared"].Local) do if s.Packed then sealed = sealed + 1 end end
 assert(sealed == 10, "the rest in later frames")
+local budgeted6 = { ["Budget6-Shared"] = { Local = {}, Remote = {} } }
+local budget6Peer, budget6Module = housePeer("Budget6", { projectID = 1, db = { version = 2, ScanData = budgeted6 } })
+for i = 1, 10 do budgeted6["Budget6-Shared"].Local[tostring(i)] = SeriesOf({ d11 + 1, d10 + 1, now }) end
+budget6Peer.Auctionite:SetConfig("Auctionite.MaxFrameTime", 6)
+local ticks6 = 0
+budget6Peer.debugprofilestop = function() ticks6 = ticks6 + 1 return ticks6 end
+budget6Module.ScanData:Prune()
+sealed = 0
+for _, s in pairs(budgeted6["Budget6-Shared"].Local) do if s.Packed then sealed = sealed + 1 end end
+assert(sealed == 5, "a max frame time of 6 ms: " .. sealed .. " series in the first frame")
+H.Run(1)
 
 -- scans: the points of one source that share a Time are one scan, counted per item class
 H.itemClasses[101], H.itemClasses[102], H.itemClasses[103], H.itemClasses[104] = 0, 0, 7, false

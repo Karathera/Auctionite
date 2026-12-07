@@ -558,6 +558,21 @@ local function Drain(ex)
    end
    return #ex.workJobs == 0
 end
+local perFrame = {}
+for _, ms in ipairs({ 1, 6 }) do
+   A.Auctionite:SetConfig("Auctionite.MaxFrameTime", ms)
+   local done = 0
+   H.cpuMs = 0
+   exQ:QueueWork("Sync.Exchange.TestWork", function() return Range(1, 20) end,
+      function() done = done + 1 H.cpuMs = H.cpuMs + 1 end, function() end)
+   H.Step(0)
+   perFrame[ms] = done
+   Drain(exQ)
+end
+H.cpuMs = 0
+A.Auctionite:SetConfig("Auctionite.MaxFrameTime", 0)
+assert(perFrame[1] == 1 and perFrame[6] == 6, "a frame stops at the max frame time: " .. perFrame[1] .. ", " ..
+   perFrame[6])
 assert(#exQ.control == 0 and #exQ.data == 0 and #exQ.workJobs == 0, "nothing queued before the encode test")
 local qPoints = SD(A):GetScanPoints(nil, nil, tQ, 7)
 local qMessages = P.EncodeScan(house, "Alice-Realm", tQ, 7, qPoints)

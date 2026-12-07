@@ -6,7 +6,6 @@ local DB_VERSION = 2
 local DAY = 86400
 local WEEK = 7 * DAY
 local PRUNE_BATCH = 500
-local PRUNE_BUDGET_MS = 4
 -- WARN: points stay in the arrays for a day, then Prune packs them, whatever RawDays is. Arrays cost about 139
 -- bytes per point in game, so a raw week in arrays was most of the memory; a day keeps late points of today
 -- (a second scan, a relayed point) from unpacking the series.
@@ -400,9 +399,9 @@ function ScanData:Compact(series, rethin)
 end
 
 -- WARN: series that get no new points are only thinned here, so a long history is pruned over several frames
--- (at most PRUNE_BATCH series and about PRUNE_BUDGET_MS each) instead of in one login hitch. Unpacking costs a
--- full decode and encode, so packed blocks are re-thinned once a week or after a retention change, not at
--- every login.
+-- (at most PRUNE_BATCH series per frame, within the core's max frame time) instead of in one login hitch.
+-- Unpacking costs a full decode and encode, so packed blocks are re-thinned once a week or after a retention
+-- change, not at every login.
 function ScanData:Prune()
    local db = self.db
    local now = GetServerTime()
@@ -414,8 +413,8 @@ function ScanData:Prune()
    local total = nite:StartTimer("Auctions.ScanData.Prune")
    local function Step()
       local frame = nite:StartTimer("Auctions.ScanData.PruneFrame")
-      local last = math.min(position + PRUNE_BATCH - 1, #queue)
-      while position <= last and frame:Elapsed() < PRUNE_BUDGET_MS do
+      local last, budget = math.min(position + PRUNE_BATCH - 1, #queue), nite:GetMaxFrameTime()
+      while position <= last and frame:Elapsed() < budget do
          self:Compact(queue[position], rethin)
          position = position + 1
       end

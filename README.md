@@ -6,7 +6,7 @@ Auctionite is an Auction House UI Addon suite for the Modern Auctioneer with int
 
 It hooks Blizzard's Auction House window, wraps the Auction House API, stores scan data and shares it with guild and group members. One codebase runs on every supported client.
 
-Status: in development (0.6.4). The Auction House tabs are empty containers, and scanning, price statistics and price normalization are not written yet.
+Status: in development (0.7.0). The Auction House tabs are empty containers, and scanning, price statistics and price normalization are not written yet.
 
 ## Contents
 
@@ -32,7 +32,7 @@ Status: in development (0.6.4). The Auction House tabs are empty containers, and
 
 ## Modules
 
-- **Auctionite** (core): loads the modules, runs `/auctionite` (alias `/nite`) and the settings.
+- **Auctionite** (core): loads the modules, runs `/auctionite` (alias `/nite`) and the settings. **Max frame time** (`/nite config Auctionite.MaxFrameTime`, or the settings page) caps the time per frame of work spread over frames: 0 is Auto (4 ms at 140 FPS and up, 6 ms below), 1 to 16 is a fixed number of milliseconds.
 - **AuctioniteAuctions:** Auction House API wrappers, scan data storage, and the overlay that replaces Blizzard's Buy, Sell and Auctions tabs with one Auctionite tab and its own Buy, Sell and Auctions sub-tabs over empty containers (shown in debug mode only until the tabs have content). `/nite config Auctions.AuctionFrame.SubTabsAtBottom true` moves the sub-tabs to the bottom; `/nite config Auctions.AuctionFrame.RememberTab false` opens the Auction House on Buy instead of the last sub-tab, which is otherwise saved in `LastTab`; `/nite config Auctions.AuctionFrame.MergeTabs false` keeps Blizzard's three tabs, each with its own empty container. Loads when the Auction House opens.
 - **AuctioniteFrame:** widget toolkit (scroll tables, tree groups, search boxes, dropdowns, money inputs) and the Auctionite window.
 - **AuctioniteCharts:** braille chart widget sized from its parent container.

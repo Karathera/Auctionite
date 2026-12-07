@@ -39,6 +39,7 @@ Pass: `0 failed`. A `FAIL` line names the check and what the client returned.
 ## Commands for testing
 
 - `/nite modules`: every module and component with its state: `+ on`, `- off`, `x unsupported` (with the reason) or `! error`.
+- `/run print(Auctionite:GetMaxFrameTime(), GetFramerate())`: the frame budget in milliseconds and the frame rate it was chosen from; frame timers such as `Sync.Exchange.WorkFrame` in `/nite perf` should average under it.
 - `/nite perf`: timings and memory per module. Timings are recorded in debug mode only; `/nite perf reset` clears them.
 - `/nite load <Module>`: loads a module now and prints the result.
 - `/nite config <path> [value]`: reads or sets one setting.

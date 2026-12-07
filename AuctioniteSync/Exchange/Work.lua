@@ -3,10 +3,10 @@ local nite = Auctionite
 local Exchange = nite.Module.Sync.Exchange
 
 -- WARN: SHA-256 over a 7,000-point scan took about 336 ms in one frame on Forever (in game, 2026-12-05), a freeze
--- the player feels. Hashing, encoding and storing scans run in one queue instead, about WORK_BUDGET_MS per frame and
--- at most WORK_BATCH items across all jobs, so a frame stays short even when the clock shows no time passing.
-local WORK_BUDGET_MS = 4
-local WORK_BATCH     = 200
+-- the player feels. Hashing, encoding and storing scans run in one queue instead, within the core's max frame time
+-- (nite:GetMaxFrameTime) and at most WORK_BATCH items across all jobs per frame, so a frame stays short even when
+-- the clock shows no time passing.
+local WORK_BATCH = 200
 
 ---------------------------------------------------------------------------
 -- Work spread over frames
@@ -34,8 +34,8 @@ end
 
 function Exchange:WorkStep()
    local frame = nite:StartTimer("Sync.Exchange.WorkFrame")
-   local count, touched = 0, nil
-   while self.workJobs[1] and count < WORK_BATCH and frame:Elapsed() < WORK_BUDGET_MS do
+   local count, touched, budget = 0, nil, nite:GetMaxFrameTime()
+   while self.workJobs[1] and count < WORK_BATCH and frame:Elapsed() < budget do
       local job = self.workJobs[1]
       if touched ~= job then
          touched = job

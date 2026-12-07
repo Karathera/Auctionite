@@ -1,6 +1,6 @@
 -- Shared mock of the WoW API for plain Lua 5.1 tests; H.NewPeer(name, opts) loads the real addon files.
 local root = ROOT or ""
-H = { clock = 0, serverClock = 1700000000, bus = {}, peers = {}, sent = 0, itemClasses = {}, itemSubclasses = {},
+H = { clock = 0, framerate = 144, serverClock = 1700000000, bus = {}, peers = {}, sent = 0, itemClasses = {}, itemSubclasses = {},
    itemLevels = {}, ignored = {} }
 
 -- Pure-Lua stand-in for WoW's bit library (plain Lua 5.1 has none). signed: results as signed 32-bit integers
@@ -82,6 +82,9 @@ function H.NewPeer(name, opts)
       function f:SetShown(v) if v then self:Show() else self:Hide() end end
       function f:IsShown() return self.shown end
       function f:CreateFontString() return NewFrame() end
+      function f:SetText(t) self.text = t end
+      function f:SetupMenu(generator) self.menu = generator end
+      function f:GenerateMenu() self.generated = (self.generated or 0) + 1 end
       function f:SetChecked(v) self.checked = v and true or false end
       function f:GetChecked() return self.checked end
       return f
@@ -94,7 +97,8 @@ function H.NewPeer(name, opts)
       end
       if template == "AuctioniteConfigPanelTemplate" then
          for _, key in ipairs({ "Title", "Version", "LogLevelLabel", "LoadPolicyLabel", "ShowLoginMessage",
-                                "LogLevelDropdown", "LoadPolicyDropdown", "ResetButton" }) do f[key] = NewFrame() end
+                                "LogLevelDropdown", "LoadPolicyDropdown", "MaxFrameTimeLabel",
+                                "MaxFrameTimeDropdown", "ResetButton" }) do f[key] = NewFrame() end
          f.ShowLoginMessage.Text = NewFrame()
       end
       if template == "UICheckButtonTemplate" then f.Text = NewFrame() end
@@ -121,7 +125,7 @@ function H.NewPeer(name, opts)
    env.C_AddOns = {
       GetAddOnMetadata = function(n, f)
          local a = find(n)
-         if f == "Version" then return "0.6.4" end
+         if f == "Version" then return "0.7.0" end
          if not a then return nil end
          if f == "X-Auctionite-Module" then return a.module end
          if f == "X-Auctionite-LoadOn" then return a.loadOn end
@@ -181,6 +185,8 @@ function H.NewPeer(name, opts)
    env.date = os.date
    -- H.cpuMs: extra milliseconds a test adds to debugprofilestop to simulate work inside a timed section
    env.debugprofilestop = function() return H.clock * 1000 + (H.cpuMs or 0) end
+   -- H.framerate: GetFramerate's value (default 144)
+   env.GetFramerate = function() return H.framerate end
    env.UpdateAddOnMemoryUsage = function() env.memoryUpdated = (env.memoryUpdated or 0) + 1 end
    env.GetAddOnMemoryUsage = function(addon) return addon == "AuctioniteAuctions" and 2048 or 512 end
    env.GetServerTime = function() return H.serverClock + math.floor(H.clock) end
