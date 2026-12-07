@@ -7,7 +7,7 @@ local files = {
    AuctioniteFrame = { "AuctioniteFrame/Widgets.lua" },
    AuctioniteAuctions = { "AuctioniteAuctions/Backend.lua", "AuctioniteAuctions/AH.lua",
                           "AuctioniteAuctions/AuctionFrame.lua", "AuctioniteAuctions/Tabs.lua" },
-   AuctioniteDebug = { "AuctioniteDebug/Overlay.lua", "AuctioniteDebug/Gallery.lua" },
+   AuctioniteDebug = { "AuctioniteDebug/Debug.lua", "AuctioniteDebug/Overlay.lua", "AuctioniteDebug/Gallery.lua" },
 }
 local debugAddon = { name = "AuctioniteDebug", module = "1", lod = true, loadOn = "Auctionite.Debug",
                      commands = "state, dump" }
@@ -15,8 +15,8 @@ local env = H.NewPeer("Alice", {
    files = files,
    -- WARN: no debug commands here: the frame mock cannot build the gallery that debug mode opens.
    addons = { { name = "AuctioniteFrame", module = "1" }, { name = "AuctioniteAuctions", module = "1" },
-              { name = "AuctioniteDebug", module = "1", lod = true, loadOn = "Auctionite.Debug", commands = "state, dump",
-                debugCommands = "" } },
+              { name = "AuctioniteDebug", module = "1", lod = true, loadOn = "Auctionite.Debug",
+                commands = "state, dump", debugCommands = "" } },
    cfg = { version = 1 },
 })
 local nite = env.Auctionite

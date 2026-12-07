@@ -12,8 +12,11 @@
 ## X-Auctionite-Module: 1
 ## SavedVariables: AuctioniteDebugDB
 ## X-Auctionite-LoadOn: Auctionite.Debug
-## X-Auctionite-Commands: state, dump, gallery
+## X-Auctionite-Commands: state, dump, gallery, selftest
 ## X-Auctionite-DebugCommands: gallery
 
+Debug.lua
 Overlay.lua
 Gallery.lua
+ClientFacts.lua
+SelfTest.lua

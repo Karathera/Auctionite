@@ -1,8 +1,5 @@
-local addonName = ...
 local nite = Auctionite
-local Debug = nite:RegisterModule(addonName, {
-   description = "Self-test, overlay tools and the widget gallery; loaded by debug mode",
-})
+local Debug = nite.Module.Debug
 
 -- WARN: AuctioniteAuctions may load after this module; its components are resolved in OnInitialize, which runs
 -- once the dependency is there.
@@ -11,7 +8,6 @@ local AH ---@type Auctionite.AH
 
 ---@class Auctionite.Overlay : Auctionite.Component
 ---@field dump table? the running dump
----@field dumpDB table? AuctioniteDebugDB
 local Overlay = Debug:NewComponent("Overlay", {
    deps = { "Auctions.AuctionFrame" },
    toggleable = true,
@@ -23,7 +19,6 @@ function Overlay:OnInitialize()
    AuctionFrame, AH = nite.Module.Auctions.AuctionFrame, nite.Module.Auctions.AH
 end
 
-local DEBUG_DB_VERSION = 1
 local READ_BATCH = 1000
 local SETTLE = 2
 local GIVE_UP = 60
@@ -67,14 +62,6 @@ local function AuctionRecord(index)
    return key .. "," .. (count or 0) .. "," .. (buyout or 0), link ~= nil
 end
 
----@return table # AuctioniteDebugDB
-function Overlay:GetDumpDB()
-   if not self.dumpDB then
-      self.dumpDB = nite:InitSavedVariable("AuctioniteDebugDB", DEBUG_DB_VERSION, { Dumps = {} })
-   end
-   return self.dumpDB
-end
-
 -- WARN: UpdateAddOnMemoryUsage can hitch, so memory is read once, after the last batch.
 function Overlay:FinishDump()
    local dump = self.dump
@@ -87,7 +74,7 @@ function Overlay:FinishDump()
       api.UpdateAddOnMemoryUsage()
       perf.MemoryKB = api.GetAddOnMemoryUsage("AuctioniteAuctions")
    end
-   local db = self:GetDumpDB()
+   local db = Debug:GetDB()
    db.Dumps[#db.Dumps + 1] = record
    Overlay:Print("dump", #db.Dumps, "saved:", record.Total, "auctions,", record.NoLink,
       "without a link; /reload or log out to write the file")
@@ -168,10 +155,10 @@ end
 nite:RegisterCommand("dump", function(arg)
    arg = (arg or ""):lower()
    if arg == "clear" then
-      Overlay:GetDumpDB().Dumps = {}
+      Debug:GetDB().Dumps = {}
       return Overlay:Print("dumps cleared")
    elseif arg == "list" then
-      local dumps = Overlay:GetDumpDB().Dumps
+      local dumps = Debug:GetDB().Dumps
       for i, d in ipairs(dumps) do
          Overlay:Print(i, d.House, date("%Y-%m-%d %H:%M", d.Time), d.Total, "auctions")
       end
