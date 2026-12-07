@@ -536,7 +536,9 @@ assert(Logged(A, "<ANNOUNCED> ") > 1
    "an announce logs the own scans still waiting for hashes")
 A.InCombatLockdown = function() return true end
 exQ:Announce()
+exQ:EnqueueScan("Alice-Realm", true, tQ, 7, "GUILD")
 H.Run(1)
+assert(#exQ.data == 1, "a scan transfer waits in combat")
 assert(#exQ.control > 0 and Logged(A, ("^<PAUSED> %d queued, send queue, %%- %%- in combat$"):format(#exQ.control
    + #exQ.data)) == 1, "a pause is logged once, with the number of queued items")
 A.InCombatLockdown = function() return false end
