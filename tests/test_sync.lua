@@ -307,6 +307,13 @@ exC:WantMissing()
 local kimWants = 0
 for key in pairs(exC.wants) do if key:find("^Kim%-Realm~") then kimWants = kimWants + 1 end end
 assert(kimWants == 8, "only allowed scans are asked for")
+local kimKey = next(exC.wants)
+local kimScanKey, kimClass = kimKey:match("^(.+)~(%-?%d+)$")
+exC.wants[kimKey] = nil
+exC.verifying[kimKey] = exC.heard[kimScanKey].Counts[tonumber(kimClass)]
+exC:WantMissing()
+assert(not exC.wants[kimKey], "a class whose copy is being checked or stored is not asked for again")
+exC.verifying[kimKey] = nil
 Fire(C, P.EncodeScan(house, "Kim-Realm", dayStart + 60, 7, KimPoints(dayStart + 60))[1], "WHISPER", "Kim-Realm")
 H.Step(0)
 assert(Holds(C, "Kim-Realm", dayStart + 60) == 0, "a copy of a scan over the cap is not stored")
@@ -573,6 +580,45 @@ H.cpuMs = 0
 A.Auctionite:SetConfig("Auctionite.MaxFrameTime", 0)
 assert(perFrame[1] == 1 and perFrame[6] == 6, "a frame stops at the max frame time: " .. perFrame[1] .. ", " ..
    perFrame[6])
+
+-- work waits out combat and keeps its place
+local combatSeen = {}
+exQ:QueueWork("Sync.Exchange.TestWork", function() return Range(1, 450) end,
+   function(item) combatSeen[#combatSeen + 1] = item end, function() end)
+H.Step(0)
+assert(#combatSeen == 200, "the first frame runs before combat")
+A.InCombatLockdown = function() return true end
+for _ = 1, 3 do H.Step(0) end
+H.Run(1)
+assert(#combatSeen == 200 and #exQ.workJobs == 1 and not exQ.workTimer and Logged(A, "work paused: in combat") == 1,
+   "no work and no timer in combat; the pause is logged once")
+exQ:QueueWork("Sync.Exchange.TestWork", function() return Range(1, 2) end, function() end, function() end)
+H.Step(0)
+assert(#exQ.workJobs == 2 and Logged(A, "work paused: in combat") == 1, "work queued in combat waits, logged once")
+A.InCombatLockdown = function() return false end
+A.FireEvent("PLAYER_REGEN_ENABLED")
+assert(Drain(exQ) and #combatSeen == 450 and combatSeen[201] == "201" and Logged(A, "work resumed") == 1,
+   "after combat the job goes on where it stopped")
+A.FireEvent("PLAYER_REGEN_ENABLED")
+assert(Logged(A, "work resumed") == 1, "leaving combat without paused work logs nothing")
+A.InCombatLockdown = function() return true end
+exQ:QueueWork("Sync.Exchange.TestWork", function() return Range(1, 2) end, function() end, function() end)
+H.Step(0)
+A.InCombatLockdown = function() return false end
+H.Run(1)
+assert(#exQ.workJobs == 0 and not exQ.workPaused and Logged(A, "work resumed") == 2,
+   "a missed PLAYER_REGEN_ENABLED is caught by the send ticker")
+A.InCombatLockdown = function() return true end
+H.Step(0)
+A.InCombatLockdown = function() return false end
+assert(Logged(A, "work paused") == 2, "combat with no work logs nothing")
+A.InCombatLockdown = function() return true end
+exQ:QueueWork("Sync.Exchange.TestWork", function() return Range(1, 2) end, function() end, function() end)
+H.Step(0)
+A.SlashCmdList.AUCTIONITE("sync off")
+assert(exQ.workPaused == nil and #exQ.workJobs == 0, "turning Sync off in combat drops the work and the pause")
+A.InCombatLockdown = function() return false end
+A.SlashCmdList.AUCTIONITE("sync on")
 assert(#exQ.control == 0 and #exQ.data == 0 and #exQ.workJobs == 0, "nothing queued before the encode test")
 local qPoints = SD(A):GetScanPoints(nil, nil, tQ, 7)
 local qMessages = P.EncodeScan(house, "Alice-Realm", tQ, 7, qPoints)

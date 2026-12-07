@@ -136,6 +136,8 @@ function Exchange:Pump()
    self.tokens = min(BURST, self.tokens + (now - (self.lastPump or now)) * RATE)
    self.lastPump = now
    if not self.isEnabled then return end
+   -- WARN: resumes work paused for combat if PLAYER_REGEN_ENABLED came while InCombatLockdown() was still true.
+   if self.workPaused and not InCombatLockdown() then self:PLAYER_REGEN_ENABLED() end
    local canSend, reason = self:CanSend()
    if not canSend then
       if self.pausedFor ~= reason and (self.control[1] or self.data[1]) then

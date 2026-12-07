@@ -84,7 +84,7 @@ function Exchange:WantMissing()
       if allowed[scanKey] then
          for class, count in pairs(heard.Counts) do
             local classKey = ClassKey(scanKey, class)
-            if self:WantsClass(class) and self.complete[classKey] ~= count
+            if self:WantsClass(class) and self.complete[classKey] ~= count and self.verifying[classKey] ~= count
                and self:HeldCount(heard.Scanner, heard.Time, class) ~= count then
                local want = self.wants[classKey]
                if not want or now - want.Since > WANT_TIMEOUT then

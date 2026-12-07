@@ -1,6 +1,10 @@
+local _, ns = ...
+
 local nite = Auctionite
 ---@class Auctionite.Exchange
 local Exchange = nite.Module.Sync.Exchange
+---@type fun(text: string, ...: any)
+local Log = ns.Log
 
 -- WARN: SHA-256 over a 7,000-point scan took about 336 ms in one frame on Forever (in game, 2026-12-05), a freeze
 -- the player feels. Hashing, encoding and storing scans run in one queue instead, within the core's max frame time
@@ -32,7 +36,15 @@ function Exchange:ScheduleWorkStep()
    end)
 end
 
+-- WARN: in combat no work runs and no timer is kept; PLAYER_REGEN_ENABLED starts it again where it stopped.
 function Exchange:WorkStep()
+   if InCombatLockdown() then
+      if not self.workPaused then
+         self.workPaused = true
+         Log("work paused: in combat")
+      end
+      return
+   end
    local frame = nite:StartTimer("Sync.Exchange.WorkFrame")
    local count, touched, budget = 0, nil, nite:GetMaxFrameTime()
    while self.workJobs[1] and count < WORK_BATCH and frame:Elapsed() < budget do
@@ -57,4 +69,11 @@ function Exchange:WorkStep()
    end
    frame:Stop()
    if self.workJobs[1] then self:ScheduleWorkStep() end
+end
+
+function Exchange:PLAYER_REGEN_ENABLED()
+   if not self.workPaused then return end
+   self.workPaused = nil
+   Log("work resumed")
+   self:ScheduleWorkStep()
 end
