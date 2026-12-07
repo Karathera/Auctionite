@@ -45,6 +45,28 @@ assert(env.AuctioniteCFG.Frame.Window.X == 0, "component reset")
 env.SlashCmdList.AUCTIONITE("config reset")
 assert(nite:GetConfig().ShowLoginMessage == true, "core reset")
 
+-- max frame time: 0 is Auto, 4 ms at 140 FPS and up, 6 ms below; 1 to 16 is fixed
+assert(nite:GetConfig().MaxFrameTime == 0, "Auto by default")
+for _, case in ipairs({ { 144, 4 }, { 140, 4 }, { 139.9, 6 }, { 60, 6 }, { 0, 6 }, { false, 6 } }) do
+   H.framerate = case[1] or nil
+   assert(nite:GetMaxFrameTime() == case[2], "Auto at " .. tostring(case[1]) .. " FPS")
+end
+nite:SetConfig("Auctionite.MaxFrameTime", 5)
+for _, fps in ipairs({ 144, 60 }) do
+   H.framerate = fps
+   assert(nite:GetMaxFrameTime() == 5, "a fixed value at any frame rate")
+end
+H.framerate = 144
+for _, bad in ipairs({ -1, 2.5, 17 }) do
+   nite:GetConfig().MaxFrameTime = bad
+   assert(nite:GetMaxFrameTime() == 4, tostring(bad) .. " reads as Auto")
+end
+env.SlashCmdList.AUCTIONITE("config Auctionite.MaxFrameTime 3")
+assert(nite:GetConfig().MaxFrameTime == 3 and nite:GetMaxFrameTime() == 3, "set by command")
+env.SlashCmdList.AUCTIONITE("config reset")
+assert(nite:GetConfig().MaxFrameTime == 0, "reset gives Auto")
+H.framerate = 144
+
 -- the Blocklist page is a subcategory; its checkbox and /nite config change the same setting
 local players = nite.Module.Blocklist.Players
 local page, check = env.AuctioniteBlocklistSettingsPage, env.AuctioniteBlocklistPurgeCheck

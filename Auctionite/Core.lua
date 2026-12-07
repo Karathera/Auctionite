@@ -438,6 +438,7 @@ nite.Defaults = {
    Debug            = false,
    LogLevel         = Enums.LogLevel.Info,
    ModuleLoadPolicy = Enums.ModuleLoadPolicy.OnAuctionHouseShow,
+   MaxFrameTime     = 0,
 }
 
 nite.Migrations = {}
@@ -491,6 +492,16 @@ function nite:GetConfig(path)
       value = value[part]
    end
    return value
+end
+
+-- WARN: a 144 Hz frame lasts about 6.9 ms and the game's own work shares it, so work spread over frames stops at
+-- this budget. MaxFrameTime 0 is Auto: 4 ms at 140 FPS and up, 6 ms below; 1 to 16 is a fixed value.
+--- The time budget in milliseconds for work spread over frames, read once per frame step.
+---@return integer
+function nite:GetMaxFrameTime()
+   local fixed = self:GetConfig().MaxFrameTime
+   if type(fixed) == "number" and fixed >= 1 and fixed <= 16 and fixed % 1 == 0 then return fixed end
+   return (GetFramerate() or 0) >= 140 and 4 or 6
 end
 
 -- WARN: components that cache settings define ApplyConfig(); it runs after a reset or a /nite config change.
