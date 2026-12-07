@@ -1294,7 +1294,7 @@ local function GetOrCreateAvailable(name, addon)
       ---@field Name string
       ---@field AddOn string
       ---@field State integer Enums.ModuleState
-      ---@field LoadOn { Events: string[], AddOns: string[] } what loads it
+      ---@field LoadOn { Events: string[], AddOns: string[], Settings: string[] } what loads it
       ---@field Commands string[] from X-Auctionite-Commands
       ---@field DebugCommands string[] from X-Auctionite-DebugCommands
       ---@field Messages string[] from X-Auctionite-Messages
@@ -1303,7 +1303,7 @@ local function GetOrCreateAvailable(name, addon)
       ---@field LoadOnDemand boolean?
       ---@field Loaded boolean?
       info = { Name = name, AddOn = addon, State = Enums.ModuleState.Missing,
-               LoadOn = { Events = {}, AddOns = {} }, Commands = {}, DebugCommands = {}, Messages = {} }
+               LoadOn = { Events = {}, AddOns = {}, Settings = {} }, Commands = {}, DebugCommands = {}, Messages = {} }
       nite.Available[name] = info
    end
    return info
@@ -1335,9 +1335,11 @@ function nite:ScanModules()
          if info.State ~= Enums.ModuleState.Loading and info.State ~= Enums.ModuleState.Failed then
             info.State = self:GetAddOnState(addon)
          end
-         info.LoadOn = { Events = {}, AddOns = {} }
+         info.LoadOn = { Events = {}, AddOns = {}, Settings = {} }
          for _, token in ipairs(ParseList(API.GetAddOnMetadata(addon, self.LoadOnField))) do
-            table.insert(token:match("^[A-Z][A-Z0-9_]+$") and info.LoadOn.Events or info.LoadOn.AddOns, token)
+            local kind = token:match("^[A-Z][A-Z0-9_]+$") and "Events" or token:find(".", 1, true) and "Settings"
+               or "AddOns"
+            table.insert(info.LoadOn[kind], token)
          end
          info.Commands = ParseList(API.GetAddOnMetadata(addon, self.CommandField))
          info.DebugCommands = ParseList(API.GetAddOnMetadata(addon, self.DebugCommandField))
@@ -1351,7 +1353,8 @@ function nite:ScanModules()
                self.Messages[message] = info.Name
             end
          end
-         if info.LoadOnDemand and policyEvent and #info.LoadOn.Events == 0 and #info.LoadOn.AddOns == 0 then
+         if info.LoadOnDemand and policyEvent and #info.LoadOn.Events == 0 and #info.LoadOn.AddOns == 0
+            and #info.LoadOn.Settings == 0 then
             info.LoadOn.Events = { policyEvent }
          end
       end
@@ -1435,13 +1438,28 @@ local function LoadModulesTriggeredBy(addon)
 end
 
 -- WARN: a trigger addon can already be loaded when the core initializes; its ADDON_LOADED was missed.
+-- A setting trigger already true loads its module one frame later, outside ADDON_LOADED.
 function nite:LoadTriggeredModules()
-   for _, info in pairs(self.Available) do
+   for name, info in pairs(self.Available) do
       for _, trigger in ipairs(info.LoadOn.AddOns) do
          if API.IsAddOnLoaded(trigger) then LoadModulesTriggeredBy(trigger) end
       end
+      for _, path in ipairs(info.LoadOn.Settings) do
+         if self:GetConfig(path) == true then C_Timer.After(0, function() AutoLoad(name) end) end
+      end
    end
 end
+
+-- INFO: registered before the core's debug handler, so a module loaded by Auctionite.Debug is there when the
+-- debug commands run.
+nite:RegisterMessage("ConfigChanged", function(path, value)
+   if value ~= true then return end
+   for name, info in pairs(nite.Available) do
+      for _, trigger in ipairs(info.LoadOn.Settings) do
+         if trigger == path then AutoLoad(name) end
+      end
+   end
+end)
 
 ---------------------------------------------------------------------------
 -- Slash command: /auctionite, alias /nite

@@ -457,5 +457,33 @@ assert(#env.printed == 0, "LogLevel Error hides warnings")
 nite.Config.Auctionite.LogLevel = level
 nite.Config.Auctionite.Debug = wasDebug
 
+-- setting paths in X-Auctionite-LoadOn: load when the setting is true, at login or on the change
+local function SettingPeer(name, debug)
+   return H.NewPeer(name, {
+      files = { Auctionite = { "Auctionite/Core.lua", "Auctionite/Config.lua" } },
+      addons = { { name = "AuctioniteWatch", module = "1", lod = true, loadOn = "Auctionite.Debug" } },
+      cfg = { version = 1, Auctionite = { Debug = debug } },
+   })
+end
+local on = SettingPeer("Carol", true)
+local watch = on.Auctionite.Available.Watch
+assert(watch.LoadOn.Settings[1] == "Auctionite.Debug" and #watch.LoadOn.AddOns == 0, "dotted token is a setting")
+assert(#watch.LoadOn.Events == 0, "a setting trigger replaces the load policy event")
+assert(not watch.Loaded, "deferred out of ADDON_LOADED")
+H.Step(0.25)
+assert(watch.Loaded, "saved true loads it after login")
+on.Auctionite:ScanModules()
+assert(#watch.LoadOn.Settings == 1, "a rescan replaces the triggers")
+local off = SettingPeer("Dave", false)
+watch = off.Auctionite.Available.Watch
+H.Step(0.25)
+assert(not watch.Loaded, "saved false leaves it unloaded")
+off.SlashCmdList.AUCTIONITE("disable debug")
+assert(not watch.Loaded, "a change to false loads nothing")
+off.SlashCmdList.AUCTIONITE("enable debug")
+assert(watch.Loaded, "the change to true loads it")
+off.SlashCmdList.AUCTIONITE("disable debug")
+assert(watch.Loaded and watch.State == off.Auctionite.Enums.ModuleState.Loaded, "stays loaded after off")
+
 os.remove(testFile)
 print("core tests passed")
