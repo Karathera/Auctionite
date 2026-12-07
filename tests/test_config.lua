@@ -71,9 +71,10 @@ H.framerate = 144
 local settingsPage = nite.SettingsPage
 assert(settingsPage.MaxFrameTimeLabel.text == "Max frame time", "labelled")
 local radios = {}
-settingsPage.MaxFrameTimeDropdown.menu(settingsPage.MaxFrameTimeDropdown, { CreateRadio = function(_, label, isSelected,
-   setSelected, value) radios[#radios + 1] = { Label = label, IsSelected = isSelected, Set = setSelected, Value = value }
-end })
+local function CreateRadio(_, label, isSelected, setSelected, value)
+   radios[#radios + 1] = { Label = label, IsSelected = isSelected, Set = setSelected, Value = value }
+end
+settingsPage.MaxFrameTimeDropdown.menu(settingsPage.MaxFrameTimeDropdown, { CreateRadio = CreateRadio })
 local labels = {}
 for _, radio in ipairs(radios) do labels[#labels + 1] = radio.Label end
 assert(table.concat(labels, "|") == "Auto (4 ms at 140 FPS and up, 6 ms below)|2 ms|3 ms|4 ms|5 ms|6 ms|8 ms",
