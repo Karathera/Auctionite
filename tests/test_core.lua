@@ -67,7 +67,7 @@ function Base:ApplyConfig() self.applied = self.applied + 1 end
 f:close()
 
 local files = {
-   Auctionite = { "Auctionite/Core.lua", "Auctionite/Config.lua" },
+   Auctionite = H.CoreFiles,
    AuctioniteTest = { "tests/TestModule.lua" },
    AuctioniteLate = { "tests/TestModule.lua" },
 }
@@ -475,7 +475,7 @@ end
 f:close()
 local function SettingPeer(name, debug)
    return H.NewPeer(name, {
-      files = { Auctionite = { "Auctionite/Core.lua", "Auctionite/Config.lua" },
+      files = { Auctionite = H.CoreFiles,
                 AuctioniteWatch = { "tests/WaitModule.lua" }, AuctioniteMissing = { "tests/WaitModule.lua" } },
       addons = { { name = "AuctioniteWatch", module = "1", lod = true, loadOn = "Auctionite.Debug" },
                  { name = "AuctioniteMissing", module = "1", lod = true },
@@ -513,6 +513,17 @@ assert(not Watch.Third.ran and #off.printed == 1 and off.printed[1]:find("thirdc
 off.SlashCmdList.AUCTIONITE("load Missing")
 assert(Watch.First.isEnabled and Watch.Second.isEnabled and not Watch.First.waiting, "the wait ends at the load")
 os.remove(waitFile)
+
+-- toc lists the core files in the harness order
+do
+   local listed = {}
+   for line in io.lines(ROOT .. "Auctionite/Auctionite.toc") do
+      line = line:gsub("\r$", "")
+      if line:match("%.lua$") and not line:match("^#") then listed[#listed + 1] = "Auctionite/" .. line:gsub("\\", "/") end
+   end
+   assert(table.concat(listed, " ") == table.concat(H.CoreFiles, " "),
+      "Auctionite.toc lists " .. table.concat(listed, " ") .. ", the harness " .. table.concat(H.CoreFiles, " "))
+end
 
 os.remove(testFile)
 print("core tests passed")

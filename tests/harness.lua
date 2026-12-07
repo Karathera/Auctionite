@@ -42,6 +42,9 @@ function H.Bit(signed)
 end
 H.bit = H.Bit(true)
 
+-- The core's Lua files in toc order; test_core.lua checks them against Auctionite.toc.
+H.CoreFiles = { "Auctionite/Core.lua", "Auctionite/Config.lua" }
+
 local function deepcopy(t) local r = {} for k, v in pairs(t) do r[k] = type(v) == "table" and deepcopy(v) or v end return r end
 
 -- addons: list of { name=, lod=, enabled=, loadOn= }

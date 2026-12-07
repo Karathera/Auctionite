@@ -11,7 +11,7 @@ Settings.RegisterCanvasLayoutSubcategory = function(parent, frame, name)
    return Settings.sub
 end
 local files = {
-   Auctionite = { "Auctionite/Core.lua", "Auctionite/Config.lua" },
+   Auctionite = H.CoreFiles,
    AuctioniteFrame = { "AuctioniteFrame/Widgets.lua", "AuctioniteFrame/Window.lua" },
    AuctioniteBlocklist = { "AuctioniteBlocklist/Players.lua" },
 }

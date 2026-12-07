@@ -5,7 +5,7 @@ dofile(ROOT .. "tests/harness.lua")
 -- The self-test checks AuctioniteDebug/ClientFacts.lua. Run against the mock, every fact must pass: a failure here
 -- means the mock and the facts disagree.
 local files = {
-   Auctionite = { "Auctionite/Core.lua", "Auctionite/Config.lua" },
+   Auctionite = H.CoreFiles,
    AuctioniteFrame = { "AuctioniteFrame/Widgets.lua", "AuctioniteFrame/Window.lua" },
    AuctioniteAuctions = { "AuctioniteAuctions/Backend.lua", "AuctioniteAuctions/AH.lua",
                           "AuctioniteAuctions/AuctionFrame.lua", "AuctioniteAuctions/Tabs.lua",
