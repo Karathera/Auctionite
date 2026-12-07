@@ -573,6 +573,37 @@ H.cpuMs = 0
 A.Auctionite:SetConfig("Auctionite.MaxFrameTime", 0)
 assert(perFrame[1] == 1 and perFrame[6] == 6, "a frame stops at the max frame time: " .. perFrame[1] .. ", " ..
    perFrame[6])
+
+-- work waits out combat and keeps its place
+local combatSeen = {}
+exQ:QueueWork("Sync.Exchange.TestWork", function() return Range(1, 450) end,
+   function(item) combatSeen[#combatSeen + 1] = item end, function() end)
+H.Step(0)
+assert(#combatSeen == 200, "the first frame runs before combat")
+A.InCombatLockdown = function() return true end
+for _ = 1, 3 do H.Step(0) end
+assert(#combatSeen == 200 and #exQ.workJobs == 1 and not exQ.workTimer and Logged(A, "work paused: in combat") == 1,
+   "no work and no timer in combat; the pause is logged once")
+exQ:QueueWork("Sync.Exchange.TestWork", function() return Range(1, 2) end, function() end, function() end)
+H.Step(0)
+assert(#exQ.workJobs == 2 and Logged(A, "work paused: in combat") == 1, "work queued in combat waits, logged once")
+A.InCombatLockdown = function() return false end
+A.FireEvent("PLAYER_REGEN_ENABLED")
+assert(Drain(exQ) and #combatSeen == 450 and combatSeen[201] == "201" and Logged(A, "work resumed") == 1,
+   "after combat the job goes on where it stopped")
+A.FireEvent("PLAYER_REGEN_ENABLED")
+assert(Logged(A, "work resumed") == 1, "leaving combat without paused work logs nothing")
+A.InCombatLockdown = function() return true end
+H.Step(0)
+A.InCombatLockdown = function() return false end
+assert(Logged(A, "work paused") == 1, "combat with no work logs nothing")
+A.InCombatLockdown = function() return true end
+exQ:QueueWork("Sync.Exchange.TestWork", function() return Range(1, 2) end, function() end, function() end)
+H.Step(0)
+A.SlashCmdList.AUCTIONITE("sync off")
+assert(exQ.workPaused == nil and #exQ.workJobs == 0, "turning Sync off in combat drops the work and the pause")
+A.InCombatLockdown = function() return false end
+A.SlashCmdList.AUCTIONITE("sync on")
 assert(#exQ.control == 0 and #exQ.data == 0 and #exQ.workJobs == 0, "nothing queued before the encode test")
 local qPoints = SD(A):GetScanPoints(nil, nil, tQ, 7)
 local qMessages = P.EncodeScan(house, "Alice-Realm", tQ, 7, qPoints)

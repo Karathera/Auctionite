@@ -94,6 +94,7 @@ local HOME = LE_PARTY_CATEGORY_HOME
 -- incoming: class key -> { Points = { [itemKey] = point }, N, Count, Peers, Since }
 -- requests: scan key -> { Scanner, Local, Time, Classes = { [class] = true }, Peers, Channel }, wants for us
 -- workJobs: queue of { Label, Load, Each, Done, Items, Next, Timer, Frames }, worked through by WorkStep
+-- workPaused: true while combat holds the work queue
 -- hashingOwn: own hash key -> true while queued
 -- verifying: class key -> points of the copy whose hash is being checked
 Exchange.heard    = {}
@@ -183,7 +184,7 @@ ns.BURST, ns.DAY = BURST, DAY
 -- Lifecycle
 ---------------------------------------------------------------------------
 
-local EVENTS = { "CHAT_MSG_ADDON", "GROUP_ROSTER_UPDATE" }
+local EVENTS = { "CHAT_MSG_ADDON", "GROUP_ROSTER_UPDATE", "PLAYER_REGEN_ENABLED" }
 
 function Exchange:OnEnable()
    -- WARN: Sync exchanges the player's home house only, so peers of one faction share one data set; a
@@ -218,7 +219,7 @@ end
 -- WARN: an addon message prefix cannot be unregistered; a disabled module just ignores its messages.
 function Exchange:OnDisable()
    self.announceTicker, self.announceTimer, self.wantTimer, self.collectTimer = nil, nil, nil, nil
-   self.workTimer = nil
+   self.workTimer, self.workPaused = nil, nil
    for _, t in ipairs({ self.control, self.data, self.pending, self.wants, self.incoming, self.requests,
                         self.workJobs, self.hashingOwn, self.verifying }) do
       wipe(t)

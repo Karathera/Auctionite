@@ -89,6 +89,7 @@ ns.ClientFacts = {
    Events = {
       { "ADDON_LOADED" }, { "PLAYER_LOGIN" }, { "PLAYER_LOGOUT" }, { "AUCTION_HOUSE_SHOW" },
       { "AUCTION_HOUSE_CLOSED" }, { "CHAT_MSG_ADDON" }, { "GROUP_ROSTER_UPDATE" }, { "IGNORELIST_UPDATE" },
+      { "PLAYER_REGEN_ENABLED" },
       { "REPLICATE_ITEM_LIST_UPDATE", clients = MODERN },
    },
 }
