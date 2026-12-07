@@ -235,9 +235,20 @@ end
 ---@param points Auctionite.ScanPoint[] sorted by ItemKey
 ---@return string[] # the messages
 function P.EncodeScan(houseKey, scanner, time, class, points)
-   local ToB36 = ScanData().ToB36
    local records = {}
    for i, point in ipairs(points) do records[i] = P.EncodeRecord(point) end
+   return P.PackScan(houseKey, scanner, time, class, records)
+end
+
+--- The messages of one scan in one class from its records, already encoded with EncodeRecord in ItemKey order.
+---@param houseKey string
+---@param scanner string
+---@param time integer
+---@param class integer
+---@param records string[]
+---@return string[] # the messages
+function P.PackScan(houseKey, scanner, time, class, records)
+   local ToB36 = ScanData().ToB36
    return Pack(ScanHeader(Enums.SyncMessage.Scan, houseKey, scanner, ToB36(time), ToB36(class)), records, ";")
 end
 

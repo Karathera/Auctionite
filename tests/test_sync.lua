@@ -520,10 +520,12 @@ local fakeClock, realClock = 0, A.debugprofilestop
 A.debugprofilestop = function() fakeClock = fakeClock + 1 return fakeClock end
 exQ.hashes[hashKey] = nil
 exQ:OwnHash(tQ, 7, 450)
+local function WorkDone() local n = 0 for _, job in ipairs(exQ.workJobs) do n = n + job.Next - 1 end return n end
+local workBefore = WorkDone()
 H.Step(0)
-local hashedInFrame = exQ.workJobs[1].Next - 1
+local workedInFrame = WorkDone() - workBefore
 A.debugprofilestop = realClock
-assert(hashedInFrame > 0 and hashedInFrame < 10, "a frame stops at the time budget")
+assert(workedInFrame > 0 and workedInFrame < 10, "a frame stops at the time budget")
 A.SlashCmdList.AUCTIONITE("sync off")
 assert(#exQ.workJobs == 0 and not next(exQ.hashingOwn) and not exQ.workTimer, "turning Sync off empties the queue")
 A.SlashCmdList.AUCTIONITE("sync on")
@@ -549,6 +551,38 @@ until workDone or steps > 10
 assert(workDone and workDone.self == exQ and workDone.frames == 3 and type(workDone.ms) == "number"
    and #seen == 450 and seen[1] == "1" and seen[450] == "450" and #exQ.workJobs == 0,
    "a work job of 450 items runs over three frames, each item once and in order, then done")
+assert(#exQ.control == 0 and #exQ.data == 0 and #exQ.workJobs == 0, "nothing queued before the encode test")
+local qPoints = SD(A):GetScanPoints(nil, nil, tQ, 7)
+local qMessages = P.EncodeScan(house, "Alice-Realm", tQ, 7, qPoints)
+local qRecords = {}
+for i, point in ipairs(qPoints) do qRecords[i] = P.EncodeRecord(point) end
+assert(table.concat(P.PackScan(house, "Alice-Realm", tQ, 7, qRecords), "\n") == table.concat(qMessages, "\n"),
+   "PackScan packs encoded records into the messages EncodeScan gives")
+exQ:EnqueueScan("Alice-Realm", true, tQ, 7, "GUILD")
+local encodeJob = exQ.data[1]
+assert(exQ:NextMessage() == nil and encodeJob.Encoding and not encodeJob.Messages and #exQ.workJobs == 1,
+   "a scan to send waits for its encode job")
+assert(exQ:NextMessage() == nil and #exQ.workJobs == 1, "the encode job is queued once")
+steps = 0
+repeat
+   H.Step(0)
+   steps = steps + 1
+until encodeJob.Messages or steps > 10
+assert(steps == 3 and table.concat(encodeJob.Messages, "\n") == table.concat(qMessages, "\n"),
+   "450 points encode over three frames into the messages EncodeScan gives")
+local sentItem, sentText = exQ:NextMessage()
+assert(sentItem == encodeJob and sentText == qMessages[1], "the encoded scan goes out")
+A.SlashCmdList.AUCTIONITE("sync off")
+A.SlashCmdList.AUCTIONITE("sync on")
+exQ:EnqueueScan("Alice-Realm", true, tQ, 7, "GUILD")
+exQ:NextMessage()
+assert(#exQ.workJobs == 1, "a second encode job is queued")
+A.SlashCmdList.AUCTIONITE("sync off")
+assert(#exQ.workJobs == 0 and #exQ.data == 0 and not exQ.workTimer, "turning Sync off drops the encode job")
+A.SlashCmdList.AUCTIONITE("sync on")
+H.Step(0)
+H.Step(0)
+assert(#exQ.workJobs == 0 and #exQ.data == 0, "a dropped encode job leaves nothing behind")
 
 local function Timers(ex) local n = 0 for _ in pairs(ex.timers) do n = n + 1 end return n end
 local exA = EX(A)

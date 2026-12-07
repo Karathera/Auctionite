@@ -82,12 +82,8 @@ function Exchange:NextMessage()
    while self.data[1] do
       local job = self.data[1]
       if not job.Messages then
-         local timer = nite:StartTimer("Sync.Exchange.EncodeScan")
-         local points = self:ScanData():GetScanPoints(self.houseKey, not job.Local and job.Scanner or nil, job.Time,
-            job.Class)
-         job.Messages = P.EncodeScan(self.houseKey, job.Scanner, job.Time, job.Class, points)
-         timer:Stop()
-         job.Next = 1
+         if not job.Encoding then self:EncodeJob(job) end
+         return
       end
       local text = job.Messages[job.Next]
       if text then
@@ -95,6 +91,23 @@ function Exchange:NextMessage()
       end
       DropJob(self, 1)
    end
+end
+
+--- Queues the encoding of a data job's scan class, a few points per frame; the job is sent once it has messages.
+---@param job table
+function Exchange:EncodeJob(job)
+   job.Encoding = true
+   local sd, houseKey, scanner = self:ScanData(), self.houseKey, not job.Local and job.Scanner or nil
+   local records = {}
+   self:QueueWork("Sync.Exchange.EncodeScan", function()
+      return sd:GetScanKeys(houseKey, scanner, job.Class)
+   end, function(itemKey)
+      local point = sd:GetScanPoint(houseKey, scanner, itemKey, job.Time)
+      if point then records[#records + 1] = P.EncodeRecord(point) end
+   end, function()
+      job.Messages = P.PackScan(houseKey, job.Scanner, job.Time, job.Class, records)
+      job.Next = 1
+   end)
 end
 
 ---@param self Auctionite.Exchange
