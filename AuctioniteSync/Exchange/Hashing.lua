@@ -24,10 +24,6 @@ local HASH_BUDGET_MS = 4
 local HASH_BATCH     = 200
 
 ---------------------------------------------------------------------------
--- Announcing (Inventory)
----------------------------------------------------------------------------
-
----------------------------------------------------------------------------
 -- Hashing, spread over frames
 ---------------------------------------------------------------------------
 
@@ -112,6 +108,10 @@ function Exchange:OwnHash(time, class, count)
          if not next(self.hashingOwn) then self:ScheduleAnnounce(0) end
       end)
 end
+
+---------------------------------------------------------------------------
+-- Announcing (Inventory)
+---------------------------------------------------------------------------
 
 --- Own scans with their hashes, then the scans held of each other scanner within the caps, without hashes. Those
 --- are the scans OnWant serves for others (Exchange.relayable). An own scan is left out until every class of it

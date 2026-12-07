@@ -11,7 +11,6 @@ local Enums = {
 }
 nite:AddEnums(Enums)
 
-local SyncMessage = nite.Enums.SyncMessage
 local min = math.min
 local random = math.random
 
