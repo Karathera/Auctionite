@@ -17,14 +17,8 @@ local ScanName = ns.ScanName
 ---@type fun(classes: table<integer, integer>): integer
 local Total = ns.Total
 
--- WARN: SHA-256 over a 7,000-point scan took about 336 ms in one frame on Forever (in game, 2026-12-05), a freeze
--- the player feels. Hashing runs in a queue instead, about HASH_BUDGET_MS per frame and at most HASH_BATCH item keys,
--- so a frame stays short even when the clock shows no time passing.
-local HASH_BUDGET_MS = 4
-local HASH_BATCH     = 200
-
 ---------------------------------------------------------------------------
--- Hashing, spread over frames
+-- Hashing
 ---------------------------------------------------------------------------
 
 --- Queues one scan class to hash. load() runs when the job reaches the front and returns the sorted item keys to
@@ -35,49 +29,22 @@ local HASH_BATCH     = 200
 ---@param load fun(): string[], fun(itemKey: string): Auctionite.ScanPoint?
 ---@param done fun(self: Auctionite.Exchange, hash: string, points: Auctionite.ScanPoint[], ms: number, frames: integer)
 function Exchange:QueueHash(label, scanHash, load, done)
-   self.hashJobs[#self.hashJobs + 1] = { Label = label, ScanHash = scanHash, Load = load, Done = done, Next = 1 }
-   self:ScheduleHashStep()
-end
-
-function Exchange:ScheduleHashStep()
-   if self.hashTimer then return end
-   self.hashTimer = self:After(0, function()
-      self.hashTimer = nil
-      self:HashStep()
+   ---@type fun(itemKey: string): Auctionite.ScanPoint?
+   local read
+   local points = {}
+   self:QueueWork(label, function()
+      local keys
+      keys, read = load()
+      return keys
+   end, function(itemKey)
+      local point = read(itemKey)
+      if point then
+         scanHash:Add(point)
+         points[#points + 1] = point
+      end
+   end, function(_, ms, frames)
+      done(self, scanHash:Final(), points, ms, frames)
    end)
-end
-
-function Exchange:HashStep()
-   local frame = nite:StartTimer("Sync.Exchange.HashFrame")
-   local records, touched = 0, nil
-   while self.hashJobs[1] and records < HASH_BATCH and frame:Elapsed() < HASH_BUDGET_MS do
-      local job = self.hashJobs[1]
-      if touched ~= job then
-         touched = job
-         job.Frames = (job.Frames or 0) + 1
-      end
-      if not job.Keys then
-         job.Timer = nite:StartTimer(job.Label)
-         job.Keys, job.Read = job.Load()
-         job.Points = {}
-      end
-      local itemKey = job.Keys[job.Next]
-      if itemKey then
-         job.Next = job.Next + 1
-         records = records + 1
-         local point = job.Read(itemKey)
-         if point then
-            job.ScanHash:Add(point)
-            job.Points[#job.Points + 1] = point
-         end
-      else
-         table.remove(self.hashJobs, 1)
-         local hash = job.ScanHash:Final()
-         job.Done(self, hash, job.Points, job.Timer:Stop(), job.Frames)
-      end
-   end
-   frame:Stop()
-   if self.hashJobs[1] then self:ScheduleHashStep() end
 end
 
 --- The hash of one class of an own scan, or nil while it is queued; once the last queued own hash is done, the

@@ -104,7 +104,7 @@ end
 assert(Messages("S", "Alice-Realm", t1, "GUILD") > 0 and Messages("S", "Alice-Realm", t1, "WHISPER") == 0,
    "Bob and Cara both wanted Alice's scan, so it went out once on the guild channel")
 for _, label in ipairs({ "Sync.Exchange.HashScan", "Sync.Exchange.EncodeScan", "Sync.Exchange.VerifyScan",
-                         "Sync.Exchange.HashFrame", "Auctions.ScanData.BuildScanIndex" }) do
+                         "Sync.Exchange.WorkFrame", "Auctions.ScanData.BuildScanIndex" }) do
    assert(A.Auctionite.Perf[label] and A.Auctionite.Perf[label].Count > 0, "debug mode times " .. label)
 end
 assert(next(B.Auctionite.Perf) == nil, "no timings recorded outside debug mode")
@@ -221,7 +221,7 @@ assert(exC:PickHolder("Zed-Realm~" .. zedTime, "Zed-Realm", 7, 4) == "Zed-Realm"
    "the rejected peer is not asked, even when the scanner did not answer")
 Fire(C, P.EncodeScan(house, "Zed-Realm", zedTime, 7, zedPoints)[1], "WHISPER", "Ned-Realm")
 Fire(C, P.EncodeScan(house, "Zed-Realm", zedTime, 7, zedPoints)[1], "WHISPER", "Ole-Realm")
-assert(#exC.hashJobs == 1 and Holds(C, "Zed-Realm", zedTime) == 0,
+assert(#exC.workJobs == 1 and Holds(C, "Zed-Realm", zedTime) == 0,
    "a copy is stored only once its hash is checked; a second copy meanwhile is not checked again")
 H.Step(0)
 assert(Holds(C, "Zed-Realm", zedTime) == 4 and not exC.verifying["Zed-Realm~" .. zedTime .. "~7"],
@@ -472,7 +472,7 @@ local function Announced()
    for _, m in ipairs(log) do if m.from == "Alice" and m.text:find(tQ36, 1, true) then return m.text end end
 end
 exQ:Announce()
-assert(exQ.hashingOwn[hashKey] and #exQ.hashJobs == 1 and not Announced(),
+assert(exQ.hashingOwn[hashKey] and #exQ.workJobs == 1 and not Announced(),
    "an own scan is left out of the inventory until it is hashed")
 local steps = 0
 repeat
@@ -521,13 +521,13 @@ A.debugprofilestop = function() fakeClock = fakeClock + 1 return fakeClock end
 exQ.hashes[hashKey] = nil
 exQ:OwnHash(tQ, 7, 450)
 H.Step(0)
-local hashedInFrame = exQ.hashJobs[1].Next - 1
+local hashedInFrame = exQ.workJobs[1].Next - 1
 A.debugprofilestop = realClock
 assert(hashedInFrame > 0 and hashedInFrame < 10, "a frame stops at the time budget")
 A.SlashCmdList.AUCTIONITE("sync off")
-assert(#exQ.hashJobs == 0 and not next(exQ.hashingOwn) and not exQ.hashTimer, "turning Sync off empties the queue")
+assert(#exQ.workJobs == 0 and not next(exQ.hashingOwn) and not exQ.workTimer, "turning Sync off empties the queue")
 A.SlashCmdList.AUCTIONITE("sync on")
-assert(exQ:OwnHash(tQ, 7, 450) == nil and exQ:OwnHash(tQ, 7, 450) == nil and #exQ.hashJobs == 1,
+assert(exQ:OwnHash(tQ, 7, 450) == nil and exQ:OwnHash(tQ, 7, 450) == nil and #exQ.workJobs == 1,
    "hashing is queued again after Sync is back on, once per scan class")
 exQ:OwnHash(tQ, 7, 449)
 steps = 0
@@ -537,6 +537,18 @@ repeat
 until not next(exQ.hashingOwn) or steps > 10
 assert(exQ.hashes[hashKey] == qHash and steps == 5,
    "the queue runs again after Sync is back on; two jobs of 450 records share one frame step of 200")
+local seen, workDone = {}, nil
+exQ:QueueWork("Sync.Exchange.TestWork", function() return Range(1, 450) end,
+   function(item) seen[#seen + 1] = item end,
+   function(self, ms, frames) workDone = { self = self, ms = ms, frames = frames } end)
+steps = 0
+repeat
+   H.Step(0)
+   steps = steps + 1
+until workDone or steps > 10
+assert(workDone and workDone.self == exQ and workDone.frames == 3 and type(workDone.ms) == "number"
+   and #seen == 450 and seen[1] == "1" and seen[450] == "450" and #exQ.workJobs == 0,
+   "a work job of 450 items runs over three frames, each item once and in order, then done")
 
 local function Timers(ex) local n = 0 for _ in pairs(ex.timers) do n = n + 1 end return n end
 local exA = EX(A)

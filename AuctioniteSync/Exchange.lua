@@ -93,7 +93,7 @@ local HOME = LE_PARTY_CATEGORY_HOME
 -- complete: class key -> points of the copy that passed its hash
 -- incoming: class key -> { Points = { [itemKey] = point }, N, Count, Peers, Since }
 -- requests: scan key -> { Scanner, Local, Time, Classes = { [class] = true }, Peers, Channel }, wants for us
--- hashJobs: queue of { Label, ScanHash, Load, Done, Points, Next, Timer }, worked through by HashStep
+-- workJobs: queue of { Label, Load, Each, Done, Items, Next, Timer, Frames }, worked through by WorkStep
 -- hashingOwn: own hash key -> true while queued
 -- verifying: class key -> points of the copy whose hash is being checked
 Exchange.heard    = {}
@@ -107,7 +107,7 @@ Exchange.control  = {}
 Exchange.data     = {}
 Exchange.pending  = {}
 Exchange.hashes   = {}
-Exchange.hashJobs   = {}
+Exchange.workJobs   = {}
 Exchange.hashingOwn = {}
 Exchange.verifying  = {}
 Exchange.blockedLogged = {}
@@ -218,9 +218,9 @@ end
 -- WARN: an addon message prefix cannot be unregistered; a disabled module just ignores its messages.
 function Exchange:OnDisable()
    self.announceTicker, self.announceTimer, self.wantTimer, self.collectTimer = nil, nil, nil, nil
-   self.hashTimer = nil
+   self.workTimer = nil
    for _, t in ipairs({ self.control, self.data, self.pending, self.wants, self.incoming, self.requests,
-                        self.hashJobs, self.hashingOwn, self.verifying }) do
+                        self.workJobs, self.hashingOwn, self.verifying }) do
       wipe(t)
    end
 end
