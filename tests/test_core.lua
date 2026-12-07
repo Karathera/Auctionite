@@ -515,7 +515,7 @@ assert(Watch.First.isEnabled and Watch.Second.isEnabled and not Watch.First.wait
 os.remove(waitFile)
 
 -- each toc lists its addon's Lua files in the harness order
-for addon, files in pairs({ Auctionite = H.CoreFiles, AuctioniteFrame = H.FrameFiles }) do
+for addon, files in pairs({ Auctionite = H.CoreFiles, AuctioniteFrame = H.FrameFiles, AuctioniteSync = H.SyncFiles }) do
    local listed = {}
    for line in io.lines(ROOT .. addon .. "/" .. addon .. ".toc") do
       line = line:match("^%s*(.-)%s*$")

@@ -10,7 +10,7 @@ local files = {
    AuctioniteAuctions = { "AuctioniteAuctions/Backend.lua", "AuctioniteAuctions/AH.lua",
                           "AuctioniteAuctions/AuctionFrame.lua", "AuctioniteAuctions/Tabs.lua",
                           "AuctioniteAuctions/ScanData.lua" },
-   AuctioniteSync = { "AuctioniteSync/SHA256.lua", "AuctioniteSync/Protocol.lua", "AuctioniteSync/Exchange.lua" },
+   AuctioniteSync = H.SyncFiles,
    AuctioniteDebug = { "AuctioniteDebug/Debug.lua", "AuctioniteDebug/Overlay.lua", "AuctioniteDebug/Gallery.lua",
                        "AuctioniteDebug/ClientFacts.lua", "AuctioniteDebug/SelfTest.lua" },
 }

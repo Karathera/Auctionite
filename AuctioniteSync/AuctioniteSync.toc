@@ -6,7 +6,7 @@
 ## X-Website: https://github.com/Karathera/Auctionite
 ## X-License: MIT
 ## IconTexture: Interface\AddOns\AuctioniteSync\Icon
-## Version: 0.6.2
+## Version: 0.6.3
 ## Dependencies: Auctionite, AuctioniteAuctions
 ## LoadOnDemand: 1
 ## X-Auctionite-Module: 1
@@ -16,3 +16,8 @@
 SHA256.lua
 Protocol.lua
 Exchange.lua
+Exchange\Limits.lua
+Exchange\SendQueue.lua
+Exchange\Hashing.lua
+Exchange\Wanting.lua
+Exchange\Handlers.lua

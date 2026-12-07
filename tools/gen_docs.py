@@ -320,7 +320,8 @@ class LuaFile:
             raise ValueError(f"{self.path}: unbalanced blocks")
 
     def read_classes(self):
-        """Comment blocks declaring a LuaLS class, except those of a component (rendered with the component):
+        """Comment blocks declaring a LuaLS class, except those of a component (rendered with the component) and bare
+        tags on a local that aliases a table declared elsewhere (`local nite = Auctionite`):
         [(line of the @class tag, Doc)]."""
         found, i = [], 0
         while i < len(self.lines):
@@ -331,8 +332,11 @@ class LuaFile:
             block = [line.strip() for line in self.lines[start:i]]
             tag = next((k for k, line in enumerate(block) if line.startswith("---@class")), None)
             following = self.lines[i] if i < len(self.lines) else ""
-            if tag is not None and ":NewComponent(" not in following:
-                found.append((start + tag + 1, Doc(block)))
+            doc = Doc(block) if tag is not None else None
+            alias = doc is not None and not (doc.summary or doc.notes or doc.fields or doc.other) \
+                and re.match(r"^\s*local\s+\w+\s*=\s*[A-Za-z_][\w.]*\s*$", following)
+            if tag is not None and ":NewComponent(" not in following and not alias:
+                found.append((start + tag + 1, doc))
             i = max(i, start + 1)
         return found
 
