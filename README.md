@@ -80,6 +80,7 @@ Functional tests, run by hand in each client with the steps logged;
 | Overlay | – | $\color{#009E73}{\checkmark}$ | – | $\color{#D55E00}{\times}$ | $\color{#D55E00}{\times}$ |
 | Packing | – | $\color{#009E73}{\checkmark}$ | – | – | – |
 | Hashing | – | $\color{#009E73}{\checkmark}$ | – | – | – |
+| Self-test | $\color{#009E73}{\checkmark}$ | – | – | – | – |
 | Ignore | $\color{#009E73}{\checkmark}$ | $\color{#009E73}{\checkmark}$ | – | $\color{#009E73}{\checkmark}$ | – |
 | Blocklist | – | $\color{#009E73}{\checkmark}$ | – | – | – |
 | Icons | $\color{#009E73}{\checkmark}$ | – | – | – | – |
