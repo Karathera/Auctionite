@@ -6,7 +6,7 @@ Auctionite is an Auction House UI Addon suite for the Modern Auctioneer with int
 
 It hooks Blizzard's Auction House window, wraps the Auction House API, stores scan data and shares it with guild and group members. One codebase runs on every supported client.
 
-Status: in development (0.5.6). The Auction House tabs are empty containers, and scanning, price statistics and price normalization are not written yet.
+Status: in development (0.6.0). The Auction House tabs are empty containers, and scanning, price statistics and price normalization are not written yet.
 
 ## Contents
 
@@ -80,6 +80,7 @@ Functional tests, run by hand in each client with the steps logged;
 | Overlay | – | $\color{#009E73}{\checkmark}$ | – | $\color{#D55E00}{\times}$ | $\color{#D55E00}{\times}$ |
 | Packing | – | $\color{#009E73}{\checkmark}$ | – | – | – |
 | Hashing | – | $\color{#009E73}{\checkmark}$ | – | – | – |
+| Self-test | $\color{#009E73}{\checkmark}$ | – | – | – | – |
 | Ignore | $\color{#009E73}{\checkmark}$ | $\color{#009E73}{\checkmark}$ | – | $\color{#009E73}{\checkmark}$ | – |
 | Blocklist | – | $\color{#009E73}{\checkmark}$ | – | – | – |
 | Icons | $\color{#009E73}{\checkmark}$ | – | – | – | – |
