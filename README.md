@@ -203,6 +203,7 @@ python3 tools/gen_docs.py generate
 
 Other tools in `tools/`:
 
+- `check.sh [--zip] [--mutate REF]`: runs the tests, `check-luals.sh` and the docs check, one line per check; `--zip` builds the zip when they pass, `--mutate REF` adds the mutation checks.
 - `mutate.py`: mutation checks. Breaks the changed addon Lua lines (or `PATH:START-END`) one change at a time, runs the tests in a copy, and lists each change no test catches.
 - `coverage.py`: line coverage of the addon code by the tests, and the functions no test runs; `--lines PATH` lists the lines of one file no test runs. Needs luacov: `luarocks --lua-version 5.1 --local install luacov`.
 - `check-luals.sh`: runs lua-language-server over every addon file and fails on a warning not in `tools/luals/accepted.txt`.
