@@ -10,5 +10,6 @@
 ## IconTexture: Interface\AddOns\Auctionite\Icon
 
 Core.lua
+Modules.lua
 Frames\ConfigPanel.xml
 Config.lua

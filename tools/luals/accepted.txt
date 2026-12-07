@@ -8,7 +8,7 @@ Auctionite/Config.lua	param-type-mismatch	local enum = EnumFor(canonical)
 Auctionite/Config.lua	param-type-mismatch	local ok, reason = self:SetConfig(path, value)
 Auctionite/Config.lua	param-type-mismatch	local value = ParseValue(path, current, rest)
 Auctionite/Config.lua	param-type-mismatch	self:Print(path .. " = " .. FormatValue(path, value))
-Auctionite/Core.lua	cast-local-type	if type(component) == "string" then component = self:FindComponent(component) end
+Auctionite/Modules.lua	cast-local-type	if type(component) == "string" then component = self:FindComponent(component) end
 Auctionite/Core.lua	need-check-nil	local old = parent[key]
 Auctionite/Core.lua	need-check-nil	parent[key] = value
 AuctioniteAuctions/AuctionFrame.lua	need-check-nil	for _, name in ipairs(names) do self:HookScript(ah[name], "OnShow", HideIfHiding) end
