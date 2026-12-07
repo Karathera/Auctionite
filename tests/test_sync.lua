@@ -104,7 +104,7 @@ end
 assert(Messages("S", "Alice-Realm", t1, "GUILD") > 0 and Messages("S", "Alice-Realm", t1, "WHISPER") == 0,
    "Bob and Cara both wanted Alice's scan, so it went out once on the guild channel")
 for _, label in ipairs({ "Sync.Exchange.HashScan", "Sync.Exchange.EncodeScan", "Sync.Exchange.VerifyScan",
-                         "Sync.Exchange.HashFrame", "Auctions.ScanData.BuildScanIndex" }) do
+                         "Sync.Exchange.WorkFrame", "Auctions.ScanData.BuildScanIndex" }) do
    assert(A.Auctionite.Perf[label] and A.Auctionite.Perf[label].Count > 0, "debug mode times " .. label)
 end
 assert(next(B.Auctionite.Perf) == nil, "no timings recorded outside debug mode")
@@ -221,7 +221,7 @@ assert(exC:PickHolder("Zed-Realm~" .. zedTime, "Zed-Realm", 7, 4) == "Zed-Realm"
    "the rejected peer is not asked, even when the scanner did not answer")
 Fire(C, P.EncodeScan(house, "Zed-Realm", zedTime, 7, zedPoints)[1], "WHISPER", "Ned-Realm")
 Fire(C, P.EncodeScan(house, "Zed-Realm", zedTime, 7, zedPoints)[1], "WHISPER", "Ole-Realm")
-assert(#exC.hashJobs == 1 and Holds(C, "Zed-Realm", zedTime) == 0,
+assert(#exC.workJobs == 1 and Holds(C, "Zed-Realm", zedTime) == 0,
    "a copy is stored only once its hash is checked; a second copy meanwhile is not checked again")
 H.Step(0)
 assert(Holds(C, "Zed-Realm", zedTime) == 4 and not exC.verifying["Zed-Realm~" .. zedTime .. "~7"],
@@ -472,7 +472,7 @@ local function Announced()
    for _, m in ipairs(log) do if m.from == "Alice" and m.text:find(tQ36, 1, true) then return m.text end end
 end
 exQ:Announce()
-assert(exQ.hashingOwn[hashKey] and #exQ.hashJobs == 1 and not Announced(),
+assert(exQ.hashingOwn[hashKey] and #exQ.workJobs == 1 and not Announced(),
    "an own scan is left out of the inventory until it is hashed")
 local steps = 0
 repeat
@@ -520,14 +520,16 @@ local fakeClock, realClock = 0, A.debugprofilestop
 A.debugprofilestop = function() fakeClock = fakeClock + 1 return fakeClock end
 exQ.hashes[hashKey] = nil
 exQ:OwnHash(tQ, 7, 450)
+local function WorkDone() local n = 0 for _, job in ipairs(exQ.workJobs) do n = n + job.Next - 1 end return n end
+local workBefore = WorkDone()
 H.Step(0)
-local hashedInFrame = exQ.hashJobs[1].Next - 1
+local workedInFrame = WorkDone() - workBefore
 A.debugprofilestop = realClock
-assert(hashedInFrame > 0 and hashedInFrame < 10, "a frame stops at the time budget")
+assert(workedInFrame > 0 and workedInFrame < 10, "a frame stops at the time budget")
 A.SlashCmdList.AUCTIONITE("sync off")
-assert(#exQ.hashJobs == 0 and not next(exQ.hashingOwn) and not exQ.hashTimer, "turning Sync off empties the queue")
+assert(#exQ.workJobs == 0 and not next(exQ.hashingOwn) and not exQ.workTimer, "turning Sync off empties the queue")
 A.SlashCmdList.AUCTIONITE("sync on")
-assert(exQ:OwnHash(tQ, 7, 450) == nil and exQ:OwnHash(tQ, 7, 450) == nil and #exQ.hashJobs == 1,
+assert(exQ:OwnHash(tQ, 7, 450) == nil and exQ:OwnHash(tQ, 7, 450) == nil and #exQ.workJobs == 1,
    "hashing is queued again after Sync is back on, once per scan class")
 exQ:OwnHash(tQ, 7, 449)
 steps = 0
@@ -537,6 +539,132 @@ repeat
 until not next(exQ.hashingOwn) or steps > 10
 assert(exQ.hashes[hashKey] == qHash and steps == 5,
    "the queue runs again after Sync is back on; two jobs of 450 records share one frame step of 200")
+local seen, workDone = {}, nil
+exQ:QueueWork("Sync.Exchange.TestWork", function() return Range(1, 450) end,
+   function(item) seen[#seen + 1] = item end,
+   function(self, ms, frames) workDone = { self = self, ms = ms, frames = frames } end)
+steps = 0
+repeat
+   H.Step(0)
+   steps = steps + 1
+until workDone or steps > 10
+assert(workDone and workDone.self == exQ and workDone.frames == 3 and type(workDone.ms) == "number"
+   and #seen == 450 and seen[1] == "1" and seen[450] == "450" and #exQ.workJobs == 0,
+   "a work job of 450 items runs over three frames, each item once and in order, then done")
+local function Drain(ex)
+   for _ = 1, 20 do
+      if #ex.workJobs == 0 then return true end
+      H.Step(0)
+   end
+   return #ex.workJobs == 0
+end
+assert(#exQ.control == 0 and #exQ.data == 0 and #exQ.workJobs == 0, "nothing queued before the encode test")
+local qPoints = SD(A):GetScanPoints(nil, nil, tQ, 7)
+local qMessages = P.EncodeScan(house, "Alice-Realm", tQ, 7, qPoints)
+local qRecords = {}
+for i, point in ipairs(qPoints) do qRecords[i] = P.EncodeRecord(point) end
+assert(table.concat(P.PackScan(house, "Alice-Realm", tQ, 7, qRecords), "\n") == table.concat(qMessages, "\n"),
+   "PackScan packs encoded records into the messages EncodeScan gives")
+exQ:EnqueueScan("Alice-Realm", true, tQ, 7, "GUILD")
+local encodeJob = exQ.data[1]
+assert(exQ:NextMessage() == nil and encodeJob.Encoding and not encodeJob.Messages and #exQ.workJobs == 1,
+   "a scan to send waits for its encode job")
+assert(exQ:NextMessage() == nil and #exQ.workJobs == 1, "the encode job is queued once")
+steps = 0
+repeat
+   H.Step(0)
+   steps = steps + 1
+until encodeJob.Messages or steps > 10
+assert(steps == 3 and table.concat(encodeJob.Messages, "\n") == table.concat(qMessages, "\n"),
+   "450 points encode over three frames into the messages EncodeScan gives")
+local sentItem, sentText = exQ:NextMessage()
+assert(sentItem == encodeJob and sentText == qMessages[1], "the encoded scan goes out")
+A.SlashCmdList.AUCTIONITE("sync off")
+A.SlashCmdList.AUCTIONITE("sync on")
+exQ:EnqueueScan("Alice-Realm", true, tQ, 7, "GUILD")
+exQ:NextMessage()
+assert(#exQ.workJobs == 1, "a second encode job is queued")
+A.SlashCmdList.AUCTIONITE("sync off")
+assert(#exQ.workJobs == 0 and #exQ.data == 0 and not exQ.workTimer, "turning Sync off drops the encode job")
+A.SlashCmdList.AUCTIONITE("sync on")
+H.Step(0)
+H.Step(0)
+assert(#exQ.workJobs == 0 and #exQ.data == 0, "a dropped encode job leaves nothing behind")
+exQ:EnqueueScan("Alice-Realm", true, tQ, 7, "GUILD")
+exQ:NextMessage()
+assert(Drain(exQ) and exQ.data[1].Messages
+   and table.concat(exQ.data[1].Messages, "\n") == table.concat(qMessages, "\n"),
+   "after a dropped encode job the next scan encodes as usual")
+A.SlashCmdList.AUCTIONITE("sync off")
+A.SlashCmdList.AUCTIONITE("sync on")
+local exB = EX(B)
+local tZ = Now() - 60
+local zScanKey = "Zoe-Realm~" .. tZ
+local zKey = zScanKey .. "~7"
+local zPoints = {}
+for i = 1, 450 do
+   local point = Pt(tZ, 1000 + i)
+   point.ItemKey = tostring(i)
+   zPoints[i] = point
+end
+local zHeard = { Scanner = "Zoe-Realm", Time = tZ, Hashes = { [7] = "zhash" }, Counts = { [7] = 450 } }
+local notified, realNotify = 0, SD(B).NotifyUpdated
+SD(B).NotifyUpdated = function(...)
+   notified = notified + 1
+   return realNotify(...)
+end
+exB.heard[zScanKey] = zHeard
+exB.verifying[zKey] = 450
+exB.wants[zKey] = { Holder = "Zoe-Realm", Since = 0 }
+exB:StoreScan(zHeard, 7, { Count = 450, Peers = { ["Yan-Realm"] = true } }, zPoints, "zhash")
+assert(exB.verifying[zKey] == 450 and not exB.complete[zKey] and #exB.workJobs == 1,
+   "a copy that passed its hash waits for its store job")
+H.Step(0)
+assert(exB.verifying[zKey] == 450 and notified == 0, "the class stays marked while it is stored")
+exB:OnScan("Yan-Realm", { Scanner = "Zoe-Realm", Time = tZ, Class = 7, Points = { zPoints[1] } })
+assert(not exB.incoming[zKey], "a copy arriving while the class is stored is ignored")
+steps = 1
+repeat
+   H.Step(0)
+   steps = steps + 1
+until not exB.verifying[zKey] or steps > 10
+assert(steps == 3 and exB.complete[zKey] == 450 and not exB.wants[zKey] and notified == 1
+   and Holds(B, "Zoe-Realm", tZ) == 450, "450 points store over three frames, then one update is sent")
+exB.verifying[zKey], exB.complete[zKey] = 450, nil
+exB:StoreScan(zHeard, 7, { Count = 450, Peers = { ["Yan-Realm"] = true } }, zPoints, "other")
+assert(not exB.verifying[zKey] and exB.rejected["Yan-Realm"] and #exB.workJobs == 0,
+   "a copy with the wrong hash is rejected at once")
+exB.rejected["Yan-Realm"] = nil
+exB:QueueWork("Sync.Exchange.TestWork", function() return Range(1, 450) end, function() end, function() end)
+exB:StoreScan(zHeard, 7, { Count = 450, Peers = { ["Yan-Realm"] = true } }, zPoints, "zhash")
+H.Step(0)
+assert(exB.workJobs[1].Next - 1 == 200 and exB.workJobs[2].Next == 1,
+   "two jobs share one budget of 200 items per frame")
+assert(Drain(exB), "the work queue drains")
+local tY = Now() - 30
+local yPoints = {}
+for i = 1, 450 do
+   local point = Pt(tY, 2000 + i)
+   point.ItemKey = tostring(i)
+   yPoints[i] = point
+end
+local yHeard = { Scanner = "Yara-Realm", Time = tY, Hashes = { [7] = "yhash" }, Counts = { [7] = 450 } }
+exB.verifying["Yara-Realm~" .. tY .. "~7"] = 450
+exB:StoreScan(yHeard, 7, { Count = 450, Peers = { ["Yan-Realm"] = true } }, yPoints, "yhash")
+H.Step(0)
+local realIsBlocked = exB.IsBlocked
+exB.IsBlocked = function(self, name) return name == "Yara-Realm" or realIsBlocked(self, name) end
+assert(Drain(exB), "the work queue drains")
+exB.IsBlocked = realIsBlocked
+assert(Holds(B, "Yara-Realm", tY) == 200, "a scanner blocked while its copy is stored gets no more points stored")
+exB:StoreScan(zHeard, 7, { Count = 450, Peers = { ["Yan-Realm"] = true } }, zPoints, "zhash")
+H.Step(0)
+B.SlashCmdList.AUCTIONITE("sync off")
+assert(#exB.workJobs == 0 and not next(exB.verifying) and not exB.workTimer, "turning Sync off drops a store job")
+B.SlashCmdList.AUCTIONITE("sync on")
+H.Step(0)
+assert(#exB.workJobs == 0, "a dropped store job leaves nothing behind")
+SD(B).NotifyUpdated = realNotify
 
 local function Timers(ex) local n = 0 for _ in pairs(ex.timers) do n = n + 1 end return n end
 local exA = EX(A)

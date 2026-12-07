@@ -181,14 +181,14 @@ function Exchange:VerifyScan(heard, class, incoming)
          return keys, function(itemKey) return incoming.Points[itemKey] end
       end,
       function(_, hash, points, ms, frames)
-         self.verifying[classKey] = nil
          Log("checked %s class %s in %.0f ms over %d frames", ScanName(heard.Scanner, heard.Time), class, ms, frames)
          self:StoreScan(heard, class, incoming, points, hash)
       end)
 end
 
---- Stores a whole copy if it hashes like the scanner announced; a bad copy from one peer marks that peer. A copy
---- with more points than announced cannot match, since every record is hashed.
+--- Stores a whole copy, a few points per frame, if it hashes like the scanner announced; a bad copy from one peer
+--- marks that peer. A copy with more points than announced cannot match, since every record is hashed. The class
+--- stays in verifying until it is stored, so copies arriving meanwhile are ignored.
 ---@param heard table
 ---@param class integer
 ---@param incoming table
@@ -197,6 +197,7 @@ end
 function Exchange:StoreScan(heard, class, incoming, points, hash)
    local classKey = ClassKey(ScanKey(heard.Scanner, heard.Time), class)
    if hash ~= heard.Hashes[class] then
+      self.verifying[classKey] = nil
       self.stats.Rejected = self.stats.Rejected + 1
       local peer = next(incoming.Peers)
       local alone = peer and not next(incoming.Peers, peer) and peer ~= heard.Scanner
@@ -206,18 +207,22 @@ function Exchange:StoreScan(heard, class, incoming, points, hash)
       return
    end
    local sd, changed = self:ScanData(), 0
-   for _, point in ipairs(points) do
-      if self:KeepPoint(point.ItemKey, class) and sd:AddRemote(self.houseKey, point.ItemKey, heard.Scanner, point) then
+   self:QueueWork("Sync.Exchange.StoreScan", function() return points end, function(point)
+      -- WARN: a scanner blocked mid-store may already be purged; storing the rest would bring its data back.
+      if not self:IsBlocked(heard.Scanner) and self:KeepPoint(point.ItemKey, class)
+         and sd:AddRemote(self.houseKey, point.ItemKey, heard.Scanner, point) then
          changed = changed + 1
       end
-   end
-   self.complete[classKey] = incoming.Count
-   self.wants[classKey] = nil
-   Log("stored %d of %d points of %s class %s", changed, #points, ScanName(heard.Scanner, heard.Time), class)
-   if changed > 0 then
-      self.stats.Merged = self.stats.Merged + changed
-      sd:NotifyUpdated(self.houseKey, changed, addonName)
-   end
+   end, function()
+      self.verifying[classKey] = nil
+      self.complete[classKey] = incoming.Count
+      self.wants[classKey] = nil
+      Log("stored %d of %d points of %s class %s", changed, #points, ScanName(heard.Scanner, heard.Time), class)
+      if changed > 0 then
+         self.stats.Merged = self.stats.Merged + changed
+         sd:NotifyUpdated(self.houseKey, changed, addonName)
+      end
+   end)
 end
 
 ---@param prefix string

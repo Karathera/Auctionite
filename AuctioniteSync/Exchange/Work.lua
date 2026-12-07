@@ -1,0 +1,60 @@
+local nite = Auctionite
+---@class Auctionite.Exchange
+local Exchange = nite.Module.Sync.Exchange
+
+-- WARN: SHA-256 over a 7,000-point scan took about 336 ms in one frame on Forever (in game, 2026-12-05), a freeze
+-- the player feels. Hashing, encoding and storing scans run in one queue instead, about WORK_BUDGET_MS per frame and
+-- at most WORK_BATCH items across all jobs, so a frame stays short even when the clock shows no time passing.
+local WORK_BUDGET_MS = 4
+local WORK_BATCH     = 200
+
+---------------------------------------------------------------------------
+-- Work spread over frames
+---------------------------------------------------------------------------
+
+--- Queues a job that runs a few items per frame, sharing one budget with the other jobs. load() runs when the job
+--- reaches the front and returns the items; each(item) runs once per item, in order; done(self, ms, frames) runs
+--- after the last item.
+---@param label string the timer label
+---@param load fun(): any[]
+---@param each fun(item: any)
+---@param done fun(self: Auctionite.Exchange, ms: number, frames: integer)
+function Exchange:QueueWork(label, load, each, done)
+   self.workJobs[#self.workJobs + 1] = { Label = label, Load = load, Each = each, Done = done, Next = 1 }
+   self:ScheduleWorkStep()
+end
+
+function Exchange:ScheduleWorkStep()
+   if self.workTimer then return end
+   self.workTimer = self:After(0, function()
+      self.workTimer = nil
+      self:WorkStep()
+   end)
+end
+
+function Exchange:WorkStep()
+   local frame = nite:StartTimer("Sync.Exchange.WorkFrame")
+   local count, touched = 0, nil
+   while self.workJobs[1] and count < WORK_BATCH and frame:Elapsed() < WORK_BUDGET_MS do
+      local job = self.workJobs[1]
+      if touched ~= job then
+         touched = job
+         job.Frames = (job.Frames or 0) + 1
+      end
+      if not job.Items then
+         job.Timer = nite:StartTimer(job.Label)
+         job.Items = job.Load()
+      end
+      local item = job.Items[job.Next]
+      if item ~= nil then
+         job.Next = job.Next + 1
+         count = count + 1
+         job.Each(item)
+      else
+         table.remove(self.workJobs, 1)
+         job.Done(self, job.Timer:Stop(), job.Frames)
+      end
+   end
+   frame:Stop()
+   if self.workJobs[1] then self:ScheduleWorkStep() end
+end
