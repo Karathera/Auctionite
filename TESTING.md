@@ -5,7 +5,7 @@ How to check Auctionite in game, collect what a bug report needs, and the `/run`
 ## Before testing
 
 1. Show Lua errors: `/console scriptErrors 1` (`/console scriptErrors 0` hides them again).
-2. Turn on debug mode: `/nite enable debug`. It shows debug messages, records timings, tints the empty Auction House containers and opens the Auctionite window and widget gallery. `/nite disable debug` turns it off.
+2. Turn on debug mode: `/nite enable debug`. It loads AuctioniteDebug, shows debug messages, records timings, tints the empty Auction House containers and opens the Auctionite window and widget gallery. `/nite disable debug` turns it off.
 3. Print the client and version:
 
    ```
@@ -22,8 +22,19 @@ A useful report holds:
 
 - the client and version line above;
 - the output of `/nite modules`;
+- the self-test results (below);
 - the full text of the Lua error, if there is one;
 - the steps that show the problem, from login.
+
+## Self-test
+
+`/nite selftest` (debug mode) checks the client against what the automated tests assume: functions and their return types, enum values, frame templates and events, plus packing and hashing in memory. It writes no scan data.
+
+1. Open the Auction House once, so AuctioniteAuctions and AuctioniteSync are loaded; checks that need them are skipped otherwise.
+2. `/nite selftest`. Chat prints the totals and one line per failure; a window shows every result.
+3. For a report, click the text in the window, then Ctrl+A and Ctrl+C (Cmd on a Mac), and paste it. The results are also saved in `AuctioniteDebugDB.SelfTest` at `/reload` or logout.
+
+Pass: `0 failed`. A `FAIL` line names the check and what the client returned.
 
 ## Commands for testing
 
@@ -35,10 +46,13 @@ A useful report holds:
 
 Debug mode only:
 
-- `/nite state`: whether the overlay is attached, the active tab and whether the Auction House is open.
+- `/nite selftest`: the self-test above.
+- `/nite state`: whether the overlay is attached, the active tab and whether the Auction House is open. Loads AuctioniteAuctions if needed.
 - `/nite layout [left|right|top|bottom <pixels>]`: prints or sets the overlay's insets.
 - `/nite dump`: saves every auction of the open house (item, count, buyout; no player names) to `AuctioniteDebugDB`. `/nite dump list` lists the saved dumps, `/nite dump clear` deletes them.
 - `/nite show`, `/nite gallery`: the Auctionite window and the widget gallery.
+
+`state`, `dump`, `gallery` and `selftest` belong to AuctioniteDebug.
 
 ## Checks
 
@@ -87,7 +101,11 @@ Pass: every step behaves as described, with no Lua error.
 
 ### Packing and Hashing
 
-Packing (the saved scan data format) and Hashing (the summaries Sync compares) are covered by the automated tests. An in-game check needs test data written into the saved variables, so it waits for the in-game self-test.
+Packing (the saved scan data format) and Hashing (the summaries Sync compares) are checked by the self-test, in memory.
+
+1. Open the Auction House, then run `/nite selftest`.
+
+Pass: the results show `PASS Packing ScanData` and `PASS Hashing SHA256`.
 
 ### Ignore
 

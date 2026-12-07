@@ -27,16 +27,18 @@ Status: in development (0.5.6). The Auction House tabs are empty containers, and
 - `/nite enable|disable|toggle <Component>`: switches a component; `debug` switches debug mode.
 - `/nite load <Module>`: loads a load-on-demand module now.
 - `/nite show`, `/nite gallery`: the Auctionite window and the widget gallery. Debug mode only; both open when `/nite enable debug` turns it on and close when it turns off.
+- `/nite selftest`: checks the client against what the automated tests assume. Debug mode only.
 - `/nite sync [now|on|off]`: runs or switches Sync.
 
 ## Modules
 
 - **Auctionite** (core): loads the modules, runs `/auctionite` (alias `/nite`) and the settings.
 - **AuctioniteAuctions:** Auction House API wrappers, scan data storage, and the overlay that replaces Blizzard's Buy, Sell and Auctions tabs with one Auctionite tab and its own Buy, Sell and Auctions sub-tabs over empty containers (shown in debug mode only until the tabs have content). `/nite config Auctions.AuctionFrame.SubTabsAtBottom true` moves the sub-tabs to the bottom; `/nite config Auctions.AuctionFrame.RememberTab false` opens the Auction House on Buy instead of the last sub-tab, which is otherwise saved in `LastTab`; `/nite config Auctions.AuctionFrame.MergeTabs false` keeps Blizzard's three tabs, each with its own empty container. Loads when the Auction House opens.
-- **AuctioniteFrame:** widget toolkit (scroll tables, tree groups, search boxes, dropdowns, money inputs), a widget gallery and the Auctionite window.
+- **AuctioniteFrame:** widget toolkit (scroll tables, tree groups, search boxes, dropdowns, money inputs) and the Auctionite window.
 - **AuctioniteCharts:** braille chart widget sized from its parent container.
 - **AuctioniteSync:** peer-to-peer sync of scan data with guild and group members.
 - **AuctioniteBlocklist** (optional): cuts off Sync with players on the ignore list, with an optional purge of their data.
+- **AuctioniteDebug:** developer tools, loaded by debug mode: the in-game self-test, the overlay tools (container tints, `/nite state`, `/nite dump`) and the widget gallery.
 
 Modules without their own load trigger (AuctioniteFrame, AuctioniteCharts) load by the load policy setting: when the Auction House opens (default), at login, or only by hand.
 
@@ -85,6 +87,8 @@ Functional tests, run by hand in each client with the steps logged;
 
 The Legacy backend (TBC Anniversary, Classic Era) is not written yet, so those clients have no overlay.
 
+In game, `/nite selftest` checks the client against what the automated tests assume, and packing and hashing in memory.
+
 Steps for each check, debug commands and `/run` lines: [TESTING.md](TESTING.md).
 
 ## Development
@@ -118,7 +122,7 @@ flowchart TD
             Chart["Chart"]:::component
         end
         subgraph Frame["AuctioniteFrame"]
-            Widgets["Widgets, Window, Gallery"]:::component
+            Widgets["Widgets, Window"]:::component
         end
         subgraph Auctions["AuctioniteAuctions"]
             Overlay["AuctionFrame, Tabs"]:::component
@@ -131,17 +135,22 @@ flowchart TD
         subgraph Blocklist["AuctioniteBlocklist"]
             Players["Players"]:::component
         end
+        subgraph Debug["AuctioniteDebug"]
+            Tools["SelfTest, Overlay, Gallery"]:::component
+        end
 
         Core -->|"AUCTION_HOUSE_SHOW"| Auctions
         Core -->|"after AuctioniteAuctions"| Exchange
         Core -->|"PLAYER_LOGIN"| Players
         Core -->|"dependency, load policy"| Frame
         Core -->|"load policy"| Charts
+        Core -->|"Auctionite.Debug"| Debug
         Core --> CFG
         Exchange <-->|"scans"| ScanData
         Exchange -->|"IsBlocked"| Players
         Exchange ~~~ Spacer ~~~ Widgets
         Spacer ~~~ Chart
+        Spacer ~~~ Tools
         Spacer[" "]:::spacer
 
         subgraph WoW["WoW client"]
@@ -151,12 +160,14 @@ flowchart TD
             Ignore[/"C_FriendList.IsIgnored"/]:::api
         end
         DB[("AuctioniteDB")]:::data
+        DebugDB[("AuctioniteDebugDB")]:::data
 
         Overlay -->|"hooks"| AHF
         AH -->|"call"| CAH
         ScanData --> DB
         Exchange -->|"Send"| Chat
         Players --> Ignore
+        Tools --> DebugDB
     end
 
     classDef spacer fill:none,stroke:none,color:transparent
@@ -168,6 +179,7 @@ flowchart TD
     style Charts fill:none
     style Auctions fill:none
     style Sync fill:none
+    style Debug fill:none
     style Blocklist fill:none
     style WoW fill:none
     style Legend fill:none
