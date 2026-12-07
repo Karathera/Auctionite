@@ -16,6 +16,8 @@ local floor, max, min = math.floor, math.max, math.min
 local random = math.random
 
 local Module = nite:RegisterModule(addonName, { description = "Peer-to-peer sync of scan data" })
+-- INFO: public for the self-test in AuctioniteDebug, which checks it in game.
+Module.SHA256 = ns.SHA256
 
 ---@class Auctionite.Exchange : Auctionite.Component
 ---@field houseKey string? the player's home house, set on enable

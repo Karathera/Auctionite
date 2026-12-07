@@ -713,6 +713,7 @@ local ModuleMethods = {}
 ---@field config table set by InitializeComponents
 ---@field broken string?
 ---@field unsupported string?
+---@field waiting string? the module a dependency belongs to, while that module is not loaded
 ---@field failed string?
 ---@field waitingForDeps boolean?
 ---@field OnInitialize fun(self: Auctionite.Component)?
@@ -1094,24 +1095,31 @@ end
 -- an error here would abort the ADDON_LOADED handling of every module. A dependency that appears later
 -- (its module loads afterwards) clears the mark on the next sort. A component missing a required client API,
 -- or depending on one that is, is unsupported: skipped like a broken one, but expected on that client, so it
--- is not reported as an error.
+-- is not reported as an error. A component that needs one from a module not loaded yet waits for that module:
+-- skipped without an error until the module loads.
 local function SortComponents()
    local sorted, broken, visiting, done = {}, {}, {}, {}
    local function visit(component)
-      if done[component] then return not (component.broken or component.unsupported) end
+      if done[component] then return not (component.broken or component.unsupported or component.waiting) end
       if visiting[component] then
          component.broken = "circular dependency"
          return false
       end
       visiting[component] = true
       component.broken = nil
+      component.waiting = nil
       component.unsupported = component.unsupportedReason
       for _, depName in ipairs(component.deps) do
          local dep = nite:GetComponent(depName)
-         if not dep then
+         local depModule = nite.Available[depName:match("^[^%.]+")]
+         if not dep and depModule and not depModule.Loaded then
+            component.waiting = component.waiting or depModule.Name
+         elseif not dep then
             component.broken = "needs unknown component " .. depName
          elseif not visit(dep) then
-            if dep.broken then
+            if dep.waiting then
+               component.waiting = component.waiting or dep.waiting
+            elseif dep.broken then
                component.broken = component.broken or ("needs broken component " .. depName)
             else
                component.unsupported = component.unsupported or ("needs unsupported component " .. depName)
@@ -1129,7 +1137,7 @@ local function SortComponents()
             nite:Error(component.fullName .. " skipped: " .. component.broken)
          end
          return false
-      elseif component.unsupported then
+      elseif component.unsupported or component.waiting then
          broken[#broken + 1] = component
          return false
       end
@@ -1155,6 +1163,7 @@ end
 local function SkipReason(component)
    if component.broken then return "broken: " .. component.broken end
    if component.unsupported then return "unsupported on this client: " .. component.unsupported end
+   if component.waiting then return "waits for module " .. component.waiting end
 end
 
 -- WARN: an OnEnable that throws leaves the component half set up, so the core releases what it registered and
@@ -1294,7 +1303,7 @@ local function GetOrCreateAvailable(name, addon)
       ---@field Name string
       ---@field AddOn string
       ---@field State integer Enums.ModuleState
-      ---@field LoadOn { Events: string[], AddOns: string[] } what loads it
+      ---@field LoadOn { Events: string[], AddOns: string[], Settings: string[] } what loads it
       ---@field Commands string[] from X-Auctionite-Commands
       ---@field DebugCommands string[] from X-Auctionite-DebugCommands
       ---@field Messages string[] from X-Auctionite-Messages
@@ -1303,7 +1312,7 @@ local function GetOrCreateAvailable(name, addon)
       ---@field LoadOnDemand boolean?
       ---@field Loaded boolean?
       info = { Name = name, AddOn = addon, State = Enums.ModuleState.Missing,
-               LoadOn = { Events = {}, AddOns = {} }, Commands = {}, DebugCommands = {}, Messages = {} }
+               LoadOn = { Events = {}, AddOns = {}, Settings = {} }, Commands = {}, DebugCommands = {}, Messages = {} }
       nite.Available[name] = info
    end
    return info
@@ -1335,9 +1344,11 @@ function nite:ScanModules()
          if info.State ~= Enums.ModuleState.Loading and info.State ~= Enums.ModuleState.Failed then
             info.State = self:GetAddOnState(addon)
          end
-         info.LoadOn = { Events = {}, AddOns = {} }
+         info.LoadOn = { Events = {}, AddOns = {}, Settings = {} }
          for _, token in ipairs(ParseList(API.GetAddOnMetadata(addon, self.LoadOnField))) do
-            table.insert(token:match("^[A-Z][A-Z0-9_]+$") and info.LoadOn.Events or info.LoadOn.AddOns, token)
+            local kind = token:match("^[A-Z][A-Z0-9_]+$") and "Events" or token:find(".", 1, true) and "Settings"
+               or "AddOns"
+            table.insert(info.LoadOn[kind], token)
          end
          info.Commands = ParseList(API.GetAddOnMetadata(addon, self.CommandField))
          info.DebugCommands = ParseList(API.GetAddOnMetadata(addon, self.DebugCommandField))
@@ -1351,7 +1362,8 @@ function nite:ScanModules()
                self.Messages[message] = info.Name
             end
          end
-         if info.LoadOnDemand and policyEvent and #info.LoadOn.Events == 0 and #info.LoadOn.AddOns == 0 then
+         if info.LoadOnDemand and policyEvent and #info.LoadOn.Events == 0 and #info.LoadOn.AddOns == 0
+            and #info.LoadOn.Settings == 0 then
             info.LoadOn.Events = { policyEvent }
          end
       end
@@ -1435,13 +1447,28 @@ local function LoadModulesTriggeredBy(addon)
 end
 
 -- WARN: a trigger addon can already be loaded when the core initializes; its ADDON_LOADED was missed.
+-- A setting trigger already true loads its module one frame later, outside ADDON_LOADED.
 function nite:LoadTriggeredModules()
-   for _, info in pairs(self.Available) do
+   for name, info in pairs(self.Available) do
       for _, trigger in ipairs(info.LoadOn.AddOns) do
          if API.IsAddOnLoaded(trigger) then LoadModulesTriggeredBy(trigger) end
       end
+      for _, path in ipairs(info.LoadOn.Settings) do
+         if self:GetConfig(path) == true then C_Timer.After(0, function() AutoLoad(name) end) end
+      end
    end
 end
+
+-- INFO: registered before the core's debug handler, so a module loaded by Auctionite.Debug is there when the
+-- debug commands run.
+nite:RegisterMessage("ConfigChanged", function(path, value)
+   if value ~= true then return end
+   for name, info in pairs(nite.Available) do
+      for _, trigger in ipairs(info.LoadOn.Settings) do
+         if trigger == path then AutoLoad(name) end
+      end
+   end
+end)
 
 ---------------------------------------------------------------------------
 -- Slash command: /auctionite, alias /nite
@@ -1517,8 +1544,14 @@ function nite:RunCommand(name, arg)
          command = commands[name]
       end
    end
+   -- WARN: like a toc command, a command whose component waits for a module loads that module.
+   local waiting = command and command.owner and command.owner.waiting
+   if waiting then AutoLoad(waiting) end
    if command and IsAvailable(command) then
       safecall(command.handler, arg or "")
+      return true
+   elseif command and command.owner.waiting then
+      self:Print(name .. ": " .. command.owner.fullName .. " waits for module " .. command.owner.waiting)
       return true
    elseif command then
       local owner = command.owner
@@ -1546,6 +1579,8 @@ local function PrintHelp()
          local owner = command.owner
          if owner.unsupported then
             line = line .. " (unsupported on this client)"
+         elseif owner.waiting then
+            line = line .. " (loads " .. owner.waiting .. ")"
          else
             line = line .. " (off: /nite enable " .. (owner.fullName or owner.name) .. ")"
          end
@@ -1588,6 +1623,8 @@ local function ComponentStateText(component)
       return "|cffa0a0a0x unsupported|r (" .. component.unsupported .. ")"
    elseif component.broken or component.failed then
       return "|cffd55e00! error|r (" .. (component.broken or component.failed) .. ")"
+   elseif component.waiting then
+      return "|cffe69f00- off|r (waits for module " .. component.waiting .. ")"
    end
    return "|cffe69f00- off|r" .. (component.toggleable and "" or " (always on)")
 end
@@ -1658,12 +1695,24 @@ nite:RegisterCommand("load", function(arg)
    nite:Print(info.AddOn, ok and "loaded" or ("not loaded: " .. tostring(nite:GetEnumKey(Enums.ModuleState, state))))
 end, "load <Module> (loads a load-on-demand module now)")
 
--- WARN: debug mode switches every toggleable component named Debug. A module loading later only gets its Debug
--- component switched on, so a Debug component enabled on its own is not switched off at login.
+---@param module Auctionite.Module
+---@return boolean # the module loads on debug mode (X-Auctionite-LoadOn: Auctionite.Debug)
+local function LoadsOnDebug(module)
+   local info = nite.Available[module.name]
+   for _, path in ipairs(info and info.LoadOn.Settings or {}) do
+      if path == addonName .. ".Debug" then return true end
+   end
+   return false
+end
+
+-- WARN: debug mode switches every toggleable component named Debug, and every toggleable component of a module
+-- that loads on debug mode. A module loading later only gets them switched on, so one enabled on its own is not
+-- switched off at login.
 ---@param on boolean
 function nite:ApplyDebug(on)
    for _, component in ipairs(self.ComponentOrder) do
-      if component.name == "Debug" and component.toggleable and component.isEnabled ~= on then
+      local switched = component.name == "Debug" or LoadsOnDebug(component.module)
+      if switched and component.toggleable and component.isEnabled ~= on then
          if on then self:EnableComponent(component) else self:DisableComponent(component) end
       end
    end

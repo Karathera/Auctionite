@@ -1,7 +1,7 @@
 ## Interface: 11509, 16001, 20506, 50500, 120107
 # INFO: 40402 (Cata Classic) was removed from the Interface line with Cata support; add it back to restore it.
 ## Title: Auctionite |cff0F0C11[Frame]|r
-## Notes: Auctionite module: widget toolkit, widget gallery and the Auctionite window.
+## Notes: Auctionite module: widget toolkit and the Auctionite window.
 ## Author: Karathera
 ## X-Website: https://github.com/Karathera/Auctionite
 ## X-License: MIT
@@ -10,10 +10,9 @@
 ## Dependencies: Auctionite
 ## LoadOnDemand: 1
 ## X-Auctionite-Module: 1
-## X-Auctionite-Commands: show, gallery
-## X-Auctionite-DebugCommands: show, gallery
+## X-Auctionite-Commands: show
+## X-Auctionite-DebugCommands: show
 
 Frames\Templates.xml
 Widgets.lua
-Gallery.lua
 Window.lua

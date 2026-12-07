@@ -457,5 +457,62 @@ assert(#env.printed == 0, "LogLevel Error hides warnings")
 nite.Config.Auctionite.LogLevel = level
 nite.Config.Auctionite.Debug = wasDebug
 
+-- setting paths in X-Auctionite-LoadOn: load when the setting is true, at login or on the change
+local waitFile = ROOT .. "tests/WaitModule.lua"
+f = io.open(waitFile, "w")
+f:write([[
+local addonName = ...
+local Mod = Auctionite:RegisterModule(addonName)
+if addonName == "AuctioniteMissing" then
+   Mod:NewComponent("Thing")
+else
+   Mod:NewComponent("First", { deps = { "Missing.Thing" } })
+   Mod:NewComponent("Second", { deps = { "First" } })
+   local Third = Mod:NewComponent("Third", { deps = { "Gone.Thing" } })
+   Auctionite:RegisterCommand("thirdcmd", function() Third.ran = true end, "third", Third)
+end
+]])
+f:close()
+local function SettingPeer(name, debug)
+   return H.NewPeer(name, {
+      files = { Auctionite = { "Auctionite/Core.lua", "Auctionite/Config.lua" },
+                AuctioniteWatch = { "tests/WaitModule.lua" }, AuctioniteMissing = { "tests/WaitModule.lua" } },
+      addons = { { name = "AuctioniteWatch", module = "1", lod = true, loadOn = "Auctionite.Debug" },
+                 { name = "AuctioniteMissing", module = "1", lod = true },
+                 { name = "AuctioniteGone", module = "1", lod = true, enabled = false } },
+      cfg = { version = 1, Auctionite = { Debug = debug } },
+   })
+end
+local on = SettingPeer("Carol", true)
+local watch = on.Auctionite.Available.Watch
+assert(watch.LoadOn.Settings[1] == "Auctionite.Debug" and #watch.LoadOn.AddOns == 0, "dotted token is a setting")
+assert(#watch.LoadOn.Events == 0, "a setting trigger replaces the load policy event")
+assert(not watch.Loaded, "deferred out of ADDON_LOADED")
+H.Step(0.25)
+assert(watch.Loaded, "saved true loads it after login")
+on.Auctionite:ScanModules()
+assert(#watch.LoadOn.Settings == 1, "a rescan replaces the triggers")
+local off = SettingPeer("Dave", false)
+watch = off.Auctionite.Available.Watch
+H.Step(0.25)
+assert(not watch.Loaded, "saved false leaves it unloaded")
+off.SlashCmdList.AUCTIONITE("disable debug")
+assert(not watch.Loaded, "a change to false loads nothing")
+off.SlashCmdList.AUCTIONITE("enable debug")
+assert(watch.Loaded, "the change to true loads it")
+off.SlashCmdList.AUCTIONITE("disable debug")
+assert(watch.Loaded and watch.State == off.Auctionite.Enums.ModuleState.Loaded, "stays loaded after off")
+-- a dependency in a module not loaded yet: waiting, also for a component behind it, and no error
+local Watch = off.Auctionite.Module.Watch
+assert(Watch.First.waiting == "Missing" and Watch.Second.waiting == "Missing", "a wait passes down the chain")
+assert(not Watch.First.broken and not Watch.Second.broken and not Watch.Second.unsupported, "waiting is no error")
+off.printed = {}
+off.SlashCmdList.AUCTIONITE("thirdcmd")
+assert(not Watch.Third.ran and #off.printed == 1 and off.printed[1]:find("thirdcmd: Watch.Third waits for module Gone", 1, true),
+   "a module that cannot load leaves the command waiting: " .. tostring(off.printed[1]))
+off.SlashCmdList.AUCTIONITE("load Missing")
+assert(Watch.First.isEnabled and Watch.Second.isEnabled and not Watch.First.waiting, "the wait ends at the load")
+os.remove(waitFile)
+
 os.remove(testFile)
 print("core tests passed")

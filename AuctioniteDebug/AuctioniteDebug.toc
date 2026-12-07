@@ -1,0 +1,22 @@
+## Interface: 11509, 16001, 20506, 50500, 120107
+# INFO: 40402 (Cata Classic) was removed from the Interface line with Cata support; add it back to restore it.
+## Title: Auctionite |cff0F0C11[Debug]|r
+## Notes: Auctionite module: in-game self-test, overlay tools and the widget gallery, loaded by debug mode.
+## Author: Karathera
+## X-Website: https://github.com/Karathera/Auctionite
+## X-License: MIT
+## IconTexture: Interface\AddOns\AuctioniteDebug\Icon
+## Version: 0.5.6
+## Dependencies: Auctionite
+## LoadOnDemand: 1
+## X-Auctionite-Module: 1
+## SavedVariables: AuctioniteDebugDB
+## X-Auctionite-LoadOn: Auctionite.Debug
+## X-Auctionite-Commands: state, dump, gallery, selftest
+## X-Auctionite-DebugCommands: gallery
+
+Debug.lua
+Overlay.lua
+Gallery.lua
+ClientFacts.lua
+SelfTest.lua

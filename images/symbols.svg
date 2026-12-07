@@ -34,6 +34,11 @@
             <rect x="13" y="-26" width="13" height="52" rx="2"/>
             <rect x="-32" y="28" width="64" height="5" rx="2"/>
         </g>
+        <!-- Debug: a wrench, for the developer tools. -->
+        <g id="debug" fill="none" stroke="url(#moonlight)" stroke-linecap="round">
+            <path d="M-14.4,-25.8 A14,14 0 1 1 -25.8,-14.4" stroke-width="9"/>
+            <line x1="-3" y1="-3" x2="24" y2="24" stroke-width="11"/>
+        </g>
         <!-- Frame: an application window with a title bar. -->
         <g id="frame">
             <rect x="-28" y="-24" width="56" height="48" rx="6" fill="none" stroke="url(#moonlight)"

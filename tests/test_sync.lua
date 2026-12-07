@@ -3,16 +3,14 @@ ROOT = (arg[0]:match("^(.-)tests/[^/]*$") or "")
 dofile(ROOT .. "tests/harness.lua")
 local files = {
    Auctionite = { "Auctionite/Core.lua", "Auctionite/Config.lua" },
-   AuctioniteFrame = { "AuctioniteFrame/Widgets.lua", "AuctioniteFrame/Gallery.lua", "AuctioniteFrame/Window.lua" },
-   AuctioniteAuctions = { "AuctioniteAuctions/Backend.lua", "AuctioniteAuctions/AH.lua", "AuctioniteAuctions/AuctionFrame.lua", "AuctioniteAuctions/Tabs.lua", "AuctioniteAuctions/Debug.lua",
+   AuctioniteFrame = { "AuctioniteFrame/Widgets.lua", "AuctioniteFrame/Window.lua" },
+   AuctioniteAuctions = { "AuctioniteAuctions/Backend.lua", "AuctioniteAuctions/AH.lua", "AuctioniteAuctions/AuctionFrame.lua", "AuctioniteAuctions/Tabs.lua",
                           "AuctioniteAuctions/ScanData.lua" },
    AuctioniteSync = { "AuctioniteSync/SHA256.lua", "AuctioniteSync/Protocol.lua", "AuctioniteSync/Exchange.lua" },
    AuctioniteBlocklist = { "AuctioniteBlocklist/Players.lua" },
 }
--- WARN: the frame mock cannot build the gallery (template children), so these peers declare only show as a debug
--- command; the real toc's show, gallery is tested on a peer that never turns debug mode on.
 local addons = {
-   { name = "AuctioniteFrame", module = "1", lod = true, commands = "show, gallery", debugCommands = "show" },
+   { name = "AuctioniteFrame", module = "1", lod = true, commands = "show" },
    { name = "AuctioniteAuctions", module = "1", lod = true, deps = { "AuctioniteFrame" }, loadOn = "AUCTION_HOUSE_SHOW, Blizzard_AuctionHouseUI" },
    { name = "AuctioniteSync", module = "1", lod = true, deps = { "AuctioniteAuctions" }, loadOn = "AuctioniteAuctions", commands = "sync" },
    { name = "AuctioniteBlocklist", module = "1", lod = true, loadOn = "PLAYER_LOGIN" },
@@ -547,16 +545,15 @@ local before = Timers(exA)
 exA:ScheduleAnnounce(5); exA:ScheduleAnnounce(5)
 assert(Timers(exA) == before + 1, "a pending announce is not scheduled twice")
 
--- /nite show and /nite gallery need debug mode; the real toc declares both
-assert(H.TocField("AuctioniteFrame", "X-Auctionite-DebugCommands") == "show, gallery", "debug commands in the toc")
+-- /nite show needs debug mode; the real toc declares it
+assert(H.TocField("AuctioniteFrame", "X-Auctionite-DebugCommands") == "show", "debug commands in the toc")
 local realToc = {}
 for i, addon in ipairs(addons) do realToc[i] = addon end
-realToc[1] = { name = "AuctioniteFrame", module = "1", lod = true, commands = "show, gallery" }
+realToc[1] = { name = "AuctioniteFrame", module = "1", lod = true, commands = "show" }
 local G = H.NewPeer("Gus", { files = files, addons = realToc })
 G.SlashCmdList.AUCTIONITE("show")
-G.SlashCmdList.AUCTIONITE("gallery")
 assert(not G.Auctionite.Module.Frame, "debug commands refused before loading their module")
-assert(table.concat(G.printed, "\n"):find("gallery: debug mode only (/nite enable debug)", 1, true), "refusal says why")
+assert(table.concat(G.printed, "\n"):find("show: debug mode only (/nite enable debug)", 1, true), "refusal says why")
 G.printed = {}
 G.SlashCmdList.AUCTIONITE("help")
 assert(table.concat(G.printed, "\n"):find("show - loads the module (debug mode)", 1, true), "help marks debug commands")

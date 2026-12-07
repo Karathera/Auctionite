@@ -1,16 +1,23 @@
 local nite = Auctionite
 local Util = nite.Util
-local Frame = nite.Module.Frame
-local W = Frame.Widgets
+local Debug = nite.Module.Debug
+
+-- WARN: AuctioniteFrame may load after this module; Widgets is resolved in OnInitialize.
+local W ---@type Auctionite.Widgets
 
 ---@class Auctionite.Gallery : Auctionite.Component
 ---@field window Auctionite.Widget?
 ---@field tree Auctionite.Widget? the category TreeGroup
-local Gallery = Frame:NewComponent("Gallery", {
-   deps = { "Widgets" },
+local Gallery = Debug:NewComponent("Gallery", {
+   deps = { "Frame.Widgets" },
    toggleable = true,
+   enabledByDefault = false,
    description = "/nite gallery opens a window that shows every widget",
 })
+
+function Gallery:OnInitialize()
+   W = nite.Module.Frame.Widgets
+end
 
 local PLACEHOLDER_NODES = { { key = "none", text = "Open the Auction House once to load categories" } }
 
@@ -109,15 +116,17 @@ end
 
 -- WARN: Attached is declared by AuctioniteAuctions; when that module is not installed the message does not
 -- exist and registering it would assert.
--- WARN: /nite gallery is a debug command (X-Auctionite-DebugCommands), so the gallery closes with debug mode.
 function Gallery:OnEnable()
-   self:RegisterMessage("ConfigChanged", function(_, path, value)
-      if path == nite.Name .. ".Debug" and not value and self.window then self.window:Hide() end
-   end)
    if not nite.Available.Auctions then return end
    self:RegisterMessage("Attached", function()
       if self.tree then self.tree:SetNodes(categoryNodes()) end
    end)
+end
+
+-- WARN: hidden here, before the core releases the window, so enabling again does not show it: /nite gallery
+-- runs on the change to debug mode on and toggles it.
+function Gallery:OnDisable()
+   if self.window then self.window:Hide() end
 end
 
 nite:RegisterCommand("gallery", function() Gallery:Toggle() end, "toggle the widget gallery", Gallery)

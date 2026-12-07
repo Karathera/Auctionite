@@ -12,11 +12,11 @@ Settings.RegisterCanvasLayoutSubcategory = function(parent, frame, name)
 end
 local files = {
    Auctionite = { "Auctionite/Core.lua", "Auctionite/Config.lua" },
-   AuctioniteFrame = { "AuctioniteFrame/Widgets.lua", "AuctioniteFrame/Gallery.lua", "AuctioniteFrame/Window.lua" },
+   AuctioniteFrame = { "AuctioniteFrame/Widgets.lua", "AuctioniteFrame/Window.lua" },
    AuctioniteBlocklist = { "AuctioniteBlocklist/Players.lua" },
 }
 local env = H.NewPeer("Alice", { files = files, settings = Settings, addons = {
-   { name = "AuctioniteFrame", module = "1", lod = true, commands = "show, gallery" },
+   { name = "AuctioniteFrame", module = "1", lod = true, commands = "show" },
    { name = "AuctioniteBlocklist", module = "1", lod = true, loadOn = "PLAYER_LOGIN" },
 } })
 local nite = env.Auctionite
@@ -34,9 +34,10 @@ env.SlashCmdList.AUCTIONITE("config Auctionite.Nope 1")
 assert(nite:GetConfig().Nope == nil, "no new keys")
 
 env.SlashCmdList.AUCTIONITE("load Frame")
-assert(nite.Module.Frame.Gallery.isEnabled, "/nite load Frame")
-env.SlashCmdList.AUCTIONITE("config Frame.Gallery.Enabled false")
-assert(not nite.Module.Frame.Gallery.isEnabled, "Enabled goes through DisableComponent")
+assert(nite.Module.Frame.Window, "/nite load Frame")
+env.SlashCmdList.AUCTIONITE("config Blocklist.Players.Enabled false")
+assert(not nite.Module.Blocklist.Players.isEnabled, "Enabled goes through DisableComponent")
+env.SlashCmdList.AUCTIONITE("config Blocklist.Players.Enabled true")
 env.SlashCmdList.AUCTIONITE("config Frame.Window.X 25")
 assert(env.AuctioniteCFG.Frame.Window.X == 25)
 env.SlashCmdList.AUCTIONITE("config reset Frame.Window")
