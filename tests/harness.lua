@@ -50,6 +50,8 @@ H.WidgetFiles = { "AuctioniteFrame/Widgets.lua", "AuctioniteFrame/Widgets/Displa
    "AuctioniteFrame/Widgets/TreeGroup.lua" }
 H.FrameFiles = { unpack(H.WidgetFiles) }
 H.FrameFiles[#H.FrameFiles + 1] = "AuctioniteFrame/Window.lua"
+-- AuctioniteSync's Lua files in toc order.
+H.SyncFiles = { "AuctioniteSync/SHA256.lua", "AuctioniteSync/Protocol.lua", "AuctioniteSync/Exchange.lua" }
 
 local function deepcopy(t) local r = {} for k, v in pairs(t) do r[k] = type(v) == "table" and deepcopy(v) or v end return r end
 

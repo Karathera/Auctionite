@@ -6,7 +6,7 @@ local files = {
    AuctioniteFrame = H.FrameFiles,
    AuctioniteAuctions = { "AuctioniteAuctions/Backend.lua", "AuctioniteAuctions/AH.lua", "AuctioniteAuctions/AuctionFrame.lua", "AuctioniteAuctions/Tabs.lua",
                           "AuctioniteAuctions/ScanData.lua" },
-   AuctioniteSync = { "AuctioniteSync/SHA256.lua", "AuctioniteSync/Protocol.lua", "AuctioniteSync/Exchange.lua" },
+   AuctioniteSync = H.SyncFiles,
    AuctioniteBlocklist = { "AuctioniteBlocklist/Players.lua" },
 }
 local addons = {
