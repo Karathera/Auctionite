@@ -67,8 +67,9 @@ for _, bad in ipairs({ "100", "2.5", "-1", "17" }) do
    assert(nite:GetConfig().MaxFrameTime == 0 and env.printed[#env.printed]:find("invalid value '" .. bad, 1, true),
       "the command refuses " .. bad)
 end
-assert(not pcall(nite.SetConfig, nite, "Auctionite.MaxFrameTime", 100) and nite:GetConfig().MaxFrameTime == 0,
-   "code setting a value outside 0 to 16 asserts")
+local rangeOk, rangeErr = pcall(nite.SetConfig, nite, "Auctionite.MaxFrameTime", 100)
+assert(not rangeOk and nite:GetConfig().MaxFrameTime == 0, "code setting a value outside 0 to 16 asserts")
+assert(tostring(rangeErr):find("expects a whole number from 0 to 16", 1, true), "the error names the range")
 assert(not pcall(nite.SetConfig, nite, "Auctionite.MaxFrameTime", 2.5), "a fraction asserts")
 env.SlashCmdList.AUCTIONITE("config Auctionite.MaxFrameTime 3")
 assert(nite:GetConfig().MaxFrameTime == 3 and nite:GetMaxFrameTime() == 3, "set by command")
