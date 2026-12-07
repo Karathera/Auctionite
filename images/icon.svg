@@ -1,15 +1,17 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
     <!-- Source for Auctionite/Icon.tga; tools/build-icon.sh renders it. A gavel under a night sky with the
-         moon and stars, over a lake that reflects them. The pale gavel against the dark sky keeps it readable at
+         moon and stars, over a lake. The pale gavel against the dark sky keeps it readable at
          50 px. -->
     <defs>
         <clipPath id="inside">
             <rect x="8" y="8" width="240" height="240" rx="26"/>
         </clipPath>
-        <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0" stop-color="#070a24"/>
-            <stop offset="0.45" stop-color="#1a1d5c"/>
-            <stop offset="0.68" stop-color="#4b3283"/>
+        <!-- Night sky from the horizon (y = 218) up to the top, drawn first so it sits behind everything. -->
+        <linearGradient id="sky" gradientUnits="userSpaceOnUse" x1="0" y1="218" x2="0" y2="0">
+            <stop offset="0" stop-color="#5a3d92"/>
+            <stop offset="0.35" stop-color="#3a2a78"/>
+            <stop offset="0.7" stop-color="#1a1d5c"/>
+            <stop offset="1" stop-color="#070a24"/>
         </linearGradient>
         <linearGradient id="lake" x1="0" y1="0" x2="0" y2="1">
             <stop offset="0" stop-color="#2c2463"/>
@@ -51,18 +53,11 @@
             <circle cx="128" cy="40" r="22" fill="white"/>
             <circle cx="138" cy="31.5" r="17.7" fill="black"/>
         </mask>
-        <!-- Gaps across the reflection read as ripples. -->
-        <mask id="ripples">
-            <rect width="256" height="256" fill="white"/>
-            <rect x="0" y="199" width="256" height="3" fill="black"/>
-            <rect x="0" y="222" width="256" height="3" fill="black"/>
-        </mask>
         <radialGradient id="starglow">
             <stop offset="0" stop-color="#fff8de" stop-opacity="0.7"/>
             <stop offset="1" stop-color="#fff8de" stop-opacity="0"/>
         </radialGradient>
-        <!-- A twinkling star: a soft glow, long thin rays, short diagonal rays, then the four-point core. The lake
-             reuses the sky through #night, so its stars twinkle the same way. -->
+        <!-- A twinkling star: a soft glow, long thin rays, short diagonal rays, then the four-point core. -->
         <g id="star">
             <circle r="17" fill="url(#starglow)"/>
             <path d="M0,-25 L1.2,-1.2 L25,0 L1.2,1.2 L0,25 L-1.2,1.2 L-25,0 L-1.2,-1.2 Z" opacity="0.75"/>
@@ -81,12 +76,12 @@
     </defs>
 
     <g clip-path="url(#inside)">
-        <rect width="256" height="173" fill="url(#sky)"/>
-        <rect width="256" height="173" filter="url(#clouds)" opacity="0.35"/>
-        <rect y="173" width="256" height="83" fill="url(#lake)"/>
+        <rect width="256" height="218" fill="url(#sky)"/>
+        <rect width="256" height="218" filter="url(#clouds)" opacity="0.35"/>
+        <rect y="218" width="256" height="38" fill="url(#lake)"/>
 
         <!-- Sky: the moon and stars above the gavel. -->
-        <g id="night">
+        <g>
             <circle cx="128" cy="40" r="40" fill="url(#glow)"/>
             <rect width="256" height="256" fill="url(#moonlight)" mask="url(#crescent-sky)"/>
             <g fill="#fff8de">
@@ -99,19 +94,13 @@
         </g>
 
         <!-- Drawn after the sky, so the moon and stars sit behind the gavel. -->
-        <g transform="translate(116,128) rotate(-45) scale(0.74)">
+        <g transform="translate(116,173) rotate(-45) scale(0.74)">
             <use href="#gavel"/>
         </g>
 
-        <!-- Lake: the sky's moon and stars mirrored and squashed to 60 percent height, as a reflection is
-             foreshortened, then dimmed. -->
-        <g mask="url(#ripples)" opacity="0.6">
-            <use href="#night" transform="translate(0,248) scale(1,-0.6)"/>
-        </g>
-
-        <!-- Shoreline glow at two thirds of the height. -->
-        <rect x="0" y="169" width="256" height="8" fill="url(#horizon)" filter="url(#soft)" opacity="0.8"/>
-        <rect x="0" y="172" width="256" height="2" fill="url(#horizon)"/>
+        <!-- Shoreline glow 30 px above the inner edge of the rim. -->
+        <rect x="0" y="214" width="256" height="8" fill="url(#horizon)" filter="url(#soft)" opacity="0.8"/>
+        <rect x="0" y="217" width="256" height="2" fill="url(#horizon)"/>
 
         <rect width="256" height="256" filter="url(#grain)" opacity="0.22"/>
     </g>
