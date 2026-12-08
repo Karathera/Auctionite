@@ -6,7 +6,7 @@
 ## X-Website: https://github.com/Karathera/Auctionite
 ## X-License: MIT
 ## IconTexture: Interface\AddOns\AuctioniteCharts\Icon
-## Version: 0.8.0
+## Version: 0.9.0
 ## Dependencies: Auctionite
 ## LoadOnDemand: 1
 ## X-Auctionite-Module: 1
