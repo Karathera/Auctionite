@@ -755,6 +755,14 @@ dbg.SlashCmdList.AUCTIONITE("load Debug")
 local gallery = dnite.Module.Debug.Gallery
 assert(not gallery.waiting and not dnite.Module.Frame, "Gallery waits for no module")
 -- WARN: the frame mock cannot build the gallery's widgets, so Build returns a plain hidden frame.
+-- the mock cannot build the gallery, so its toolkit reference is checked where Build reads it
+local galleryW
+for i = 1, 50 do
+   local name, value = debug.getupvalue(gallery.Build, i)
+   if not name then break end
+   if name == "W" then galleryW = value end
+end
+assert(galleryW and galleryW == dnite.Widgets, "the gallery builds from nite.Widgets")
 function gallery:Build() local frame = dbg.CreateFrame("Frame") frame:Hide() return frame end
 dbg.SlashCmdList.AUCTIONITE("enable debug")
 assert(gallery.isEnabled and gallery.window:IsShown(), "debug mode on opened the gallery")

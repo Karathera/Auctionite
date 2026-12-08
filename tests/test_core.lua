@@ -543,6 +543,15 @@ BW:SetItemKeyResolver(function(itemKey) return { iconFileID = itemKey.itemID * 2
 itemButton:SetItemKey({ itemID = 5 }, 2)
 assert(shown.texture == 10 and shown.quality == 4 and shown.count == 2 and itemButton.itemKey.itemID == 5,
    "SetItemKey shows what the resolver returns")
+for _, case in ipairs({
+   { function() BW:SetItemKeyResolver("x") end, "Auctionite Widgets: SetItemKeyResolver expects a function" },
+   { function() BW:Register("Bad", "x") end, "Auctionite Widgets: Register expects (name, constructor)" },
+   { function() BW:Register(5, function() end) end, "Auctionite Widgets: Register expects (name, constructor)" },
+   { function() BW:Create("Nope") end, "Auctionite Widgets: unknown widget 'Nope'" },
+}) do
+   local ok, err = pcall(case[1])
+   assert(not ok and tostring(err):find(case[2], 1, true), "error: " .. tostring(err))
+end
 local toolkit = {}
 for _, path in ipairs(H.WidgetFiles) do toolkit[#toolkit + 1] = path end
 toolkit[#toolkit + 1] = H.WidgetFiles[1]:match("^(.-)Widgets%.lua$") .. "Frames/Templates.xml"
