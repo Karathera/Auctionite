@@ -219,7 +219,7 @@ ns.ClassName, ns.FromPeers = ClassName, FromPeers
 -- Lifecycle
 ---------------------------------------------------------------------------
 
-local EVENTS = { "CHAT_MSG_ADDON", "GROUP_ROSTER_UPDATE", "PLAYER_REGEN_ENABLED" }
+local EVENTS = { "CHAT_MSG_ADDON", "GROUP_ROSTER_UPDATE", "PLAYER_REGEN_ENABLED", "PLAYER_LOGOUT" }
 
 function Exchange:OnEnable()
    -- WARN: Sync exchanges the player's home house only, so peers of one faction share one data set; a
@@ -243,6 +243,7 @@ function Exchange:OnEnable()
    self.announceTicker = self:NewTicker(self.config.AnnounceInterval, self.Announce)
    -- WARN: random first delay so a guild logging in together does not announce at once.
    self:ScheduleAnnounce(15 + random() * 30)
+   self:RestoreState()
 end
 
 function Exchange:ApplyConfig()
@@ -259,6 +260,148 @@ function Exchange:OnDisable()
                         self.workJobs, self.hashingOwn, self.verifying }) do
       wipe(t)
    end
+end
+
+---------------------------------------------------------------------------
+-- Work kept across a reload
+---------------------------------------------------------------------------
+
+local SAVE         = "AuctioniteSyncDB"
+local KEEP_SECONDS = 900
+
+---@param t table?
+---@return integer
+local function Count(t)
+   local n = 0
+   for _ in pairs(t or {}) do n = n + 1 end
+   return n
+end
+
+---@param save table
+---@return string progress
+---@return string source
+local function KeptSummary(save)
+   return ("%d transfers"):format(#(save.Transfers or {})),
+      ("%d scans heard %d asks %d requests %d own hashes"):format(Count(save.Heard), Count(save.Wants),
+         Count(save.Requests), Count(save.Hashes))
+end
+
+-- WARN: SavedVariables are written on logout, reload and disconnect, not on a crash.
+--- Saves the queues for the next session: heard scans and holders, asks with their ages, requests, queued
+--- transfers and own hashes in the window. Half-received copies are not kept; they are asked for again.
+function Exchange:PLAYER_LOGOUT()
+   local now, from = Now(), self:WindowStart()
+   local heard, holders, wants, transfers, hashes = {}, {}, {}, {}, {}
+   for scanKey, scan in pairs(self.heard) do
+      if scan.Time >= from then heard[scanKey] = scan end
+   end
+   for scanKey, peers in pairs(self.holders) do
+      if tonumber(scanKey:match("~(%d+)$")) >= from then holders[scanKey] = peers end
+   end
+   for classKey, want in pairs(self.wants) do
+      wants[classKey] = { Holder = want.Holder, Age = now - want.Since }
+   end
+   for i, job in ipairs(self.data) do
+      transfers[i] = { Scanner = job.Scanner, Local = job.Local, Time = job.Time, Class = job.Class,
+         Channel = job.Channel, Target = job.Target }
+   end
+   for key, hash in pairs(self.hashes) do
+      if tonumber(key:match("^(%d+)~")) >= from then hashes[key] = hash end
+   end
+   local save = { Player = self.playerName, House = self.houseKey, Version = nite.Version, Saved = GetServerTime(),
+      Heard = heard, Holders = holders, Wants = wants, Requests = self.requests, Transfers = transfers,
+      Hashes = hashes }
+   _G[SAVE] = save
+   local progress, source = KeptSummary(save)
+   LogEvent("SAVED", progress, source)
+end
+
+---@param save any
+---@return string? # why the save does not fit, nil when it does
+function Exchange:WhyNotRestored(save)
+   if type(save) ~= "table" then return "not a table" end
+   if type(save.Saved) ~= "number" then return "saved ?" end
+   local age = GetServerTime() - save.Saved
+   if age < 0 then return "saved in the future" end
+   if age >= KEEP_SECONDS then return ("saved %d s ago"):format(age) end
+   if save.Player ~= self.playerName then return "from " .. tostring(save.Player) end
+   if save.House ~= self.houseKey then return "from house " .. tostring(save.House) end
+   if save.Version ~= nite.Version then return "from version " .. tostring(save.Version) end
+end
+
+---@param ok any
+local function Check(ok)
+   if not ok then error("unreadable") end
+end
+
+---@param value any
+---@return boolean
+local function IsTable(value)
+   return type(value) == "table"
+end
+
+-- WARN: raises an error on a malformed entry, so RestoreState drops a broken save whole.
+---@param save table
+---@param now number GetTime
+---@param away integer seconds between the save and now
+---@return table # Heard, Holders, Wants (with Since), Hashes, Transfers, Requests
+local function ReadSave(save, now, away)
+   local parts = { Heard = {}, Holders = {}, Wants = {}, Hashes = {}, Transfers = {}, Requests = {} }
+   for key, scan in pairs(save.Heard or {}) do
+      Check(IsTable(scan) and type(scan.Scanner) == "string" and type(scan.Time) == "number" and IsTable(scan.Counts)
+         and IsTable(scan.Hashes))
+      parts.Heard[key] = scan
+   end
+   for key, peers in pairs(save.Holders or {}) do
+      Check(IsTable(peers))
+      for _, holder in pairs(peers) do
+         Check(IsTable(holder) and type(holder.Channel) == "string" and IsTable(holder.Counts))
+      end
+      parts.Holders[key] = peers
+   end
+   for key, want in pairs(save.Wants or {}) do
+      Check(IsTable(want) and type(want.Holder) == "string" and type(want.Age) == "number")
+      parts.Wants[key] = { Holder = want.Holder, Since = now - want.Age - away }
+   end
+   for key, hash in pairs(save.Hashes or {}) do
+      Check(type(hash) == "string")
+      parts.Hashes[key] = hash
+   end
+   for i, job in ipairs(save.Transfers or {}) do
+      Check(IsTable(job) and type(job.Scanner) == "string" and type(job.Time) == "number"
+         and type(job.Class) == "number" and type(job.Channel) == "string"
+         and (job.Target == nil or type(job.Target) == "string"))
+      parts.Transfers[i] = job
+   end
+   for key, request in pairs(save.Requests or {}) do
+      Check(IsTable(request) and type(request.Scanner) == "string" and type(request.Time) == "number"
+         and IsTable(request.Classes) and IsTable(request.Peers) and type(request.Channel) == "string")
+      parts.Requests[key] = request
+   end
+   return parts
+end
+
+--- Takes back the work saved at the last logout when it is this player's, house's and version's and under 15
+--- minutes old. The save is cleared either way.
+function Exchange:RestoreState()
+   local save = _G[SAVE]
+   _G[SAVE] = nil
+   if save == nil then return end
+   local why = self:WhyNotRestored(save)
+   if why then return LogEvent("DROPPED", nil, "saved work", nil, why) end
+   local away = GetServerTime() - save.Saved
+   local ok, parts = pcall(ReadSave, save, Now(), away)
+   if not ok then return LogEvent("DROPPED", nil, "saved work", nil, "unreadable") end
+   for _, name in ipairs({ "Heard", "Holders", "Wants", "Hashes", "Requests" }) do
+      local live = self[name:lower()]
+      for key, value in pairs(parts[name]) do live[key] = value end
+   end
+   local progress, source = KeptSummary(parts)
+   LogEvent("RESTORED", progress, source, nil, ("saved %d s ago"):format(away))
+   for _, job in ipairs(parts.Transfers) do
+      self:EnqueueScan(job.Scanner, job.Local, job.Time, job.Class, job.Channel, job.Target)
+   end
+   if next(self.requests) then self:SendRequested() end
 end
 
 ---------------------------------------------------------------------------

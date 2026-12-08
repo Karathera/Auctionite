@@ -140,6 +140,7 @@ Needs a second player with Auctionite in the same guild or group.
 2. Both players run `/nite sync now`.
 3. `/nite sync` again on both. Pass: `sent` and `received` counts go up. In debug mode, chat shows one `Auctionite Sync: [Debug] <STATUS> progress, source, checksum` line per step, the status colored: green done, yellow waiting or in progress, red failed or refused, white information.
 4. In debug mode, start an own-scan hash (`/nite sync now` with a large own scan) and enter combat. Pass: one `<PAUSED> N jobs, work queue, - - in combat` line, no `Sync.Exchange.WorkFrame` count added in `/nite perf` during combat, then `<RESUMED> N jobs, work queue, -` after combat.
+5. In debug mode, while scan transfers are still queued (`/nite sync` shows `scan transfers` above 0), `/reload`, then open the Auction House within 15 minutes; AuctioniteSync loads with it. Pass: one `<RESTORED> N transfers, ... - saved N s ago` line, then `<SENT>` lines for those transfers. Restart the client once after installing a version that adds a saved variable, so the client reads it.
 
 ## Writing /run lines
 

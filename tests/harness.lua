@@ -125,7 +125,7 @@ function H.NewPeer(name, opts)
    env.C_AddOns = {
       GetAddOnMetadata = function(n, f)
          local a = find(n)
-         if f == "Version" then return "0.7.2" end
+         if f == "Version" then return "0.8.0" end
          if not a then return nil end
          if f == "X-Auctionite-Module" then return a.module end
          if f == "X-Auctionite-LoadOn" then return a.loadOn end
@@ -247,7 +247,7 @@ function H.NewPeer(name, opts)
       env.Enum.PlayerInteractionType = { Auctioneer = 21 }
       env.C_PlayerInteractionManager = { IsInteractingWithNpcOfType = function() return true end }
    end
-   env.AuctioniteDB, env.AuctioniteCFG = opts.db, opts.cfg
+   env.AuctioniteDB, env.AuctioniteCFG, env.AuctioniteSyncDB = opts.db, opts.cfg, opts.syncDB
    env.Settings = opts.settings
 
    env.LoadFiles("Auctionite")

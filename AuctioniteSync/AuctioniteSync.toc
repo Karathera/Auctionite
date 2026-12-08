@@ -6,9 +6,10 @@
 ## X-Website: https://github.com/Karathera/Auctionite
 ## X-License: MIT
 ## IconTexture: Interface\AddOns\AuctioniteSync\Icon
-## Version: 0.7.2
+## Version: 0.8.0
 ## Dependencies: Auctionite, AuctioniteAuctions
 ## LoadOnDemand: 1
+## SavedVariablesPerCharacter: AuctioniteSyncDB
 ## X-Auctionite-Module: 1
 ## X-Auctionite-LoadOn: AuctioniteAuctions
 ## X-Auctionite-Commands: sync
