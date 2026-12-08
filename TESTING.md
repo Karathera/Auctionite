@@ -4,6 +4,8 @@ How to check Auctionite in game, collect what a bug report needs, and the `/run`
 
 ## Before testing
 
+After updating from 0.8.0 or earlier, delete `Interface/AddOns/AuctioniteFrame`. Left installed, it registers `/nite show` a second time, and debug mode opens and closes the window in one step.
+
 1. Show Lua errors: `/console scriptErrors 1` (`/console scriptErrors 0` hides them again).
 2. Turn on debug mode: `/nite enable debug`. It loads AuctioniteDebug, shows debug messages, records timings, tints the empty Auction House containers and opens the Auctionite window and widget gallery. `/nite disable debug` turns it off.
 3. Print the client and version:
