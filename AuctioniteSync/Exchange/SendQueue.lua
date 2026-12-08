@@ -65,6 +65,23 @@ function Exchange:CanSend()
 end
 
 ---@param self Auctionite.Exchange
+---@param item table a control message or a data job
+---@return string
+local function SendProgress(self, item)
+   if item == self.control[1] then return "1 message" end
+   return ("%d/%d messages"):format(item.Next - 1, #item.Messages)
+end
+
+---@param self Auctionite.Exchange
+---@param item table a control message or a data job
+---@return string
+local function SendSource(self, item)
+   local to = " to " .. (item.Target or item.Channel)
+   if item == self.control[1] then return "control" .. to end
+   return ClassName(item.Scanner, item.Time, item.Class) .. to
+end
+
+---@param self Auctionite.Exchange
 ---@param index integer
 local function DropJob(self, index)
    local job = table.remove(self.data, index)
@@ -110,24 +127,10 @@ function Exchange:EncodeJob(job)
       job.Messages = P.PackScan(houseKey, job.Scanner, job.Time, job.Class, records)
       job.Next = 1
       job.Hash = self:HashOf(job.Local, job.Scanner, job.Time, job.Class, #records)
+      if not job.Messages[1] then
+         LogEvent("DROPPED", SendProgress(self, job), SendSource(self, job), job.Hash, "no points to send")
+      end
    end)
-end
-
----@param self Auctionite.Exchange
----@param item table a control message or a data job
----@return string
-local function SendProgress(self, item)
-   if item == self.control[1] then return "1 message" end
-   return ("%d/%d messages"):format(item.Next - 1, #item.Messages)
-end
-
----@param self Auctionite.Exchange
----@param item table a control message or a data job
----@return string
-local function SendSource(self, item)
-   local to = " to " .. (item.Target or item.Channel)
-   if item == self.control[1] then return "control" .. to end
-   return ClassName(item.Scanner, item.Time, item.Class) .. to
 end
 
 --- The hash of one scan class: own hashes by point count, others as their scanner announced them.

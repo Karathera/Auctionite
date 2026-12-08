@@ -576,6 +576,10 @@ H.Run(2)
 H.sendResult = nil
 assert(Logged(A, "^<FAILED> 0/%d+ messages, Alice%-Realm .- class 7 to PARTY, " .. SENT_HASH .. "$") == 1,
    "a failed scan transfer names the scan")
+exQ:EnqueueScan("Alice-Realm", true, tQ, 99, "GUILD")
+H.Run(2)
+assert(#exQ.data == 0 and Logged(A, "^<DROPPED> 0/0 messages, Alice%-Realm .- class 99 to GUILD, %- %- no points to send$")
+   == 1, "a scan transfer with no points to send is logged")
 exQ.heard["Hal-Realm~5"] = { Scanner = "Hal-Realm", Time = 5, Counts = { [7] = 1 }, Hashes = { [7] = "halhash" } }
 assert(exQ:HashOf(false, "Hal-Realm", 5, 7, 1) == "halhash" and exQ:HashOf(false, "Hal-Realm", 5, 8, 1) == nil
    and exQ:HashOf(false, "Nobody-Realm", 5, 7, 1) == nil, "another scanner's hash is the one it announced")
