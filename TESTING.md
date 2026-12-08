@@ -138,8 +138,8 @@ Needs a second player with Auctionite in the same guild or group.
 
 1. `/nite sync`: prints `on - house ...`; `/nite sync on` turns it on if it is off.
 2. Both players run `/nite sync now`.
-3. `/nite sync` again on both. Pass: `sent` and `received` counts go up. In debug mode, chat shows `Auctionite Sync: [Debug]` lines for each step.
-4. In debug mode, start an own-scan hash (`/nite sync now` with a large own scan) and enter combat. Pass: one `work paused: in combat` line, no `Sync.Exchange.WorkFrame` count added in `/nite perf` during combat, then `work resumed` after combat.
+3. `/nite sync` again on both. Pass: `sent` and `received` counts go up. In debug mode, chat shows one `Auctionite Sync: [Debug] <STATUS> progress, source, checksum` line per step, the status colored: green done, yellow waiting or in progress, red failed or refused, white information.
+4. In debug mode, start an own-scan hash (`/nite sync now` with a large own scan) and enter combat. Pass: one `<PAUSED> N jobs, work queue, - - in combat` line, no `Sync.Exchange.WorkFrame` count added in `/nite perf` during combat, then `<RESUMED> N jobs, work queue, -` after combat.
 
 ## Writing /run lines
 

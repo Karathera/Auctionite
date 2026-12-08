@@ -10,12 +10,14 @@ local Exchange = nite.Module.Sync.Exchange
 local Send = ns.Send
 ---@type (fun(): boolean)?
 local InChatMessagingLockdown = ns.InChatMessagingLockdown
----@type fun(text: string, ...: any)
-local Log = ns.Log
+---@type fun(status: string, progress: string?, source: string?, hash: string?, reason: string?)
+local LogEvent = ns.LogEvent
+---@type fun(scanner: string, time: integer, class: integer): string
+local ClassName = ns.ClassName
+---@type fun(scanner: string, time: integer): string
+local ScanKey = ns.ScanKey
 ---@type fun(): number
 local Now = ns.Now
----@type fun(scanner: string, time: integer): string
-local ScanName = ns.ScanName
 ---@type integer
 local BURST = ns.BURST
 
@@ -44,8 +46,8 @@ function Exchange:EnqueueScan(scanner, isLocal, time, class, channel, target)
    local key = table.concat({ scanner, time, class, channel, target or "" }, "~")
    if self.pending[key] then return end
    if #self.data >= self.config.MaxQueue then
-      return Log("queue full (MaxQueue %d), not sending %s class %s", self.config.MaxQueue, ScanName(scanner, time),
-         class)
+      return LogEvent("DROPPED", nil, ClassName(scanner, time, class) .. " to " .. (target or channel), nil,
+         ("queue full (MaxQueue %d)"):format(self.config.MaxQueue))
    end
    self.pending[key] = true
    self.data[#self.data + 1] = { Scanner = scanner, Local = isLocal, Time = time, Class = class, Channel = channel,
@@ -60,6 +62,23 @@ function Exchange:CanSend()
    if IsInInstance() then return false, "in an instance" end
    if InChatMessagingLockdown and InChatMessagingLockdown() then return false, "chat messaging lockdown" end
    return true
+end
+
+---@param self Auctionite.Exchange
+---@param item table a control message or a data job
+---@return string
+local function SendProgress(self, item)
+   if item == self.control[1] then return "1 message" end
+   return ("%d/%d messages"):format(item.Next - 1, #item.Messages)
+end
+
+---@param self Auctionite.Exchange
+---@param item table a control message or a data job
+---@return string
+local function SendSource(self, item)
+   local to = " to " .. (item.Target or item.Channel)
+   if item == self.control[1] then return "control" .. to end
+   return ClassName(item.Scanner, item.Time, item.Class) .. to
 end
 
 ---@param self Auctionite.Exchange
@@ -107,7 +126,24 @@ function Exchange:EncodeJob(job)
    end, function()
       job.Messages = P.PackScan(houseKey, job.Scanner, job.Time, job.Class, records)
       job.Next = 1
+      job.Hash = self:HashOf(job.Local, job.Scanner, job.Time, job.Class, #records)
+      if not job.Messages[1] then
+         LogEvent("DROPPED", SendProgress(self, job), SendSource(self, job), job.Hash, "no points to send")
+      end
    end)
+end
+
+--- The hash of one scan class: own hashes by point count, others as their scanner announced them.
+---@param isLocal boolean
+---@param scanner string
+---@param time integer
+---@param class integer
+---@param count integer
+---@return string?
+function Exchange:HashOf(isLocal, scanner, time, class, count)
+   if isLocal then return self.hashes[time .. "~" .. class .. "~" .. count] end
+   local heard = self.heard[ScanKey(scanner, time)]
+   return heard and heard.Hashes and heard.Hashes[class]
 end
 
 ---@param self Auctionite.Exchange
@@ -125,7 +161,8 @@ local function Advance(self, item)
       item.Next = item.Next + 1
       item.Retries = 0
       if item.Next > #item.Messages then
-         Log("sent %s class %s in %d messages", ScanName(item.Scanner, item.Time), item.Class, #item.Messages)
+         LogEvent("SENT", ("%d/%d messages"):format(#item.Messages, #item.Messages),
+            ClassName(item.Scanner, item.Time, item.Class) .. " to " .. (item.Target or item.Channel), item.Hash)
          DropJob(self, 1)
       end
    end
@@ -142,13 +179,13 @@ function Exchange:Pump()
    if not canSend then
       if self.pausedFor ~= reason and (self.control[1] or self.data[1]) then
          self.pausedFor = reason
-         Log("sending paused: %s", reason)
+         LogEvent("PAUSED", ("%d queued"):format(#self.control + #self.data), "send queue", nil, reason)
       end
       return
    end
    if self.pausedFor then
       self.pausedFor = nil
-      Log("sending resumed")
+      LogEvent("RESUMED", nil, "send queue")
    end
 
    while self.tokens >= 1 do
@@ -164,13 +201,13 @@ function Exchange:Pump()
          self.tokens = 0
          item.Retries = item.Retries + 1
          if item.Retries > MAX_RETRIES then
-            Log("dropped a message on %s%s after %d throttled tries", channel, target and (" to " .. target) or "",
-               MAX_RETRIES)
+            LogEvent("DROPPED", SendProgress(self, item), SendSource(self, item), item.Hash,
+               ("throttled %d times"):format(MAX_RETRIES))
             DropItem(self, item)
          end
          return
       else
-         Log("send failed on %s%s", channel, target and (" to " .. target) or "")
+         LogEvent("FAILED", SendProgress(self, item), SendSource(self, item), item.Hash)
          DropItem(self, item)
       end
    end

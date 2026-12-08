@@ -142,11 +142,27 @@ local function ScanKey(scanner, time)
    return scanner .. "~" .. time
 end
 
--- WARN: debug lines are one per action, never one per message; one Forever scan is about 600 messages.
----@param text string a format string
----@param ... any
-local function Log(text, ...)
-   Exchange:Debug(text:format(...))
+-- Okabe-Ito shades: done, waiting or in progress, failed or refused; anything else prints white.
+local STATUS_COLORS = {
+   STORED = "009e73", SENT = "009e73", CHECKED = "009e73", HASHED = "009e73", RESTORED = "009e73",
+   RESUMED = "009e73",
+   HASHING = "f0e442", CHECKING = "f0e442", SENDING = "f0e442", RECEIVING = "f0e442", ASKED = "f0e442",
+   PAUSED = "f0e442", SAVED = "f0e442",
+   REJECTED = "d55e00", DROPPED = "d55e00", FAILED = "d55e00", GAVE_UP = "d55e00", BLOCKED = "d55e00",
+   REFUSED = "d55e00",
+}
+
+-- WARN: debug lines are one per action, never one per message; one Forever scan is about 600 messages. Fields are
+-- separated by ", ", so lists inside a field use spaces or "/".
+--- Logs one sync event in debug mode: `<STATUS> progress, source, checksum - reason`; a missing field prints "-".
+---@param status string upper case, colored by STATUS_COLORS
+---@param progress string? done/total with a unit
+---@param source string? what the event is about, and from or to whom
+---@param hash string? the scan hash; its first 8 characters are shown
+---@param reason string?
+local function LogEvent(status, progress, source, hash, reason)
+   Exchange:Debug(("|cff%s<%s>|r %s, %s, %s%s"):format(STATUS_COLORS[status] or "ffffff", status, progress or "-",
+      source or "-", hash and hash:sub(1, 8) or "-", reason and (" - " .. reason) or ""))
 end
 
 ---@param scanner string
@@ -154,6 +170,23 @@ end
 ---@return string # for the debug log
 local function ScanName(scanner, time)
    return scanner .. " " .. date("%m-%d %H:%M", time)
+end
+
+---@param scanner string
+---@param time integer
+---@param class integer
+---@return string # for the debug log
+local function ClassName(scanner, time, class)
+   return ScanName(scanner, time) .. " class " .. class
+end
+
+---@param peers table<string, any>
+---@return string # " from A/B", or "" for none
+local function FromPeers(peers)
+   local names = {}
+   for name in pairs(peers) do names[#names + 1] = name end
+   table.sort(names)
+   return #names > 0 and (" from " .. table.concat(names, "/")) or ""
 end
 
 ---@param scanKey string
@@ -177,8 +210,10 @@ end
 
 -- INFO: the parts in Exchange/ load next and read these.
 ns.Send, ns.InChatMessagingLockdown, ns.HOME = Send, InChatMessagingLockdown, HOME
-ns.Log, ns.Now, ns.ScanName, ns.ScanKey, ns.ClassKey, ns.FullName = Log, Now, ScanName, ScanKey, ClassKey, FullName
+ns.LogEvent, ns.Now, ns.ScanName, ns.ScanKey, ns.ClassKey = LogEvent, Now, ScanName, ScanKey, ClassKey
+ns.FullName = FullName
 ns.BURST, ns.DAY = BURST, DAY
+ns.ClassName, ns.FromPeers = ClassName, FromPeers
 
 ---------------------------------------------------------------------------
 -- Lifecycle
