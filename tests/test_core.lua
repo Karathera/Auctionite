@@ -515,7 +515,7 @@ assert(Watch.First.isEnabled and Watch.Second.isEnabled and not Watch.First.wait
 os.remove(waitFile)
 
 -- each toc lists its addon's Lua files in the harness order
-for addon, files in pairs({ Auctionite = H.CoreFiles, AuctioniteFrame = H.FrameFiles, AuctioniteSync = H.SyncFiles }) do
+for addon, files in pairs({ Auctionite = H.CoreFiles, AuctioniteAuctions = H.AuctionsFiles, AuctioniteSync = H.SyncFiles }) do
    local listed = {}
    for line in io.lines(ROOT .. addon .. "/" .. addon .. ".toc") do
       line = line:match("^%s*(.-)%s*$")
@@ -523,6 +523,36 @@ for addon, files in pairs({ Auctionite = H.CoreFiles, AuctioniteFrame = H.FrameF
    end
    assert(table.concat(listed, " ") == table.concat(files, " "),
       addon .. ".toc lists " .. table.concat(listed, " ") .. ", the harness " .. table.concat(files, " "))
+end
+
+-- the widget toolkit is part of the core: there at login with no module loaded, free of Auction House code
+local bare = H.NewPeer("Bare", { files = { Auctionite = H.CoreFiles } })
+local BW = bare.Auctionite.Widgets
+assert(type(BW) == "table" and type(BW.Create) == "function" and bare.Auctionite.Module.Frame == nil,
+   "nite.Widgets is in the core")
+local shown = {}
+bare.SetItemButtonTexture = function(_, texture) shown.texture = texture end
+bare.SetItemButtonQuality = function(_, quality) shown.quality = quality end
+bare.SetItemButtonCount = function(_, count) shown.count = count end
+local itemButton = BW:Create("ItemButton", nil, {})
+itemButton.Reset = function() end
+local resolved, why = pcall(itemButton.SetItemKey, itemButton, { itemID = 5 }, 2)
+assert(not resolved and tostring(why):find("SetItemKey needs an item key resolver", 1, true),
+   "SetItemKey without a resolver: " .. tostring(why))
+BW:SetItemKeyResolver(function(itemKey) return { iconFileID = itemKey.itemID * 2, quality = 4 } end)
+itemButton:SetItemKey({ itemID = 5 }, 2)
+assert(shown.texture == 10 and shown.quality == 4 and shown.count == 2 and itemButton.itemKey.itemID == 5,
+   "SetItemKey shows what the resolver returns")
+local toolkit = {}
+for _, path in ipairs(H.WidgetFiles) do toolkit[#toolkit + 1] = path end
+toolkit[#toolkit + 1] = H.WidgetFiles[1]:match("^(.-)Widgets%.lua$") .. "Frames/Templates.xml"
+for _, path in ipairs(toolkit) do
+   local file = assert(io.open(ROOT .. path), path)
+   local text = file:read("*a")
+   file:close()
+   for _, name in ipairs({ "Module%.Auctions", "Module%.Data", "AuctionHouse" }) do
+      assert(not text:find(name), path .. " names " .. name:gsub("%%", "") .. "; the toolkit stays free of AH code")
+   end
 end
 
 os.remove(testFile)

@@ -1,5 +1,5 @@
 local nite = Auctionite
-local W = nite.Module.Frame.Widgets
+local W = nite.Widgets
 
 ---------------------------------------------------------------------------
 -- Window, tabs, scrolling content

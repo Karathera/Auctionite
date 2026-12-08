@@ -11,5 +11,13 @@
 
 Core.lua
 Modules.lua
+Frames\Templates.xml
+Widgets.lua
+Widgets\Display.lua
+Widgets\Buttons.lua
+Widgets\Inputs.lua
+Widgets\Containers.lua
+Widgets\ScrollTable.lua
+Widgets\TreeGroup.lua
 Frames\ConfigPanel.xml
 Config.lua

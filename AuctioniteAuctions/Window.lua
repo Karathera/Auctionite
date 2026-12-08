@@ -1,11 +1,10 @@
 local nite = Auctionite
-local Frame = nite.Module.Frame
-local W = Frame.Widgets
+local Auctions = nite.Module.Auctions
+local W = nite.Widgets
 
 ---@class Auctionite.Window : Auctionite.Component
 ---@field frame Auctionite.Widget?
-local Window = Frame:NewComponent("Window", {
-   deps = { "Widgets" },
+local Window = Auctions:NewComponent("Window", {
    description = "/nite show toggles the Auctionite window",
    defaults = { Point = "CENTER", X = 0, Y = 0 },
 })

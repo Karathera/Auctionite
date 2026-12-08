@@ -1,17 +1,18 @@
 ## Interface: 11509, 16001, 20506, 50500, 120107
 # INFO: 40402 (Cata Classic) was removed from the Interface line with Cata support; add it back to restore it.
 ## Title: Auctionite |cff0F0C11[Auctions]|r
-## Notes: Auctionite module: Auction House API wrappers, the AuctionFrame overlay with empty tab containers, and scan data.
+## Notes: Auctionite module: Auction House API wrappers, the AuctionFrame overlay with empty tab containers, scan data and the Auctionite window.
 ## Author: Karathera
 ## X-Website: https://github.com/Karathera/Auctionite
 ## X-License: MIT
 ## Version: 0.8.0
-## Dependencies: Auctionite, AuctioniteFrame
+## Dependencies: Auctionite
 ## LoadOnDemand: 1
 ## X-Auctionite-Module: 1
 ## SavedVariables: AuctioniteDB
 ## X-Auctionite-LoadOn: AUCTION_HOUSE_SHOW, Blizzard_AuctionHouseUI
-## X-Auctionite-Commands: layout
+## X-Auctionite-Commands: layout, show
+## X-Auctionite-DebugCommands: show
 ## X-Auctionite-Messages: Attached, TabShown, TabHidden, ScanDataUpdated
 ## IconTexture: Interface\AddOns\AuctioniteAuctions\Icon
 
@@ -21,3 +22,4 @@ AH.lua
 AuctionFrame.lua
 Tabs.lua
 ScanData.lua
+Window.lua

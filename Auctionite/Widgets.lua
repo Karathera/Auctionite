@@ -1,12 +1,14 @@
-local addonName = ...
+---@class Auctionite
 local nite = Auctionite
 local Util = nite.Util
 
-local Frame = nite:RegisterModule(addonName, { description = "Widget toolkit and the Auctionite window" })
----@class Auctionite.Widgets : Auctionite.Component
+-- INFO: a core library, not a component: modules use it without a dependency, and it names no Auction House code.
+---@class Auctionite.Widgets
 ---@field registry table<string, fun(parent: Frame?, opts: table): Auctionite.Widget>
 ---@field order string[]
-local W = Frame:NewComponent("Widgets", { description = "Widget toolkit (scroll tables, trees, inputs, ...)" })
+---@field itemKeyResolver (fun(itemKey: ItemKey): table?)?
+local W = {}
+nite.Widgets = W
 
 W.registry = {}
 W.order = {}
@@ -22,7 +24,8 @@ end
 ---@param name string
 ---@param constructor fun(parent: Frame?, opts: table): Auctionite.Widget
 function W:Register(name, constructor)
-   self:Assert(type(name) == "string" and type(constructor) == "function", "Register expects (name, constructor)")
+   nite:Assert(type(name) == "string" and type(constructor) == "function", "Widgets",
+      "Register expects (name, constructor)")
    if not self.registry[name] then table.insert(self.order, name) end
    self.registry[name] = constructor
 end
@@ -33,7 +36,7 @@ end
 ---@return Auctionite.Widget
 function W:Create(name, parent, opts)
    local constructor = self.registry[name]
-   self:Assert(constructor, "unknown widget '%s'", name)
+   nite:Assert(constructor, "Widgets", "unknown widget '%s'", name)
    local widget = constructor(parent, opts or {})
    widget.widgetType = name
    return widget

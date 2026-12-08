@@ -24,6 +24,7 @@ local addonName, ns = ...
 ---@field EnumOptions table<string, string> config path to enum name
 ---@field SettingsPage Frame? the core's Settings page
 ---@field SettingsCategory table? the core's Settings category
+---@field Widgets Auctionite.Widgets the widget toolkit
 Auctionite = {}
 ---@class Auctionite
 local nite = Auctionite

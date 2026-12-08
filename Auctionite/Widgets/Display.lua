@@ -1,6 +1,6 @@
 local nite = Auctionite
 local Util = nite.Util
-local W = nite.Module.Frame.Widgets
+local W = nite.Widgets
 
 ---------------------------------------------------------------------------
 -- Containers and display
