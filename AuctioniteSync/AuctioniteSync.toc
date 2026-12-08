@@ -9,6 +9,7 @@
 ## Version: 0.7.2
 ## Dependencies: Auctionite, AuctioniteAuctions
 ## LoadOnDemand: 1
+## SavedVariablesPerCharacter: AuctioniteSyncDB
 ## X-Auctionite-Module: 1
 ## X-Auctionite-LoadOn: AuctioniteAuctions
 ## X-Auctionite-Commands: sync

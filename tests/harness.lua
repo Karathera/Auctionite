@@ -247,7 +247,7 @@ function H.NewPeer(name, opts)
       env.Enum.PlayerInteractionType = { Auctioneer = 21 }
       env.C_PlayerInteractionManager = { IsInteractingWithNpcOfType = function() return true end }
    end
-   env.AuctioniteDB, env.AuctioniteCFG = opts.db, opts.cfg
+   env.AuctioniteDB, env.AuctioniteCFG, env.AuctioniteSyncDB = opts.db, opts.cfg, opts.syncDB
    env.Settings = opts.settings
 
    env.LoadFiles("Auctionite")
