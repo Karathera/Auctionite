@@ -4,7 +4,6 @@ dofile(ROOT .. "tests/harness.lua")
 
 local files = {
    Auctionite = H.CoreFiles,
-   AuctioniteFrame = H.WidgetFiles,
    AuctioniteAuctions = { "AuctioniteAuctions/Backend.lua", "AuctioniteAuctions/AH.lua",
                           "AuctioniteAuctions/AuctionFrame.lua", "AuctioniteAuctions/Tabs.lua" },
    AuctioniteDebug = { "AuctioniteDebug/Debug.lua", "AuctioniteDebug/Overlay.lua", "AuctioniteDebug/Gallery.lua" },
@@ -14,7 +13,7 @@ local debugAddon = { name = "AuctioniteDebug", module = "1", lod = true, loadOn 
 local env = H.NewPeer("Alice", {
    files = files,
    -- WARN: no debug commands here: the frame mock cannot build the gallery that debug mode opens.
-   addons = { { name = "AuctioniteFrame", module = "1" }, { name = "AuctioniteAuctions", module = "1" },
+   addons = { { name = "AuctioniteAuctions", module = "1" },
               { name = "AuctioniteDebug", module = "1", lod = true, loadOn = "Auctionite.Debug",
                 commands = "state, dump", debugCommands = "" } },
    cfg = { version = 1 },
@@ -223,10 +222,9 @@ assert(AH:GetItemKeySampleLink({ itemID = 9 }) == "sample:9", "the real API wher
 local ui = H.NewPeer("Cara", {
    files = {
       Auctionite = files.Auctionite,
-      AuctioniteFrame = H.WidgetFiles,
       AuctioniteAuctions = { "AuctioniteAuctions/Backend.lua", "AuctioniteAuctions/AH.lua" },
    },
-   addons = { { name = "AuctioniteFrame", module = "1" }, { name = "AuctioniteAuctions", module = "1" } },
+   addons = { { name = "AuctioniteAuctions", module = "1" } },
    cfg = { version = 1 },
 })
 local set = {}
@@ -234,7 +232,7 @@ ui.SetItemButtonTexture = function(_, texture) set.texture = texture end
 ui.SetItemButtonQuality = function(_, quality) set.quality = quality end
 ui.SetItemButtonCount = function(_, count) set.count = count end
 ui.C_AuctionHouse.GetItemKeyInfo = function() return { iconFileID = 7, quality = 3 } end
-local button = ui.Auctionite.Module.Frame.Widgets:Create("ItemButton", nil, {})
+local button = ui.Auctionite.Widgets:Create("ItemButton", nil, {})
 button.Reset = function() end
 button:SetItemKey({ itemID = 5 }, 2)
 assert(set.texture == 7 and set.quality == 3 and set.count == 2, "item button uses the globals every client has")
@@ -713,8 +711,7 @@ assert(linkKey("item:7") == "7" and linkKey("no link") == nil and linkKey(nil) =
 print("auctions tests passed")
 
 -- components of a module that is not loaded yet: Module.Component loads it; a bare name explains why it is unknown
-local lodAddons = { { name = "AuctioniteFrame", module = "1", lod = true },
-   { name = "AuctioniteAuctions", module = "1", lod = true }, debugAddon }
+local lodAddons = { { name = "AuctioniteAuctions", module = "1", lod = true }, debugAddon }
 local function LodPeer(peerName, cfg)
    local peer = H.NewPeer(peerName, { files = files, addons = lodAddons, cfg = cfg or { version = 1 } })
    assert(peer.Auctionite.Module.Auctions == nil, "Auctions not loaded before the Auction House opens")
@@ -725,7 +722,7 @@ local function LodPeer(peerName, cfg)
 end
 local early, earlySaid = LodPeer("Early")
 early.SlashCmdList.AUCTIONITE("enable Tabs")
-assert(earlySaid("unknown. Not loaded yet: Auctions, Debug, Frame. Use Module.Component, as in Auctions.Tabs"),
+assert(earlySaid("unknown. Not loaded yet: Auctions, Debug. Use Module.Component, as in Auctions.Tabs"),
    "a bare name names the unloaded modules")
 assert(early.Auctionite.Module.Auctions == nil, "a bare name loads nothing")
 early.SlashCmdList.AUCTIONITE("enable Auctions.Tabs")
@@ -753,14 +750,22 @@ local dbg, dbgSaid = LodPeer("Debugger")
 local dnite = dbg.Auctionite
 dnite:Debug("hidden")
 assert(not dbgSaid("hidden"), "debug messages hidden outside debug mode")
--- the gallery waits for AuctioniteFrame; /nite gallery runs on the change to debug mode on and loads it
+-- the gallery needs no module, since the widget toolkit is in the core; debug mode on opens it
 dbg.SlashCmdList.AUCTIONITE("load Debug")
 local gallery = dnite.Module.Debug.Gallery
-assert(gallery.waiting == "Frame" and not dnite.Module.Frame, "Gallery waits for Frame")
+assert(not gallery.waiting and not dnite.Module.Frame, "Gallery waits for no module")
 -- WARN: the frame mock cannot build the gallery's widgets, so Build returns a plain hidden frame.
+-- the mock cannot build the gallery, so its toolkit reference is checked where Build reads it
+local galleryW
+for i = 1, 50 do
+   local name, value = debug.getupvalue(gallery.Build, i)
+   if not name then break end
+   if name == "W" then galleryW = value end
+end
+assert(galleryW and galleryW == dnite.Widgets, "the gallery builds from nite.Widgets")
 function gallery:Build() local frame = dbg.CreateFrame("Frame") frame:Hide() return frame end
 dbg.SlashCmdList.AUCTIONITE("enable debug")
-assert(dnite.Module.Frame and gallery.isEnabled and gallery.window:IsShown(), "debug mode on opened the gallery")
+assert(gallery.isEnabled and gallery.window:IsShown(), "debug mode on opened the gallery")
 assert(dbgSaid("debug mode on") and dbg.AuctioniteCFG.Auctionite.Debug == true and dnite:IsDebug(), "debug mode on")
 dnite:Debug("shown")
 assert(dbgSaid("[Debug] shown"), "debug messages shown in debug mode")
@@ -781,7 +786,6 @@ local own = LodPeer("Own", { version = 1, Debug = { Overlay = { Enabled = true }
 own.SlashCmdList.AUCTIONITE("load Debug")
 own.FireEvent("AUCTION_HOUSE_SHOW")
 assert(own.Auctionite.Module.Debug.Overlay.isEnabled, "a component enabled on its own stays on at load")
-own.SlashCmdList.AUCTIONITE("load Frame")
 assert(not own.Auctionite.Module.Debug.Gallery.isEnabled, "the gallery is off outside debug mode")
 
 -- timers: always measured, recorded in Auctionite.Perf only in debug mode; /nite perf prints them and memory

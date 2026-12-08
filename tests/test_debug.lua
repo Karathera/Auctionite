@@ -6,18 +6,14 @@ dofile(ROOT .. "tests/harness.lua")
 -- means the mock and the facts disagree.
 local files = {
    Auctionite = H.CoreFiles,
-   AuctioniteFrame = H.FrameFiles,
-   AuctioniteAuctions = { "AuctioniteAuctions/Backend.lua", "AuctioniteAuctions/AH.lua",
-                          "AuctioniteAuctions/AuctionFrame.lua", "AuctioniteAuctions/Tabs.lua",
-                          "AuctioniteAuctions/ScanData.lua" },
+   AuctioniteAuctions = H.AuctionsFiles,
    AuctioniteSync = H.SyncFiles,
    AuctioniteDebug = { "AuctioniteDebug/Debug.lua", "AuctioniteDebug/Overlay.lua", "AuctioniteDebug/Gallery.lua",
                        "AuctioniteDebug/ClientFacts.lua", "AuctioniteDebug/SelfTest.lua" },
 }
 local addons = {
-   { name = "AuctioniteFrame", module = "1", lod = true, commands = "show" },
-   { name = "AuctioniteAuctions", module = "1", lod = true, deps = { "AuctioniteFrame" },
-     loadOn = "AUCTION_HOUSE_SHOW, Blizzard_AuctionHouseUI" },
+   { name = "AuctioniteAuctions", module = "1", lod = true, loadOn = "AUCTION_HOUSE_SHOW, Blizzard_AuctionHouseUI",
+     commands = "show" },
    { name = "AuctioniteSync", module = "1", lod = true, deps = { "AuctioniteAuctions" },
      loadOn = "AuctioniteAuctions" },
    { name = "AuctioniteDebug", module = "1", lod = true, loadOn = "Auctionite.Debug",
@@ -121,7 +117,7 @@ env.SlashCmdList.AUCTIONITE("selftest")
 assert(env.AuctioniteDebugDB.SelfTest.Failed == 0, "restored:\n" .. SelfTest.report)
 
 -- a check whose module is not loaded is skipped; facts for other clients are left out
-local lone = H.NewPeer("Bob", { files = files, addons = { addons[4] }, interacting = true, projectID = 2,
+local lone = H.NewPeer("Bob", { files = files, addons = { addons[3] }, interacting = true, projectID = 2,
                                 cfg = { version = 1, Auctionite = { Debug = true } } })
 H.Step(0)
 lone.SlashCmdList.AUCTIONITE("selftest")
@@ -129,9 +125,9 @@ saved = lone.AuctioniteDebugDB.SelfTest
 local text = table.concat(saved.Results, "\n")
 assert(saved.Client == "Vanilla" and saved.Failed == 0, "Classic Era client, no failures:\n" .. text)
 local skips = select(2, text:gsub("SKIP ", ""))
-assert(saved.Skipped == skips and skips == 4, "the skips are counted: " .. saved.Skipped)
+assert(saved.Skipped == skips and skips == 3, "the skips are counted: " .. saved.Skipped)
 assert(text:find("SKIP Packing ScanData: module Auctions not loaded", 1, true)
-   and text:find("SKIP Templates AuctioniteWindowTemplate: module Frame not loaded", 1, true), "skips say why")
+   and text:find("PASS Templates AuctioniteWindowTemplate", 1, true), "skips say why; core templates are checked")
 assert(not text:find("REPLICATE_ITEM_LIST_UPDATE", 1, true) and not text:find("C_AuctionHouse", 1, true),
    "Modern-only facts are left out")
 
@@ -142,7 +138,7 @@ env.SlashCmdList.AUCTIONITE("enable debug")
 assert(SelfTest.isEnabled and not SelfTest.window:IsShown(), "debug mode on again does not reopen an old report")
 
 -- outside debug mode the self-test stays off when its module is loaded by hand
-local hand = H.NewPeer("Cal", { files = files, addons = { addons[4] } })
+local hand = H.NewPeer("Cal", { files = files, addons = { addons[3] } })
 hand.SlashCmdList.AUCTIONITE("load Debug")
 assert(hand.Auctionite.Module.Debug and not hand.Auctionite.Module.Debug.SelfTest.isEnabled, "off by default")
 print("debug tests passed")

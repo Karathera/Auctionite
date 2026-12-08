@@ -6,7 +6,7 @@ Auctionite is an Auction House UI Addon suite for the Modern Auctioneer with int
 
 It hooks Blizzard's Auction House window, wraps the Auction House API, stores scan data and shares it with guild and group members. One codebase runs on every supported client.
 
-Status: in development (0.8.0). The Auction House tabs are empty containers, and scanning, price statistics and price normalization are not written yet.
+Status: in development (0.9.0). The Auction House tabs are empty containers, and scanning, price statistics and price normalization are not written yet.
 
 ## Contents
 
@@ -32,19 +32,20 @@ Status: in development (0.8.0). The Auction House tabs are empty containers, and
 
 ## Modules
 
-- **Auctionite** (core): loads the modules, runs `/auctionite` (alias `/nite`) and the settings. **Max frame time** (`/nite config Auctionite.MaxFrameTime`, or the settings page) caps the time per frame of work spread over frames: 0 is Auto (4 ms at 140 FPS and up, 6 ms below), 1 to 16 is a fixed number of milliseconds.
-- **AuctioniteAuctions:** Auction House API wrappers, scan data storage, and the overlay that replaces Blizzard's Buy, Sell and Auctions tabs with one Auctionite tab and its own Buy, Sell and Auctions sub-tabs over empty containers (shown in debug mode only until the tabs have content). `/nite config Auctions.AuctionFrame.SubTabsAtBottom true` moves the sub-tabs to the bottom; `/nite config Auctions.AuctionFrame.RememberTab false` opens the Auction House on Buy instead of the last sub-tab, which is otherwise saved in `LastTab`; `/nite config Auctions.AuctionFrame.MergeTabs false` keeps Blizzard's three tabs, each with its own empty container. Loads when the Auction House opens.
-- **AuctioniteFrame:** widget toolkit (scroll tables, tree groups, search boxes, dropdowns, money inputs) and the Auctionite window.
+- **Auctionite** (core): loads the modules, runs `/auctionite` (alias `/nite`) and the settings, and holds the widget toolkit (scroll tables, tree groups, search boxes, dropdowns, money inputs). **Max frame time** (`/nite config Auctionite.MaxFrameTime`, or the settings page) caps the time per frame of work spread over frames: 0 is Auto (4 ms at 140 FPS and up, 6 ms below), 1 to 16 is a fixed number of milliseconds.
+- **AuctioniteAuctions:** Auction House API wrappers, scan data storage, the Auctionite window, and the overlay that replaces Blizzard's Buy, Sell and Auctions tabs with one Auctionite tab and its own Buy, Sell and Auctions sub-tabs over empty containers (shown in debug mode only until the tabs have content). `/nite config Auctions.AuctionFrame.SubTabsAtBottom true` moves the sub-tabs to the bottom; `/nite config Auctions.AuctionFrame.RememberTab false` opens the Auction House on Buy instead of the last sub-tab, which is otherwise saved in `LastTab`; `/nite config Auctions.AuctionFrame.MergeTabs false` keeps Blizzard's three tabs, each with its own empty container. Loads when the Auction House opens.
 - **AuctioniteCharts:** braille chart widget sized from its parent container.
 - **AuctioniteSync:** peer-to-peer sync of scan data with guild and group members.
 - **AuctioniteBlocklist** (optional): cuts off Sync with players on the ignore list, with an optional purge of their data.
 - **AuctioniteDebug:** developer tools, loaded by debug mode: the in-game self-test, the overlay tools (container tints, `/nite state`, `/nite dump`) and the widget gallery.
 
-Modules without their own load trigger (AuctioniteFrame, AuctioniteCharts) load by the load policy setting: when the Auction House opens (default), at login, or only by hand.
+Modules without their own load trigger, such as AuctioniteCharts, load by the load policy setting: when the Auction House opens (default), at login, or only by hand.
 
 ## Installation
 
 Copy every `Auctionite*` folder into the client's `Interface/AddOns` folder, or build the zip (see Development) and extract it there.
+
+When updating from 0.8.0 or earlier, delete the `AuctioniteFrame` folder. Its widget toolkit is now part of the core and its window part of AuctioniteAuctions; left installed, it registers `/nite show` a second time.
 
 ### Supported clients
 
@@ -116,17 +117,14 @@ flowchart TD
         Legend ~~~ LegendPad
     end
     subgraph Main[" "]
-        Core{{"Auctionite core<br/>LoadAddOn, /nite, settings"}}:::core
+        Core{{"Auctionite core<br/>LoadAddOn, /nite, settings,<br/>widget toolkit"}}:::core
         CFG[("AuctioniteCFG")]:::data
 
         subgraph Charts["AuctioniteCharts"]
             Chart["Chart"]:::component
         end
-        subgraph Frame["AuctioniteFrame"]
-            Widgets["Widgets, Window"]:::component
-        end
         subgraph Auctions["AuctioniteAuctions"]
-            Overlay["AuctionFrame, Tabs"]:::component
+            Overlay["AuctionFrame, Tabs, Window"]:::component
             AH["AH"]:::component
             ScanData["ScanData"]:::component
         end
@@ -143,13 +141,12 @@ flowchart TD
         Core -->|"AUCTION_HOUSE_SHOW"| Auctions
         Core -->|"after AuctioniteAuctions"| Exchange
         Core -->|"PLAYER_LOGIN"| Players
-        Core -->|"dependency, load policy"| Frame
         Core -->|"load policy"| Charts
         Core -->|"Auctionite.Debug"| Debug
         Core --> CFG
         Exchange <-->|"scans"| ScanData
         Exchange -->|"IsBlocked"| Players
-        Exchange ~~~ Spacer ~~~ Widgets
+        Exchange ~~~ Spacer
         Spacer ~~~ Chart
         Spacer ~~~ Tools
         Spacer[" "]:::spacer
@@ -178,7 +175,6 @@ flowchart TD
     classDef component fill:#56B4E9,stroke:#000,color:#000
     classDef api fill:#E69F00,stroke:#000,color:#000
     classDef data fill:#009E73,stroke:#000,color:#000
-    style Frame fill:none
     style Charts fill:none
     style Auctions fill:none
     style Sync fill:none

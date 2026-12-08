@@ -42,14 +42,17 @@ function H.Bit(signed)
 end
 H.bit = H.Bit(true)
 
--- The core's Lua files in toc order; test_core.lua checks them against Auctionite.toc.
-H.CoreFiles = { "Auctionite/Core.lua", "Auctionite/Modules.lua", "Auctionite/Config.lua" }
--- AuctioniteFrame's widget toolkit files in toc order, and with the window: the module's Lua files in toc order.
-H.WidgetFiles = { "AuctioniteFrame/Widgets.lua", "AuctioniteFrame/Widgets/Display.lua", "AuctioniteFrame/Widgets/Buttons.lua",
-   "AuctioniteFrame/Widgets/Inputs.lua", "AuctioniteFrame/Widgets/Containers.lua", "AuctioniteFrame/Widgets/ScrollTable.lua",
-   "AuctioniteFrame/Widgets/TreeGroup.lua" }
-H.FrameFiles = { unpack(H.WidgetFiles) }
-H.FrameFiles[#H.FrameFiles + 1] = "AuctioniteFrame/Window.lua"
+-- The core's widget toolkit files in toc order.
+H.WidgetFiles = { "Auctionite/Widgets.lua", "Auctionite/Widgets/Display.lua", "Auctionite/Widgets/Buttons.lua",
+   "Auctionite/Widgets/Inputs.lua", "Auctionite/Widgets/Containers.lua", "Auctionite/Widgets/ScrollTable.lua",
+   "Auctionite/Widgets/TreeGroup.lua" }
+-- The core's Lua files in toc order, the toolkit included; test_core.lua checks them against Auctionite.toc.
+H.CoreFiles = { "Auctionite/Core.lua", "Auctionite/Modules.lua" }
+for _, path in ipairs(H.WidgetFiles) do H.CoreFiles[#H.CoreFiles + 1] = path end
+H.CoreFiles[#H.CoreFiles + 1] = "Auctionite/Config.lua"
+-- AuctioniteAuctions' Lua files in toc order.
+H.AuctionsFiles = { "AuctioniteAuctions/Backend.lua", "AuctioniteAuctions/AH.lua", "AuctioniteAuctions/AuctionFrame.lua",
+   "AuctioniteAuctions/Tabs.lua", "AuctioniteAuctions/ScanData.lua", "AuctioniteAuctions/Window.lua" }
 -- AuctioniteSync's Lua files in toc order.
 H.SyncFiles = { "AuctioniteSync/SHA256.lua", "AuctioniteSync/Protocol.lua", "AuctioniteSync/Exchange.lua",
    "AuctioniteSync/Exchange/Limits.lua", "AuctioniteSync/Exchange/Work.lua",
@@ -125,7 +128,7 @@ function H.NewPeer(name, opts)
    env.C_AddOns = {
       GetAddOnMetadata = function(n, f)
          local a = find(n)
-         if f == "Version" then return "0.8.0" end
+         if f == "Version" then return "0.9.0" end
          if not a then return nil end
          if f == "X-Auctionite-Module" then return a.module end
          if f == "X-Auctionite-LoadOn" then return a.loadOn end

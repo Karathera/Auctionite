@@ -1,5 +1,6 @@
 local nite = Auctionite
-local W = nite.Module.Frame.Widgets
+---@class Auctionite.Widgets
+local W = nite.Widgets
 
 ---------------------------------------------------------------------------
 -- Buttons
@@ -24,6 +25,15 @@ W:Register("CheckButton", function(parent, opts)
    return frame
 end)
 
+-- INFO: the toolkit holds no Auction House code; the module that owns the AH wrappers sets the resolver.
+---Sets the lookup SetItemKey uses. It returns ItemKeyInfo (iconFileID, quality, isPet, battlePetLink), or nil
+---until the client has the item data.
+---@param resolver fun(itemKey: ItemKey): table?
+function W:SetItemKeyResolver(resolver)
+   nite:Assert(type(resolver) == "function", "Widgets", "SetItemKeyResolver expects a function")
+   self.itemKeyResolver = resolver
+end
+
 -- WARN: ItemButton is a native frame type; SetItem(itemIDOrLink), SetItemLocation, Reset,
 -- WARN: the globals SetItemButtonTexture, SetItemButtonQuality and SetItemButtonCount exist on every client
 -- (on Retail they forward to ItemButtonMixin); classic clients have no mixin methods. Do not redefine them.
@@ -31,16 +41,15 @@ W:Register("ItemButton", function(parent, opts)
    local frame = CreateFrame("ItemButton", W:NextName("ItemButton"), parent, "AuctioniteItemButtonTemplate")
    if opts.size then frame:SetSize(opts.size, opts.size) end
 
-   -- WARN: the only widget method that needs the Auction House module. Auctionite.AH exists only after
-   -- AuctioniteAuctions has loaded, so it is resolved at call time, never captured at file load.
    ---@param itemKey ItemKey
    ---@param count number?
    function frame:SetItemKey(itemKey, count)
-      local AH = W:Assert(nite.Module.Auctions and nite.Module.Auctions.AH,
-         "SetItemKey needs AuctioniteAuctions (/nite load Auctions)")
+      local resolve = nite:Assert(W.itemKeyResolver, "Widgets",
+         "SetItemKey needs an item key resolver (Widgets:SetItemKeyResolver)")
+      ---@cast resolve -nil
       self:Reset()
       self.itemKey = itemKey
-      local info = AH:GetItemKeyInfo(itemKey)
+      local info = resolve(itemKey)
       if info then
          SetItemButtonTexture(self, info.iconFileID)
          SetItemButtonQuality(self, info.quality, info.isPet and info.battlePetLink or itemKey.itemID)

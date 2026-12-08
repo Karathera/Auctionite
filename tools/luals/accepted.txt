@@ -22,7 +22,7 @@ AuctioniteAuctions/ScanData.lua	param-type-mismatch	if ScanData.IsNewer(view[ite
 AuctioniteBlocklist/Players.lua	need-check-nil	removed = removed + scanData:DropScanner(scanner)
 AuctioniteDebug/Overlay.lua	need-check-nil	local record = dump.Record
 AuctioniteDebug/Overlay.lua	need-check-nil	perf.ReadMs = dump.ReadTimer:Stop()
-AuctioniteFrame/Widgets.lua	param-type-mismatch	for _, handler in ipairs(list) do nite.SafeCall(handler, self, ...) end
+Auctionite/Widgets.lua	param-type-mismatch	for _, handler in ipairs(list) do nite.SafeCall(handler, self, ...) end
 AuctioniteSync/Exchange/Handlers.lua	need-check-nil	if alone then self.rejected[peer] = true end
 AuctioniteSync/Exchange/Handlers.lua	need-check-nil	self.blockedLogged[peer] = true
 AuctioniteSync/Exchange/Handlers.lua	param-type-mismatch	if self:IsBlocked(peer) then

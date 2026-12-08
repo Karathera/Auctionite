@@ -1,6 +1,7 @@
 local nite = Auctionite
 local Util = nite.Util
-local W = nite.Module.Frame.Widgets
+---@class Auctionite.Widgets
+local W = nite.Widgets
 
 ---------------------------------------------------------------------------
 -- Virtualized lists: shared scroll-list builder, ScrollTable, TreeGroup

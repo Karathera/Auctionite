@@ -4,14 +4,12 @@ ROOT = (arg[0]:match("^(.-)tests/[^/]*$") or "")
 dofile(ROOT .. "tests/harness.lua")
 local files = {
    Auctionite = H.CoreFiles,
-   AuctioniteFrame = H.FrameFiles,
-   AuctioniteAuctions = { "AuctioniteAuctions/Backend.lua", "AuctioniteAuctions/AH.lua", "AuctioniteAuctions/AuctionFrame.lua",
-                          "AuctioniteAuctions/Tabs.lua", "AuctioniteAuctions/ScanData.lua" },
+   AuctioniteAuctions = H.AuctionsFiles,
    AuctioniteSync = H.SyncFiles,
 }
 local addons = {
-   { name = "AuctioniteFrame", module = "1", lod = true, commands = "show" },
-   { name = "AuctioniteAuctions", module = "1", lod = true, deps = { "AuctioniteFrame" }, loadOn = "AUCTION_HOUSE_SHOW, Blizzard_AuctionHouseUI" },
+   { name = "AuctioniteAuctions", module = "1", lod = true, loadOn = "AUCTION_HOUSE_SHOW, Blizzard_AuctionHouseUI",
+     commands = "show" },
    { name = "AuctioniteSync", module = "1", lod = true, deps = { "AuctioniteAuctions" }, loadOn = "AuctioniteAuctions", commands = "sync" },
 }
 local house = "Realm-Shared"

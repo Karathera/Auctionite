@@ -1,5 +1,5 @@
 local nite = Auctionite
-local W = nite.Module.Frame.Widgets
+local W = nite.Widgets
 
 W:Register("TreeGroup", function(parent, opts)
    local frame = CreateFrame("Frame", W:NextName("TreeGroup"), parent)

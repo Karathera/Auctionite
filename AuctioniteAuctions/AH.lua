@@ -67,6 +67,7 @@ function AH:OnInitialize()
    local open = interaction and Enum.PlayerInteractionType
       and interaction.IsInteractingWithNpcOfType(Enum.PlayerInteractionType.Auctioneer) or false
    self:SetState("IsOpen", open and true or false)
+   nite.Widgets:SetItemKeyResolver(function(itemKey) return self:GetItemKeyInfo(itemKey) end)
    if open then self:SetState("House", self:DetectHouse()) end
    nite:RegisterEvent("AUCTION_HOUSE_SHOW", function()
       self:SetState("House", self:DetectHouse())

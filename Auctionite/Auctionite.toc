@@ -5,11 +5,19 @@
 ## Author: Karathera
 ## X-Website: https://github.com/Karathera/Auctionite
 ## X-License: MIT
-## Version: 0.8.0
+## Version: 0.9.0
 ## SavedVariables: AuctioniteCFG
 ## IconTexture: Interface\AddOns\Auctionite\Icon
 
 Core.lua
 Modules.lua
+Frames\Templates.xml
+Widgets.lua
+Widgets\Display.lua
+Widgets\Buttons.lua
+Widgets\Inputs.lua
+Widgets\Containers.lua
+Widgets\ScrollTable.lua
+Widgets\TreeGroup.lua
 Frames\ConfigPanel.xml
 Config.lua

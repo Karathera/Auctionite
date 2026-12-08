@@ -81,7 +81,7 @@ ns.ClientFacts = {
       { "UICheckButtonTemplate", "CheckButton", { "Text" } },
       { "AuctioniteConfigPanelTemplate", "Frame", { "Title", "Version", "LogLevelLabel", "LoadPolicyLabel",
          "ShowLoginMessage", "ShowLoginMessage.Text", "LogLevelDropdown", "LoadPolicyDropdown", "ResetButton" } },
-      { "AuctioniteWindowTemplate", "Frame", { "TitleText", "Content" }, module = "Frame" },
+      { "AuctioniteWindowTemplate", "Frame", { "TitleText", "Content" } },
       { "AuctioniteAuctionFrameTemplate", "Frame", { "BuyTab", "SellTab", "AuctionsTab", "MergedTab",
          "BuyTab.DebugBackground", "SellTab.DebugBackground", "AuctionsTab.DebugBackground",
          "MergedTab.DebugBackground" }, module = "Auctions" },

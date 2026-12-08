@@ -2,22 +2,16 @@ local nite = Auctionite
 local Util = nite.Util
 local Debug = nite.Module.Debug
 
--- WARN: AuctioniteFrame may load after this module; Widgets is resolved in OnInitialize.
-local W ---@type Auctionite.Widgets
+local W = nite.Widgets
 
 ---@class Auctionite.Gallery : Auctionite.Component
 ---@field window Auctionite.Widget?
 ---@field tree Auctionite.Widget? the category TreeGroup
 local Gallery = Debug:NewComponent("Gallery", {
-   deps = { "Frame.Widgets" },
    toggleable = true,
    enabledByDefault = false,
    description = "/nite gallery opens a window that shows every widget",
 })
-
-function Gallery:OnInitialize()
-   W = nite.Module.Frame.Widgets
-end
 
 local PLACEHOLDER_NODES = { { key = "none", text = "Open the Auction House once to load categories" } }
 

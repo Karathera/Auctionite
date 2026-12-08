@@ -300,7 +300,7 @@ end
 ---@param side string top or bottom
 ---@return Auctionite.Widget # the TabGroup
 function AuctionFrame:CreateSubTabs(side)
-   local W = nite.Module.Frame.Widgets
+   local W = nite.Widgets
    local group = W:Create("TabGroup", self.merged, { side = side, height = SUB_TAB_HEIGHT, tabs = SubTabDefs() })
    local edge = side == "top" and "TOP" or "BOTTOM"
    group:SetPoint(edge .. "LEFT", self.merged, edge .. "LEFT")
