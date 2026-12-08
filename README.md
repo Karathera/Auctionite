@@ -162,11 +162,13 @@ flowchart TD
         end
         DB[("AuctioniteDB")]:::data
         DebugDB[("AuctioniteDebugDB")]:::data
+        SyncDB[("AuctioniteSyncDB")]:::data
 
         Overlay -->|"hooks"| AHF
         AH -->|"call"| CAH
         ScanData --> DB
         Exchange -->|"Send"| Chat
+        Exchange --> SyncDB
         Players --> Ignore
         Tools --> DebugDB
     end
