@@ -160,6 +160,15 @@ Ignored(function(s) s.Requests["Alice-Realm~" .. t1].Peers = nil end, "unreadabl
    "a save with a broken request is ignored")
 Ignored(function(s) s.Heard = "x" end, "unreadable", "a save with broken heard scans is ignored")
 Ignored(function(s) s.Holders[bobKey]["Bob-Realm"] = 3 end, "unreadable", "a save with a broken holder is ignored")
+for field, value in pairs({ Scanner = 5, Time = "x", Counts = 1, Hashes = 1 }) do
+   Ignored(function(s) s.Heard[bobKey][field] = value end, "unreadable", "a save with a heard scan's bad " .. field
+      .. " is ignored")
+end
+for field, value in pairs({ Channel = 5, Counts = 1 }) do
+   Ignored(function(s) s.Holders[bobKey]["Bob-Realm"][field] = value end, "unreadable",
+      "a save with a holder's bad " .. field .. " is ignored")
+end
+Ignored(function(s) s.Wants[wantKey].Holder = 5 end, "unreadable", "a save with an ask's bad holder is ignored")
 Ignored(function(s) s.Hashes[t1 .. "~2~100"] = 3 end, "unreadable", "a save with a broken hash is ignored")
 local empty = Alice({ db = A.AuctioniteDB, cfg = A.AuctioniteCFG })
 assert(Logged(empty, "^<RESTORED> ") == 0 and Logged(empty, "^<DROPPED> %-, saved work") == 0,
