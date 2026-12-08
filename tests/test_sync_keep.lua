@@ -82,12 +82,18 @@ exA.requests["Alice-Realm~" .. t1] = { Scanner = "Alice-Realm", Local = true, Ti
    Peers = { ["Cara-Realm"] = true }, Channel = "GUILD" }
 exA.incoming[wantKey] = { Points = {}, N = 0, Count = 50, Peers = { ["Bob-Realm"] = true }, Since = H.clock }
 local keys = { exA.data[1].Key, exA.data[2].Key }
+local oldKey = "Old-Realm~" .. (sc - 30 * 86400)
+exA.heard[oldKey] = { Scanner = "Old-Realm", Time = sc - 30 * 86400, Counts = { [2] = 5 }, Hashes = { [2] = "old" } }
+exA.holders[oldKey] = { ["Old-Realm"] = { Channel = "GUILD", Counts = { [2] = 5 } } }
+exA.holders["Cy-Realm~" .. t2] = { ["Cy-Realm"] = { Channel = "GUILD", Counts = { [2] = 9 } } }
 
 A.FireEvent("PLAYER_LOGOUT")
 local save = A.AuctioniteSyncDB
 assert(type(save) == "table" and save.Player == "Alice-Realm" and save.House == house
    and save.Version == A.Auctionite.Version and save.Saved == Now(), "the save names the player, house and version")
 assert(save.Incoming == nil and save.incoming == nil, "half-received copies are not saved")
+assert(save.Heard[oldKey] == nil and save.Holders[oldKey] == nil and save.Heard[bobKey] and save.Holders[bobKey]
+   and save.Holders["Cy-Realm~" .. t2], "heard scans and holders outside the window are not saved")
 assert(Logged(A, "^<SAVED> 2 transfers, 1 scans heard 1 asks 1 requests 2 own hashes, %-$") == 1,
    "saving is logged with what was kept")
 local saved = Copy(save)
@@ -148,6 +154,13 @@ Ignored(function(s) s.Player = "Bob-Realm" end, "from Bob%-Realm", "a save of an
 Ignored(function(s) s.House = "Realm-Horde" end, "from house Realm%-Horde", "a save of another house is ignored")
 Ignored(function(s) s.Version = "99.0.0" end, "from version 99%.0%.0", "a save of another version is ignored")
 Ignored(function(s) s.Saved = nil end, "saved %?", "a save without a time is ignored")
+Ignored(function(s) s.Wants[wantKey].Age = nil end, "unreadable", "a save with an ask without an age is ignored")
+Ignored(function(s) s.Transfers[2].Class = nil end, "unreadable", "a save with a broken transfer is ignored")
+Ignored(function(s) s.Requests["Alice-Realm~" .. t1].Peers = nil end, "unreadable",
+   "a save with a broken request is ignored")
+Ignored(function(s) s.Heard = "x" end, "unreadable", "a save with broken heard scans is ignored")
+Ignored(function(s) s.Holders[bobKey]["Bob-Realm"] = 3 end, "unreadable", "a save with a broken holder is ignored")
+Ignored(function(s) s.Hashes[t1 .. "~2~100"] = 3 end, "unreadable", "a save with a broken hash is ignored")
 local empty = Alice({ db = A.AuctioniteDB, cfg = A.AuctioniteCFG })
 assert(Logged(empty, "^<RESTORED> ") == 0 and Logged(empty, "^<DROPPED> %-, saved work") == 0,
    "no save, nothing logged")

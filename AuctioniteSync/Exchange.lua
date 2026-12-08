@@ -291,7 +291,13 @@ end
 --- transfers and own hashes in the window. Half-received copies are not kept; they are asked for again.
 function Exchange:PLAYER_LOGOUT()
    local now, from = Now(), self:WindowStart()
-   local wants, transfers, hashes = {}, {}, {}
+   local heard, holders, wants, transfers, hashes = {}, {}, {}, {}, {}
+   for scanKey, scan in pairs(self.heard) do
+      if scan.Time >= from then heard[scanKey] = scan end
+   end
+   for scanKey, peers in pairs(self.holders) do
+      if tonumber(scanKey:match("~(%d+)$")) >= from then holders[scanKey] = peers end
+   end
    for classKey, want in pairs(self.wants) do
       wants[classKey] = { Holder = want.Holder, Age = now - want.Since }
    end
@@ -303,7 +309,7 @@ function Exchange:PLAYER_LOGOUT()
       if tonumber(key:match("^(%d+)~")) >= from then hashes[key] = hash end
    end
    local save = { Player = self.playerName, House = self.houseKey, Version = nite.Version, Saved = GetServerTime(),
-      Heard = self.heard, Holders = self.holders, Wants = wants, Requests = self.requests, Transfers = transfers,
+      Heard = heard, Holders = holders, Wants = wants, Requests = self.requests, Transfers = transfers,
       Hashes = hashes }
    _G[SAVE] = save
    local progress, source = KeptSummary(save)
@@ -323,6 +329,58 @@ function Exchange:WhyNotRestored(save)
    if save.Version ~= nite.Version then return "from version " .. tostring(save.Version) end
 end
 
+---@param ok any
+local function Check(ok)
+   if not ok then error("unreadable") end
+end
+
+---@param value any
+---@return boolean
+local function IsTable(value)
+   return type(value) == "table"
+end
+
+-- WARN: raises an error on a malformed entry, so RestoreState drops a broken save whole.
+---@param save table
+---@param now number GetTime
+---@param away integer seconds between the save and now
+---@return table # Heard, Holders, Wants (with Since), Hashes, Transfers, Requests
+local function ReadSave(save, now, away)
+   local parts = { Heard = {}, Holders = {}, Wants = {}, Hashes = {}, Transfers = {}, Requests = {} }
+   for key, scan in pairs(save.Heard or {}) do
+      Check(IsTable(scan) and type(scan.Scanner) == "string" and type(scan.Time) == "number" and IsTable(scan.Counts)
+         and IsTable(scan.Hashes))
+      parts.Heard[key] = scan
+   end
+   for key, peers in pairs(save.Holders or {}) do
+      Check(IsTable(peers))
+      for _, holder in pairs(peers) do
+         Check(IsTable(holder) and type(holder.Channel) == "string" and IsTable(holder.Counts))
+      end
+      parts.Holders[key] = peers
+   end
+   for key, want in pairs(save.Wants or {}) do
+      Check(IsTable(want) and type(want.Holder) == "string" and type(want.Age) == "number")
+      parts.Wants[key] = { Holder = want.Holder, Since = now - want.Age - away }
+   end
+   for key, hash in pairs(save.Hashes or {}) do
+      Check(type(hash) == "string")
+      parts.Hashes[key] = hash
+   end
+   for i, job in ipairs(save.Transfers or {}) do
+      Check(IsTable(job) and type(job.Scanner) == "string" and type(job.Time) == "number"
+         and type(job.Class) == "number" and type(job.Channel) == "string"
+         and (job.Target == nil or type(job.Target) == "string"))
+      parts.Transfers[i] = job
+   end
+   for key, request in pairs(save.Requests or {}) do
+      Check(IsTable(request) and type(request.Scanner) == "string" and type(request.Time) == "number"
+         and IsTable(request.Classes) and IsTable(request.Peers) and type(request.Channel) == "string")
+      parts.Requests[key] = request
+   end
+   return parts
+end
+
 --- Takes back the work saved at the last logout when it is this player's, house's and version's and under 15
 --- minutes old. The save is cleared either way.
 function Exchange:RestoreState()
@@ -331,19 +389,18 @@ function Exchange:RestoreState()
    if save == nil then return end
    local why = self:WhyNotRestored(save)
    if why then return LogEvent("DROPPED", nil, "saved work", nil, why) end
-   local now, away = Now(), GetServerTime() - save.Saved
-   for key, heard in pairs(save.Heard or {}) do self.heard[key] = heard end
-   for key, holders in pairs(save.Holders or {}) do self.holders[key] = holders end
-   for key, want in pairs(save.Wants or {}) do
-      self.wants[key] = { Holder = want.Holder, Since = now - want.Age - away }
+   local away = GetServerTime() - save.Saved
+   local ok, parts = pcall(ReadSave, save, Now(), away)
+   if not ok then return LogEvent("DROPPED", nil, "saved work", nil, "unreadable") end
+   for _, name in ipairs({ "Heard", "Holders", "Wants", "Hashes", "Requests" }) do
+      local live = self[name:lower()]
+      for key, value in pairs(parts[name]) do live[key] = value end
    end
-   for key, hash in pairs(save.Hashes or {}) do self.hashes[key] = hash end
-   local progress, source = KeptSummary(save)
+   local progress, source = KeptSummary(parts)
    LogEvent("RESTORED", progress, source, nil, ("saved %d s ago"):format(away))
-   for _, job in ipairs(save.Transfers or {}) do
+   for _, job in ipairs(parts.Transfers) do
       self:EnqueueScan(job.Scanner, job.Local, job.Time, job.Class, job.Channel, job.Target)
    end
-   for key, request in pairs(save.Requests or {}) do self.requests[key] = request end
    if next(self.requests) then self:SendRequested() end
 end
 
