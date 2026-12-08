@@ -138,6 +138,11 @@ local function Ignored(change, reason, message)
 end
 local now = Now()
 Ignored(function(s) s.Saved = now - 960 end, "saved 960 s ago", "a save 16 minutes old is ignored")
+Ignored(function(s) s.Saved = now - 900 end, "saved 900 s ago", "a save 15 minutes old is ignored")
+local fresh = Copy(saved)
+fresh.Saved = now
+local A3 = Alice({ db = A.AuctioniteDB, cfg = A.AuctioniteCFG, syncDB = fresh })
+assert(Logged(A3, "^<RESTORED> .- saved 0 s ago$") == 1 and EX(A3).heard[bobKey], "a save of this second is restored")
 Ignored(function(s) s.Saved = now + 60 end, "saved in the future", "a save from the future is ignored")
 Ignored(function(s) s.Player = "Bob-Realm" end, "from Bob%-Realm", "a save of another player is ignored")
 Ignored(function(s) s.House = "Realm-Horde" end, "from house Realm%-Horde", "a save of another house is ignored")
