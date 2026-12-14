@@ -17,7 +17,7 @@ trap 'rm -f "$symbols"' EXIT
 
 {
     # C_AuctionHouse is reached through AH.lua's call("Name", ...), so namespaced grep would miss it.
-    grep -ohE 'call\("[A-Za-z]+"' AuctioniteAuctions/AH.lua | sed -E 's/call\("(.*)"/C_AuctionHouse.\1/'
+    grep -ohE 'call\("[A-Za-z]+"' AuctioniteData/AH.lua | sed -E 's/call\("(.*)"/C_AuctionHouse.\1/'
     grep -ohE '\bC_[A-Za-z]+\.[A-Za-z_]+' "${LUA[@]}"
     grep -ohE '\bEnum\.[A-Za-z]+(\.[A-Za-z]+)?' "${LUA[@]}"
     # WARN: ALL_CAPS strings include anchor points and colours; only names that look like events are kept.
