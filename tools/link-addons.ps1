@@ -5,7 +5,8 @@
 # Usage: tools\link-addons.ps1 add|remove|status
 #   add     create missing links, replace links that point elsewhere, skip links that are already right
 #   remove  delete links that point into this repo; anything else is left alone
-#   status  show each link per WoW version, read-only
+#   status  show each link per WoW version, and every Auctionite* entry this repo has no addon for (a removed
+#           module, a link into an old copy) as stale; read-only
 #
 # If scripts are blocked: powershell -ExecutionPolicy Bypass -File tools\link-addons.ps1 status
 
@@ -92,6 +93,15 @@ function Remove-Link([string]$link) {
     [System.IO.Directory]::Delete($link, $false)
 }
 
+# Auctionite* entries in an AddOns folder that this repo has no addon for. -like and -notcontains ignore case,
+# as WoW does with addon names.
+function Get-Stale([string]$target) {
+    if (-not (Test-Path -LiteralPath $target -PathType Container)) { return }
+    $known = @(Get-Addons | ForEach-Object { $_.Name })
+    Get-ChildItem -LiteralPath $target -Force |
+        Where-Object { $_.Name -like "Auctionite*" -and $known -notcontains $_.Name }
+}
+
 function Invoke-Add([string]$wow) {
     foreach ($version in Get-Versions $wow) {
         $target = Get-AddonsDir $version.FullName
@@ -150,6 +160,13 @@ function Invoke-Status([string]$wow) {
                 Write-Output "  real       $($source.Name) (not a link)"
             } else {
                 Write-Output "  missing    $($source.Name)"
+            }
+        }
+        foreach ($entry in Get-Stale $target) {
+            if ($entry.LinkType) {
+                Write-Output "  stale      $($entry.Name) -> $(Get-LinkTarget $entry) (no such addon in this repo)"
+            } else {
+                Write-Output "  stale      $($entry.Name) (not a link; no such addon in this repo)"
             }
         }
     }

@@ -215,7 +215,7 @@ Other tools in `tools/`:
 - `coverage.py`: line coverage of the addon code by the tests, and the functions no test runs; `--lines PATH` lists the lines of one file no test runs. Needs luacov: `luarocks --lua-version 5.1 --local install luacov`.
 - `check-luals.sh`: runs lua-language-server over every addon file and fails on a warning not in `tools/luals/accepted.txt`.
 - `build-zip.sh`: builds `archive/Auctionite-<version>-<commit>.zip` with every addon folder; `archive/` is not in the repository.
-- `link-addons.sh add|remove|status`: links the addon folders into each installed client (`link-addons.ps1` on Windows).
+- `link-addons.sh add|remove|status`: links the addon folders into each installed client (`link-addons.ps1` on Windows); `status` also lists `Auctionite*` entries this repo has no addon for, such as a link to a removed module.
 - `bump-version.sh`: sets the version in every toc (`bump-version.ps1` on Windows).
 - `build-icon.sh`: renders the icons from `images/` (needs rsvg-convert and ImageMagick 7).
 - `check-dumps.sh`, `extract-dumps.sh`: check the code against Blizzard's interface code dumps, which are not in the repository.
