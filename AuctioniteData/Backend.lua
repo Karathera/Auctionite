@@ -6,13 +6,13 @@ local Enums = {
 }
 nite:AddEnums(Enums)
 
----@class Auctionite.AuctionsModule : Auctionite.Module
+---@class Auctionite.DataModule : Auctionite.Module
 ---@field Backend integer Enums.Backend, set once when the module loads
 ---@field ModernAPI table? C_AuctionHouse on the Modern backend, nil on Legacy
-local Auctions = nite:RegisterModule(addonName, {
-   description = "Auction House: API wrappers, AuctionFrame overlay, tab containers, scan data",
+local Data = nite:RegisterModule(addonName, {
+   description = "Auction House API wrappers and scan data",
 })
----@cast Auctions Auctionite.AuctionsModule
+---@cast Data Auctionite.DataModule
 
 -- WARN: the backend follows the game type, not the presence of C_AuctionHouse: Classic Era and TBC Anniversary
 -- use the legacy AuctionFrame API whatever part of C_AuctionHouse they carry. Only an unknown game type falls
@@ -36,11 +36,11 @@ local function DetectBackend()
    return Enums.Backend.Modern
 end
 
-Auctions.Backend = DetectBackend()
-Auctions.ModernAPI = Auctions.Backend == Enums.Backend.Modern and C_AuctionHouse or nil
+Data.Backend = DetectBackend()
+Data.ModernAPI = Data.Backend == Enums.Backend.Modern and C_AuctionHouse or nil
 
 ---@param backend integer Enums.Backend
 ---@return boolean
-function Auctions:IsBackend(backend)
+function Data:IsBackend(backend)
    return self.Backend == backend
 end

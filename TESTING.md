@@ -16,7 +16,7 @@ After updating from 0.8.0 or earlier, delete `Interface/AddOns/AuctioniteFrame`.
 
    Prints the project ID, the client (`Mainline` for Retail, `Forever`, `Mists`, `TBC`, `Vanilla`) and the Auctionite version.
 
-AuctioniteAuctions and AuctioniteSync load when the Auction House opens. Lines that use them need the Auction House opened once this session, or `/nite load Auctions` first.
+AuctioniteAuctions loads when the Auction House opens. AuctioniteSync and AuctioniteData, which it depends on, load at login. Lines that use AuctioniteAuctions need the Auction House opened once this session, or `/nite load Auctions` first.
 
 ## Reporting a problem
 
@@ -32,7 +32,7 @@ A useful report holds:
 
 `/nite selftest` (debug mode) checks the client against what the automated tests assume: functions and their return types, enum values, frame templates and events, plus packing and hashing in memory. It writes no scan data.
 
-1. Open the Auction House once, so AuctioniteAuctions and AuctioniteSync are loaded; checks that need them are skipped otherwise.
+1. Open the Auction House once, so AuctioniteAuctions is loaded; checks that need it are skipped otherwise. AuctioniteSync and AuctioniteData load at login.
 2. `/nite selftest`. Chat prints the totals and one line per failure; a window shows every result.
 3. For a report, click the text in the window, then Ctrl+A and Ctrl+C (Cmd on a Mac), and paste it. The results are also saved in `AuctioniteDebugDB.SelfTest` at `/reload` or logout.
 
@@ -67,7 +67,7 @@ One section per row of the README's Testing table. Each lists the steps and what
 2. Open the Auction House, then:
 
    ```
-   /run local n=Auctionite print(n:GetEnumKey(n.Enums.Backend,n.Module.Auctions.Backend))
+   /run local n=Auctionite print(n:GetEnumKey(n.Enums.Backend,n.Module.Data.Backend))
    ```
 
 Pass: the client matches the game client; the backend is `Modern` on Retail, WoW Forever and MoP Classic, `Legacy` on TBC Anniversary and Classic Era.
@@ -77,7 +77,7 @@ Pass: the client matches the game client; the backend is `Modern` on Retail, WoW
 Open the Auction House, then:
 
 ```
-/run local A=Auctionite.Module.Auctions.AH print(A:GetHouseKey(),A:GetHomeHouseKey(),A:GetCommodityHouseKey(),UnitFactionGroup("player"))
+/run local A=Auctionite.Module.Data.AH print(A:GetHouseKey(),A:GetHomeHouseKey(),A:GetCommodityHouseKey(),UnitFactionGroup("player"))
 ```
 
 Pass: the house keys read as `Realm-House` (`Realm-Shared` where factions share one house, `Realm-Alliance` or `Realm-Horde` where they do not, `Realm-Neutral` at a neutral auctioneer). The commodity key reads as `US-Commodity` on clients with a region commodity house, `nil` elsewhere.
@@ -87,7 +87,7 @@ Pass: the house keys read as `Realm-House` (`Realm-Shared` where factions share 
 Put an item in the first slot of the backpack, open the Auction House, then:
 
 ```
-/run local A=Auctionite.Module.Auctions.AH local l=C_Container.GetContainerItemLink(0,1) local k=A.ItemKeyFromLink(l) print(l,A.ItemKeyToString(k),A:IsCommodity(k))
+/run local A=Auctionite.Module.Data.AH local l=C_Container.GetContainerItemLink(0,1) local k=A.ItemKeyFromLink(l) print(l,A.ItemKeyToString(k),A:IsCommodity(k))
 ```
 
 Pass: the item link, its item key as text, and `true` for a commodity (ore, herbs, cloth) or `false` for gear. `nil` in the last place means the client has no data for the item yet; running the line again fixes it.
@@ -142,7 +142,7 @@ Needs a second player with Auctionite in the same guild or group.
 2. Both players run `/nite sync now`.
 3. `/nite sync` again on both. Pass: `sent` and `received` counts go up. In debug mode, chat shows one `Auctionite Sync: [Debug] <STATUS> progress, source, checksum` line per step, the status colored: green done, yellow waiting or in progress, red failed or refused, white information.
 4. In debug mode, start an own-scan hash (`/nite sync now` with a large own scan) and enter combat. Pass: one `<PAUSED> N jobs, work queue, - - in combat` line, no `Sync.Exchange.WorkFrame` count added in `/nite perf` during combat, then `<RESUMED> N jobs, work queue, -` after combat.
-5. In debug mode, while scan transfers are still queued (`/nite sync` shows `scan transfers` above 0), `/reload`, then open the Auction House within 15 minutes; AuctioniteSync loads with it. Pass: one `<RESTORED> N transfers, ... - saved N s ago` line, then `<SENT>` lines for those transfers. Restart the client once after installing a version that adds a saved variable, so the client reads it.
+5. In debug mode, while scan transfers are still queued (`/nite sync` shows `scan transfers` above 0), `/reload`; AuctioniteSync loads at login and takes back work saved under 15 minutes ago. Pass: one `<RESTORED> N transfers, ... - saved N s ago` line, then `<SENT>` lines for those transfers. Restart the client once after installing a version that adds a saved variable, so the client reads it.
 
 ## Writing /run lines
 

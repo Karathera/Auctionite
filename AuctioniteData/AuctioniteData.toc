@@ -1,0 +1,21 @@
+## Interface: 11509, 16001, 20506, 50500, 120107
+# INFO: 40402 (Cata Classic) was removed from the Interface line with Cata support; add it back to restore it.
+## Title: Auctionite |cff0F0C11[Data]|r
+## Notes: Auctionite module: Auction House API wrappers and scan data.
+## Author: Karathera
+## X-Website: https://github.com/Karathera/Auctionite
+## X-License: MIT
+## Version: 0.10.0
+## Dependencies: Auctionite
+## LoadOnDemand: 1
+## X-Auctionite-Module: 1
+## SavedVariables: AuctioniteDB
+# ## X-Auctionite-LoadOn:
+# ## X-Auctionite-Commands:
+# ## X-Auctionite-DebugCommands:
+## X-Auctionite-Messages: ScanDataUpdated
+## IconTexture: Interface\AddOns\AuctioniteData\Icon
+
+Backend.lua
+AH.lua
+ScanData.lua

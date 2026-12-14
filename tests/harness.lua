@@ -50,9 +50,12 @@ H.WidgetFiles = { "Auctionite/Widgets.lua", "Auctionite/Widgets/Display.lua", "A
 H.CoreFiles = { "Auctionite/Core.lua", "Auctionite/Modules.lua" }
 for _, path in ipairs(H.WidgetFiles) do H.CoreFiles[#H.CoreFiles + 1] = path end
 H.CoreFiles[#H.CoreFiles + 1] = "Auctionite/Config.lua"
+-- AuctioniteData's Lua files in toc order.
+H.DataFiles = { "AuctioniteData/Backend.lua", "AuctioniteData/AH.lua", "AuctioniteData/ScanData.lua" }
 -- AuctioniteAuctions' Lua files in toc order.
-H.AuctionsFiles = { "AuctioniteAuctions/Backend.lua", "AuctioniteAuctions/AH.lua", "AuctioniteAuctions/AuctionFrame.lua",
-   "AuctioniteAuctions/Tabs.lua", "AuctioniteAuctions/ScanData.lua", "AuctioniteAuctions/Window.lua" }
+H.AuctionsFiles = {
+   "AuctioniteAuctions/AuctionFrame.lua", "AuctioniteAuctions/Tabs.lua", "AuctioniteAuctions/Window.lua",
+}
 -- AuctioniteSync's Lua files in toc order.
 H.SyncFiles = { "AuctioniteSync/SHA256.lua", "AuctioniteSync/Protocol.lua", "AuctioniteSync/Exchange.lua",
    "AuctioniteSync/Exchange/Limits.lua", "AuctioniteSync/Exchange/Work.lua",
@@ -128,7 +131,7 @@ function H.NewPeer(name, opts)
    env.C_AddOns = {
       GetAddOnMetadata = function(n, f)
          local a = find(n)
-         if f == "Version" then return "0.9.0" end
+         if f == "Version" then return "0.10.0" end
          if not a then return nil end
          if f == "X-Auctionite-Module" then return a.module end
          if f == "X-Auctionite-LoadOn" then return a.loadOn end
@@ -245,7 +248,7 @@ function H.NewPeer(name, opts)
       end,
    }
    env.Enum = { SendAddonMessageResult = { Success = 0, AddonMessageThrottle = 3, ChannelThrottle = 8 } }
-   -- opts.interacting: the Auction House is already open when AuctioniteAuctions loads
+   -- opts.interacting: the Auction House is already open when AuctioniteData loads
    if opts.interacting then
       env.Enum.PlayerInteractionType = { Auctioneer = 21 }
       env.C_PlayerInteractionManager = { IsInteractingWithNpcOfType = function() return true end }

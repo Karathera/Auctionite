@@ -4,8 +4,8 @@ dofile(ROOT .. "tests/harness.lua")
 
 local files = {
    Auctionite = H.CoreFiles,
-   AuctioniteAuctions = { "AuctioniteAuctions/Backend.lua", "AuctioniteAuctions/AH.lua",
-                          "AuctioniteAuctions/AuctionFrame.lua", "AuctioniteAuctions/Tabs.lua" },
+   AuctioniteData = { "AuctioniteData/Backend.lua", "AuctioniteData/AH.lua" },
+   AuctioniteAuctions = { "AuctioniteAuctions/AuctionFrame.lua", "AuctioniteAuctions/Tabs.lua" },
    AuctioniteDebug = { "AuctioniteDebug/Debug.lua", "AuctioniteDebug/Overlay.lua", "AuctioniteDebug/Gallery.lua" },
 }
 local debugAddon = { name = "AuctioniteDebug", module = "1", lod = true, loadOn = "Auctionite.Debug",
@@ -13,13 +13,17 @@ local debugAddon = { name = "AuctioniteDebug", module = "1", lod = true, loadOn 
 local env = H.NewPeer("Alice", {
    files = files,
    -- WARN: no debug commands here: the frame mock cannot build the gallery that debug mode opens.
-   addons = { { name = "AuctioniteAuctions", module = "1" },
+   addons = { { name = "AuctioniteData", module = "1" },
+              { name = "AuctioniteAuctions", module = "1", deps = { "AuctioniteData" } },
               { name = "AuctioniteDebug", module = "1", lod = true, loadOn = "Auctionite.Debug",
                 commands = "state, dump", debugCommands = "" } },
    cfg = { version = 1 },
 })
 local nite = env.Auctionite
-local Auctions = nite.Module.Auctions
+local Data, Auctions = nite.Module.Data, nite.Module.Auctions
+assert(Data.description == "Auction House API wrappers and scan data", "the Data module's description")
+assert(Auctions.description == "AuctionFrame overlay, tab containers and the Auctionite window",
+   "the Auctions module's description")
 local AuctionFrame, Tabs = Auctions.AuctionFrame, Auctions.Tabs
 assert(AuctionFrame.isEnabled and Tabs.isEnabled, "components enabled at login")
 
@@ -203,7 +207,7 @@ env.SlashCmdList.AUCTIONITE("enable AuctionFrame")
 assert(not AuctionFrame.frame:IsShown(), "an enabled AuctionFrame stays hidden outside debug mode")
 
 -- classic gaps: bag count, sample link and item button fall back on clients that lack the newer API
-local AH = Auctions.AH
+local AH = Data.AH
 local bags = {}
 env.C_Container = { GetContainerNumSlots = function(bag) bags[#bags + 1] = bag return 0 end }
 env.NUM_BAG_SLOTS, env.NUM_TOTAL_EQUIPPED_BAG_SLOTS = 4, nil
@@ -222,9 +226,9 @@ assert(AH:GetItemKeySampleLink({ itemID = 9 }) == "sample:9", "the real API wher
 local ui = H.NewPeer("Cara", {
    files = {
       Auctionite = files.Auctionite,
-      AuctioniteAuctions = { "AuctioniteAuctions/Backend.lua", "AuctioniteAuctions/AH.lua" },
+      AuctioniteData = { "AuctioniteData/Backend.lua", "AuctioniteData/AH.lua" },
    },
-   addons = { { name = "AuctioniteAuctions", module = "1" } },
+   addons = { { name = "AuctioniteData", module = "1" } },
    cfg = { version = 1 },
 })
 local set = {}
@@ -239,20 +243,22 @@ assert(set.texture == 7 and set.quality == 3 and set.count == 2, "item button us
 
 -- a client without C_AuctionHouse: the overlay and what builds on it are unsupported, AH still runs
 local NEEDS_MODERN = "needs the Modern backend"
+local dataAndAuctions = { { name = "AuctioniteData", module = "1" },
+                          { name = "AuctioniteAuctions", module = "1", deps = { "AuctioniteData" } } }
 local old = H.NewPeer("Bob", {
    files = files,
-   addons = { { name = "AuctioniteAuctions", module = "1" } },
+   addons = dataAndAuctions,
    cfg = { version = 1 },
    legacyAH = true,
    projectID = 2,
 })
-local legacy = old.Auctionite.Module.Auctions
-assert(legacy.Backend == old.Auctionite.Enums.Backend.Legacy and legacy.ModernAPI == nil)
+local legacyData, legacy = old.Auctionite.Module.Data, old.Auctionite.Module.Auctions
+assert(legacyData.Backend == old.Auctionite.Enums.Backend.Legacy and legacyData.ModernAPI == nil)
 local Backend = old.Auctionite.Enums.Backend
-assert(legacy:IsBackend(Backend.Legacy) and not legacy:IsBackend(Backend.Modern), "IsBackend is the switch")
+assert(legacyData:IsBackend(Backend.Legacy) and not legacyData:IsBackend(Backend.Modern), "IsBackend is the switch")
 assert(legacy.AuctionFrame.unsupported == NEEDS_MODERN and not legacy.AuctionFrame.isEnabled)
 assert(legacy.Tabs.unsupported == "needs unsupported component Auctions.AuctionFrame" and not legacy.Tabs.isEnabled)
-assert(legacy.AH.isEnabled, "AH runs without C_AuctionHouse")
+assert(legacyData.AH.isEnabled, "AH runs without C_AuctionHouse")
 for _, line in ipairs(old.printed) do
    assert(not line:find("skipped", 1, true), "no error for unsupported: " .. line)
 end
@@ -261,13 +267,13 @@ end
 local function backendFor(peerName, projectID, legacyAH)
    local peer = H.NewPeer(peerName, {
       files = files,
-      addons = { { name = "AuctioniteAuctions", module = "1" } },
+      addons = dataAndAuctions,
       cfg = { version = 1 },
       projectID = projectID,
       legacyAH = legacyAH,
    })
-   local module = peer.Auctionite.Module.Auctions
-   return peer.Auctionite:GetEnumKey(peer.Auctionite.Enums.Backend, module.Backend), module
+   local modules = peer.Auctionite.Module
+   return peer.Auctionite:GetEnumKey(peer.Auctionite.Enums.Backend, modules.Data.Backend), modules
 end
 for projectID, expected in pairs({ [1] = "Modern", [18] = "Modern", [19] = "Modern", [2] = "Legacy",
                                    [5] = "Legacy", [99] = "Modern" }) do
@@ -276,12 +282,13 @@ for projectID, expected in pairs({ [1] = "Modern", [18] = "Modern", [19] = "Mode
 end
 assert(backendFor("Q99old", 99, true) == "Legacy", "unknown game type without C_AuctionHouse")
 assert(backendFor("Q1old", 1, true) == "Legacy", "a Modern game type without C_AuctionHouse")
-local _, retailModule = backendFor("Retail", 1)
-assert(retailModule.ModernAPI ~= nil and retailModule.AuctionFrame.unsupported == nil, "Modern runs the overlay")
+local _, retail = backendFor("Retail", 1)
+assert(retail.Data.ModernAPI ~= nil and retail.Auctions.AuctionFrame.unsupported == nil, "Modern runs the overlay")
 local _, era = backendFor("Era", 2)
-assert(era.AuctionFrame.unsupported == NEEDS_MODERN and era.Tabs.unsupported, "no overlay on the legacy backend")
-local ok, err = pcall(era.AH.IsReady, era.AH)
-local legacyText = "Auctionite Auctions.AH: the Legacy backend is not implemented yet"
+assert(era.Auctions.AuctionFrame.unsupported == NEEDS_MODERN and era.Auctions.Tabs.unsupported,
+   "no overlay on the legacy backend")
+local ok, err = pcall(era.Data.AH.IsReady, era.Data.AH)
+local legacyText = "Auctionite Data.AH: the Legacy backend is not implemented yet"
    .. " (AH:IsThrottledMessageSystemReady)"
 assert(not ok and err:find(legacyText, 1, true), "wrappers refuse on Legacy")
 
@@ -322,15 +329,16 @@ local dump = dumpDB and dumpDB.Dumps[1]
 assert(dump and dump.Total == 2500 and #dump.Auctions == 2500 and dump.NoLink == 1250, "every auction read")
 assert(seen[0] and seen[2499] and not seen[2500], "the replicate list is indexed from 0")
 assert(dump.Auctions[1] == "15550:0:693,1,1000" and dump.Auctions[2] == "2590,2,1001", "item key, count, buyout")
-assert(dump.House == Auctions.AH:GetHouseKey() and dump.Time and dump.Client == nite.API.Client, "dump header")
+assert(dump.House == Data.AH:GetHouseKey() and dump.Time and dump.Client == nite.API.Client, "dump header")
 for _, text in ipairs(dump.Auctions) do assert(not text:find("Owner"), "no player names") end
 assert(Printed("dump 1 saved: 2500 auctions, 1250 without a link"), "saved message")
 local dumpPerf = dump.Perf
-assert(dump.Events == 2 and dumpPerf.Frames == 3 and dumpPerf.MemoryKB == 2048 and env.memoryUpdated == 1,
-   "the dump saves its events, frames and memory")
+assert(dump.Events == 2 and dumpPerf.Frames == 3 and env.memoryUpdated == 1, "the dump saves its events and frames")
+assert(dumpPerf.DataMemoryKB == 512 and dumpPerf.AuctionsMemoryKB == 2048 and dumpPerf.MemoryKB == nil,
+   "the dump saves the memory of AuctioniteData and AuctioniteAuctions")
 assert(dumpPerf.WaitMs >= 0 and dumpPerf.EventsMs >= 1000 and dumpPerf.ReadMs >= 0 and dumpPerf.PeakFrameMs >= 0,
    "the dump saves its phase times")
-assert(Printed("2 events over") and Printed("in 3 frames") and Printed("AuctioniteAuctions memory 2.0 MB"),
+assert(Printed("2 events over") and Printed("in 3 frames") and Printed("memory Data 0.5 MB, Auctions 2.0 MB"),
    "the dump prints its times")
 assert(next(nite.Perf) == nil, "timings are not recorded outside debug mode")
 env.SlashCmdList.AUCTIONITE("dump list")
@@ -347,15 +355,13 @@ assert(#dumpDB.Dumps == 0 and Printed("dumps cleared"), "dump clear")
 env.SlashCmdList.AUCTIONITE("disable Debug.Overlay")
 
 -- house key: realm plus house; split clients take the house from the auctioneer's faction
-local houseFiles = { Auctionite = files.Auctionite,
-                     AuctioniteAuctions = { "AuctioniteAuctions/Backend.lua", "AuctioniteAuctions/AH.lua",
-                                            "AuctioniteAuctions/ScanData.lua" } }
+local houseFiles = { Auctionite = files.Auctionite, AuctioniteData = H.DataFiles }
 local function housePeer(peerName, opts)
    opts.files = houseFiles
-   opts.addons = { { name = "AuctioniteAuctions", module = "1" } }
+   opts.addons = { { name = "AuctioniteData", module = "1" } }
    opts.cfg = opts.cfg or { version = 1 }
    local peer = H.NewPeer(peerName, opts)
-   return peer, peer.Auctionite.Module.Auctions
+   return peer, peer.Auctionite.Module.Data
 end
 for projectID, split in pairs({ [1] = false, [99] = false, [2] = true, [5] = true, [18] = true, [19] = true }) do
    local _, module = housePeer("H" .. projectID, { projectID = projectID, faction = "Horde" })
@@ -373,9 +379,9 @@ assert(shop.AH:GetHouseKey() == "Realm-Neutral", "the last opened house stays af
 local _, other = housePeer("Spy", { projectID = 2, faction = "Horde", npcFaction = "Alliance" })
 other.AH.state.House = nil
 assert(other.AH:GetHouseKey() == "Realm-Horde")
-local spy = H.NewPeer("Spy2", { files = houseFiles, addons = { { name = "AuctioniteAuctions", module = "1" } },
+local spy = H.NewPeer("Spy2", { files = houseFiles, addons = { { name = "AuctioniteData", module = "1" } },
    cfg = { version = 1 }, projectID = 2, faction = "Horde", npcFaction = "Alliance", interacting = true })
-assert(spy.Auctionite.Module.Auctions.AH:GetHouseKey() == "Realm-Alliance", "house read when loaded at the open AH")
+assert(spy.Auctionite.Module.Data.AH:GetHouseKey() == "Realm-Alliance", "house read when loaded at the open AH")
 local _, forever = housePeer("Forever", { projectID = 18, realm = "", npcFaction = "Alliance", interacting = true })
 assert(forever.AH:GetHouseKey() == "US-Alliance", "Forever houses are keyed by region")
 -- Retail commodities are keyed by region, gear and pets by realm and house
@@ -433,6 +439,7 @@ assert(SD.ThinSeries(edge, noon, 7, 90) == 1 and edge.Time[1] == noon - 7 * DAY 
    "a day still covered by a raw point keeps only that point")
 assert(SD.config.Retention == horde.Auctionite.Enums.ScanRetention.Tiered and SD.config.RawDays == 7
    and SD.config.DailyDays == 90, "retention defaults")
+assert(horde.Auctionite:GetConfig("Data.ScanData.RawDays") == 7, "retention settings live under Data.ScanData")
 assert(SD:AddLocal(nil, "777", Pt(now - 100 * DAY)), "a lone old point is kept")
 assert(SD:AddLocal(nil, "777", Pt(now - 100 * DAY + 60)), "the later point of the week replaces it")
 assert(#SD:Get().Local["777"].Time == 1 and SD:Get().Local["777"].Time[1] == now - 100 * DAY + 60, "one per week")
@@ -489,9 +496,9 @@ for _, s in pairs(houses["Old-Shared"].Local) do
    if #s.Time == 1 and s.Time[1] == d10 + 6 then thinned = thinned + 1 end
 end
 assert(thinned == 700 and #houses["Old-Shared"].Remote["1"]["Bob-Realm"].Time == 1, "every series pruned")
-assert(pruned.ScanData == pruner.Auctionite.Module.Auctions.ScanData)
+assert(pruned.ScanData == pruner.Auctionite.Module.Data.ScanData)
 local prunePerf = pruner.Auctionite.Perf
-assert(prunePerf["Auctions.ScanData.Prune"].Count == 1 and prunePerf["Auctions.ScanData.PruneFrame"].Count == 2,
+assert(prunePerf["Data.ScanData.Prune"].Count == 1 and prunePerf["Data.ScanData.PruneFrame"].Count == 2,
    "pruning is timed in total and per frame")
 
 -- packed blocks: points older than a day as one string of base-36 differences per series
@@ -686,7 +693,7 @@ SD3:SetConfig("RawDays", 7)
 H.itemClasses = {}
 
 -- item key strings: one shape on every client, trailing zeros dropped
-local K = Auctions.AH
+local K = Data.AH
 assert(K.ItemKeyToString({ itemID = 2589, itemLevel = 0, itemSuffix = 0, battlePetSpeciesID = 0 }) == "2589")
 assert(K.ItemKeyToString({ itemID = 19019, itemLevel = 0, itemSuffix = 1234, battlePetSpeciesID = 0 })
    == "19019:0:1234")
@@ -711,7 +718,8 @@ assert(linkKey("item:7") == "7" and linkKey("no link") == nil and linkKey(nil) =
 print("auctions tests passed")
 
 -- components of a module that is not loaded yet: Module.Component loads it; a bare name explains why it is unknown
-local lodAddons = { { name = "AuctioniteAuctions", module = "1", lod = true }, debugAddon }
+local lodAddons = { { name = "AuctioniteData", module = "1", lod = true },
+                    { name = "AuctioniteAuctions", module = "1", lod = true, deps = { "AuctioniteData" } }, debugAddon }
 local function LodPeer(peerName, cfg)
    local peer = H.NewPeer(peerName, { files = files, addons = lodAddons, cfg = cfg or { version = 1 } })
    assert(peer.Auctionite.Module.Auctions == nil, "Auctions not loaded before the Auction House opens")
@@ -722,7 +730,7 @@ local function LodPeer(peerName, cfg)
 end
 local early, earlySaid = LodPeer("Early")
 early.SlashCmdList.AUCTIONITE("enable Tabs")
-assert(earlySaid("unknown. Not loaded yet: Auctions, Debug. Use Module.Component, as in Auctions.Tabs"),
+assert(earlySaid("unknown. Not loaded yet: Auctions, Data, Debug. Use Module.Component, as in Auctions.Tabs"),
    "a bare name names the unloaded modules")
 assert(early.Auctionite.Module.Auctions == nil, "a bare name loads nothing")
 early.SlashCmdList.AUCTIONITE("enable Auctions.Tabs")
@@ -801,7 +809,7 @@ local work = dnite.Perf["Test.Work"]
 assert(work.Count == 2 and work.TotalMs == 8 and work.LastMs == 3 and work.PeakMs == 5, "count, total, last, peak")
 dbg.SlashCmdList.AUCTIONITE("perf")
 assert(dbgSaid("Test.Work  2 x  total 8.0 ms  last 3.0 ms  peak 5.0 ms"), "/nite perf prints timings")
-assert(dbgSaid("memory: Auctionite 0.5 MB, Auctions 2.0 MB") and dbg.memoryUpdated == 1,
+assert(dbgSaid("memory: Auctionite 0.5 MB, Auctions 2.0 MB, Data 0.5 MB") and dbg.memoryUpdated == 1,
    "/nite perf refreshes and prints memory per module")
 dbg.SlashCmdList.AUCTIONITE("perf reset")
 assert(next(dnite.Perf) == nil, "/nite perf reset clears timings")

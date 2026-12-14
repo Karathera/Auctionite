@@ -6,7 +6,7 @@ Auctionite is an Auction House UI Addon suite for the Modern Auctioneer with int
 
 It hooks Blizzard's Auction House window, wraps the Auction House API, stores scan data and shares it with guild and group members. One codebase runs on every supported client.
 
-Status: in development (0.9.0). The Auction House tabs are empty containers, and scanning, price statistics and price normalization are not written yet.
+Status: in development (0.10.0). The Auction House tabs are empty containers, and scanning, price statistics and price normalization are not written yet.
 
 ## Contents
 
@@ -33,10 +33,11 @@ Status: in development (0.9.0). The Auction House tabs are empty containers, and
 ## Modules
 
 - **Auctionite** (core): loads the modules, runs `/auctionite` (alias `/nite`) and the settings, and holds the widget toolkit (scroll tables, tree groups, search boxes, dropdowns, money inputs). **Max frame time** (`/nite config Auctionite.MaxFrameTime`, or the settings page) caps the time per frame of work spread over frames: 0 is Auto (4 ms at 140 FPS and up, 6 ms below), 1 to 16 is a fixed number of milliseconds.
-- **AuctioniteAuctions:** Auction House API wrappers, scan data storage, the Auctionite window, and the overlay that replaces Blizzard's Buy, Sell and Auctions tabs with one Auctionite tab and its own Buy, Sell and Auctions sub-tabs over empty containers (shown in debug mode only until the tabs have content). `/nite config Auctions.AuctionFrame.SubTabsAtBottom true` moves the sub-tabs to the bottom; `/nite config Auctions.AuctionFrame.RememberTab false` opens the Auction House on Buy instead of the last sub-tab, which is otherwise saved in `LastTab`; `/nite config Auctions.AuctionFrame.MergeTabs false` keeps Blizzard's three tabs, each with its own empty container. Loads when the Auction House opens.
+- **AuctioniteData:** Auction House API wrappers and the scan data storage (`AuctioniteDB`). Loads with AuctioniteAuctions or AuctioniteSync, which depend on it.
+- **AuctioniteAuctions:** the Auctionite window, and the overlay that replaces Blizzard's Buy, Sell and Auctions tabs with one Auctionite tab and its own Buy, Sell and Auctions sub-tabs over empty containers (shown in debug mode only until the tabs have content). `/nite config Auctions.AuctionFrame.SubTabsAtBottom true` moves the sub-tabs to the bottom; `/nite config Auctions.AuctionFrame.RememberTab false` opens the Auction House on Buy instead of the last sub-tab, which is otherwise saved in `LastTab`; `/nite config Auctions.AuctionFrame.MergeTabs false` keeps Blizzard's three tabs, each with its own empty container. Loads when the Auction House opens.
 - **AuctioniteCharts:** braille chart widget sized from its parent container.
-- **AuctioniteSync:** peer-to-peer sync of scan data with guild and group members.
-- **AuctioniteBlocklist** (optional): cuts off Sync with players on the ignore list, with an optional purge of their data.
+- **AuctioniteSync:** peer-to-peer sync of scan data with guild and group members. Loads at login.
+- **AuctioniteBlocklist** (optional): cuts off Sync with players on the ignore list, with an optional purge of their data. Loads at login.
 - **AuctioniteDebug:** developer tools, loaded by debug mode: the in-game self-test, the overlay tools (container tints, `/nite state`, `/nite dump`) and the widget gallery.
 
 Modules without their own load trigger, such as AuctioniteCharts, load by the load policy setting: when the Auction House opens (default), at login, or only by hand.
@@ -45,6 +46,8 @@ Modules without their own load trigger, such as AuctioniteCharts, load by the lo
 
 Copy every `Auctionite*` folder into the client's `Interface/AddOns` folder, or build the zip (see Development) and extract it there.
 
+When updating from 0.9.0 or earlier, delete `Backend.lua`, `AH.lua` and `ScanData.lua` from the `AuctioniteAuctions` folder; they moved to AuctioniteData (left there, they are not loaded). `AuctioniteDB` now belongs to AuctioniteData, so scan data saved by 0.9.0 or earlier is not read.
+
 When updating from 0.8.0 or earlier, delete the `AuctioniteFrame` folder. Its widget toolkit is now part of the core and its window part of AuctioniteAuctions; left installed, it registers `/nite show` a second time.
 
 ### Supported clients
@@ -52,15 +55,15 @@ When updating from 0.8.0 or earlier, delete the `AuctioniteFrame` folder. Its wi
 Clients are grouped by the Auction House backend they run:
 
 - **Modern:** the `C_AuctionHouse` API and Blizzard's current Auction House window.
-- **Legacy:** Blizzard's older Auction House window and API, supported from version 0.9.
+- **Legacy:** Blizzard's older Auction House window and API; the backend is not written yet.
 
 | Client | Interface | Backend | State |
 |---|---|---|---|
 | Retail | 120107 | Modern | supported |
 | WoW Forever | 16001 | Modern | supported |
 | MoP Classic | 50500 | Modern | loads; tested only for client detection |
-| TBC Anniversary | 20506 | Legacy | loads; Auction House window and API wrappers wait for the Legacy backend (0.9) |
-| Classic Era | 11509 | Legacy | loads; Auction House window and API wrappers wait for the Legacy backend (0.9) |
+| TBC Anniversary | 20506 | Legacy | loads; Auction House window and API wrappers wait for the Legacy backend |
+| Classic Era | 11509 | Legacy | loads; Auction House window and API wrappers wait for the Legacy backend |
 
 The MoP Classic Interface number is not verified against a client. Wrath and Cataclysm Classic are not supported: Blizzard does not provide those clients, so they cannot be tested.
 
@@ -113,7 +116,7 @@ flowchart TD
             L4[("saved variables")]:::data
             L1 ~~~ L2 ~~~ L3 ~~~ L4
         end
-        LegendPad["<br/><br/><br/><br/><br/><br/><br/><br/><br/><br/><br/><br/><br/><br/><br/><br/><br/><br/><br/><br/><br/><br/><br/><br/><br/><br/>"]:::spacer
+        LegendPad["<br/><br/><br/><br/><br/><br/><br/><br/><br/><br/><br/><br/><br/><br/><br/><br/><br/><br/><br/><br/><br/><br/><br/><br/><br/><br/><br/><br/><br/><br/><br/><br/><br/><br/><br/>"]:::spacer
         Legend ~~~ LegendPad
     end
     subgraph Main[" "]
@@ -125,6 +128,8 @@ flowchart TD
         end
         subgraph Auctions["AuctioniteAuctions"]
             Overlay["AuctionFrame, Tabs, Window"]:::component
+        end
+        subgraph Data["AuctioniteData"]
             AH["AH"]:::component
             ScanData["ScanData"]:::component
         end
@@ -139,7 +144,9 @@ flowchart TD
         end
 
         Core -->|"AUCTION_HOUSE_SHOW"| Auctions
-        Core -->|"after AuctioniteAuctions"| Exchange
+        Core -->|"PLAYER_LOGIN"| Exchange
+        Auctions -->|"dependency"| Data
+        Sync -->|"dependency"| Data
         Core -->|"PLAYER_LOGIN"| Players
         Core -->|"load policy"| Charts
         Core -->|"Auctionite.Debug"| Debug
@@ -177,6 +184,7 @@ flowchart TD
     classDef data fill:#009E73,stroke:#000,color:#000
     style Charts fill:none
     style Auctions fill:none
+    style Data fill:none
     style Sync fill:none
     style Debug fill:none
     style Blocklist fill:none
