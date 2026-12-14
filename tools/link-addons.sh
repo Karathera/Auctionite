@@ -5,7 +5,8 @@
 # Usage: tools/link-addons.sh add|remove|status
 #   add     create missing links, replace links that point elsewhere, skip links that are already right
 #   remove  delete links that point into this repo; anything else is left alone
-#   status  show each link per WoW version, read-only
+#   status  show each link per WoW version, and every Auctionite* entry this repo has no addon for (a removed
+#           module, a link into an old copy) as stale; read-only
 
 # World of Warcraft folder, the one that holds _retail_, _classic_, ... Leave empty to be asked.
 WOW_DIR=""
@@ -55,6 +56,23 @@ addons_dir() {
 
 points_to() {
     [[ -L "$1" && "$(readlink -f "$1")" == "$(readlink -f "$2")" ]]
+}
+
+# Auctionite* entries in an AddOns folder that this repo has no addon for. WoW matches addon names without
+# case, so the names are compared in lower case.
+stale() {
+    local target="$1" entry name known
+    known=" $(addons | sed 's#.*/##' | tr '[:upper:]' '[:lower:]' | tr '\n' ' ')"
+    for entry in "$target"/[Aa][Uu][Cc][Tt][Ii][Oo][Nn][Ii][Tt][Ee]*; do
+        [[ -e "$entry" || -L "$entry" ]] || continue
+        name="${entry##*/}"
+        [[ "$known" == *" ${name,,} "* ]] && continue
+        if [[ -L "$entry" ]]; then
+            echo "  stale      $name -> $(readlink "$entry") (no such addon in this repo)"
+        else
+            echo "  stale      $name (not a link; no such addon in this repo)"
+        fi
+    done
 }
 
 add() {
@@ -115,6 +133,7 @@ status() {
                 echo "  missing    ${src##*/}"
             fi
         done < <(addons)
+        stale "$target"
     done < <(versions)
 }
 
