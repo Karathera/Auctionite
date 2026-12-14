@@ -38,7 +38,7 @@ end
 -- needs a new P.Version.
 ---@return string[] # ScanData.PointFields
 local function PointFields()
-   return Auctionite.Module.Auctions.ScanData.PointFields
+   return Auctionite.Module.Data.ScanData.PointFields
 end
 
 ---@param itemKey any
@@ -53,7 +53,7 @@ end
 
 ---@return Auctionite.ScanData
 local function ScanData()
-   return Auctionite.Module.Auctions.ScanData
+   return Auctionite.Module.Data.ScanData
 end
 
 local B64 = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"

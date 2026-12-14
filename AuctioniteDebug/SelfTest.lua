@@ -125,7 +125,7 @@ end
 -- WARN: a copy of the series is packed, so saved scan data is never touched.
 ---@return boolean, string?
 local function CheckPacking()
-   local ScanData = nite.Module.Auctions.ScanData
+   local ScanData = nite.Module.Data.ScanData
    local now = GetServerTime()
    local series = {}
    for f, field in ipairs(ScanData.PointFields) do
@@ -177,7 +177,7 @@ function SelfTest:Run()
          end
       end
    end
-   for _, check in ipairs({ { "Packing", "ScanData", "Auctions", CheckPacking },
+   for _, check in ipairs({ { "Packing", "ScanData", "Data", CheckPacking },
                             { "Hashing", "SHA256", "Sync", CheckHashing } }) do
       local skip = SkipReason({ module = check[3] })
       if skip then add(check[1], check[2], nil, skip) else add(check[1], check[2], check[4]()) end

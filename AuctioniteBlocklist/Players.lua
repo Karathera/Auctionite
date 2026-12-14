@@ -49,11 +49,11 @@ end
 -- Purging stored data
 ---------------------------------------------------------------------------
 
---- ScanData, once AuctioniteAuctions has loaded; the scan data is not readable before.
+--- ScanData, once AuctioniteData has loaded; the scan data is not readable before.
 ---@return Auctionite.ScanData?
 function Players:ScanData()
-   local auctions = nite.Module.Auctions
-   return auctions and auctions.ScanData and auctions.ScanData.db and auctions.ScanData or nil
+   local data = nite.Module.Data
+   return data and data.ScanData and data.ScanData.db and data.ScanData or nil
 end
 
 --- Blocked scanners with stored points: { [name] = points }.
@@ -172,7 +172,7 @@ end
 
 ---@param name string the module name
 function Players:OnModuleLoaded(name)
-   if name == "Auctions" then self:AutoPurge() end
+   if name == "Data" then self:AutoPurge() end
 end
 
 function Players:OnInitialize()

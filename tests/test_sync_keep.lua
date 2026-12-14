@@ -1,16 +1,19 @@
 -- Run from the repository root: lua5.1 tests/test_sync_keep.lua
--- Sync's queues survive a reload: saved at PLAYER_LOGOUT in AuctioniteSyncDB, restored when Sync enables.
+-- Sync's queues survive a reload: saved at PLAYER_LOGOUT in AuctioniteSyncDB, restored when Sync enables at login.
 ROOT = (arg[0]:match("^(.-)tests/[^/]*$") or "")
 dofile(ROOT .. "tests/harness.lua")
 local files = {
    Auctionite = H.CoreFiles,
+   AuctioniteData = H.DataFiles,
    AuctioniteAuctions = H.AuctionsFiles,
    AuctioniteSync = H.SyncFiles,
 }
 local addons = {
-   { name = "AuctioniteAuctions", module = "1", lod = true, loadOn = "AUCTION_HOUSE_SHOW, Blizzard_AuctionHouseUI",
-     commands = "show" },
-   { name = "AuctioniteSync", module = "1", lod = true, deps = { "AuctioniteAuctions" }, loadOn = "AuctioniteAuctions", commands = "sync" },
+   { name = "AuctioniteData", module = "1", lod = true },
+   { name = "AuctioniteAuctions", module = "1", lod = true, deps = { "AuctioniteData" },
+     loadOn = "AUCTION_HOUSE_SHOW, Blizzard_AuctionHouseUI", commands = "show" },
+   { name = "AuctioniteSync", module = "1", lod = true, deps = { "AuctioniteData" }, loadOn = "PLAYER_LOGIN",
+     commands = "sync" },
 }
 local house = "Realm-Shared"
 local sc = H.serverClock
@@ -21,9 +24,10 @@ local function EX(env) return env.Auctionite.Module.Sync.Exchange end
 local function Alice(opts)
    opts = opts or {}
    local env = H.NewPeer("Alice", { files = files, addons = addons, db = opts.db, cfg = opts.cfg, syncDB = opts.syncDB })
-   env.FireEvent("AUCTION_HOUSE_SHOW")
    H.Step(0)
-   assert(EX(env).isEnabled, "Exchange enabled")
+   assert(EX(env).isEnabled, "Exchange enabled at login")
+   assert(env.loadedAddOns.AuctioniteData and not env.loadedAddOns.AuctioniteAuctions,
+      "Sync and Data load at login; Auctions waits for the Auction House")
    return env
 end
 
@@ -53,7 +57,7 @@ local A = Alice()
 A.SlashCmdList.AUCTIONITE("enable debug")
 local exA = EX(A)
 local t1, t2 = sc - 3000, sc - 1000
-local sd = A.Auctionite.Module.Auctions.ScanData
+local sd = A.Auctionite.Module.Data.ScanData
 for i = 1, 300 do
    local price = 100 + i * 7
    sd:AddLocal(nil, tostring(i), { Time = t1, MinPrice = price, MedianPrice = price + 3, Quantity = 1, Auctions = 1 })
@@ -103,6 +107,7 @@ local ex2 = EX(A2)
 assert(A2.AuctioniteSyncDB == nil, "the save is cleared once read")
 assert(Logged(A2, "^<RESTORED> 2 transfers, 1 scans heard 1 asks 1 requests 2 own hashes, %- %- saved 30 s ago$")
    == 1, "restoring is logged")
+assert(not A2.loadedAddOns.AuctioniteAuctions, "the save is restored at login, without an Auction House visit")
 assert(#ex2.data == 3 and ex2.data[1].Key == keys[1] and ex2.data[2].Key == keys[2]
    and ex2.data[3].Key == table.concat({ "Alice-Realm", t1, 7, "WHISPER", "Cara-Realm" }, "~"),
    "queued transfers come back in order, then the requests")

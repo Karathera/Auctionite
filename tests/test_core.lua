@@ -515,7 +515,8 @@ assert(Watch.First.isEnabled and Watch.Second.isEnabled and not Watch.First.wait
 os.remove(waitFile)
 
 -- each toc lists its addon's Lua files in the harness order
-for addon, files in pairs({ Auctionite = H.CoreFiles, AuctioniteAuctions = H.AuctionsFiles, AuctioniteSync = H.SyncFiles }) do
+for addon, files in pairs({ Auctionite = H.CoreFiles, AuctioniteData = H.DataFiles,
+                            AuctioniteAuctions = H.AuctionsFiles, AuctioniteSync = H.SyncFiles }) do
    local listed = {}
    for line in io.lines(ROOT .. addon .. "/" .. addon .. ".toc") do
       line = line:match("^%s*(.-)%s*$")
@@ -523,6 +524,26 @@ for addon, files in pairs({ Auctionite = H.CoreFiles, AuctioniteAuctions = H.Auc
    end
    assert(table.concat(listed, " ") == table.concat(files, " "),
       addon .. ".toc lists " .. table.concat(listed, " ") .. ", the harness " .. table.concat(files, " "))
+end
+
+-- AuctioniteData owns the scan data and loads at login with Sync, before any Auction House visit
+for _, case in ipairs({
+   { "AuctioniteData", "Dependencies", "Auctionite" },
+   { "AuctioniteData", "LoadOnDemand", "1" },
+   { "AuctioniteData", "X-Auctionite-Module", "1" },
+   { "AuctioniteData", "SavedVariables", "AuctioniteDB" },
+   { "AuctioniteData", "X-Auctionite-LoadOn", nil },
+   { "AuctioniteData", "X-Auctionite-Messages", "ScanDataUpdated" },
+   { "AuctioniteAuctions", "Dependencies", "Auctionite, AuctioniteData" },
+   { "AuctioniteAuctions", "SavedVariables", nil },
+   { "AuctioniteAuctions", "X-Auctionite-LoadOn", "AUCTION_HOUSE_SHOW, Blizzard_AuctionHouseUI" },
+   { "AuctioniteAuctions", "X-Auctionite-Messages", "Attached, TabShown, TabHidden" },
+   { "AuctioniteSync", "Dependencies", "Auctionite, AuctioniteData" },
+   { "AuctioniteSync", "X-Auctionite-LoadOn", "PLAYER_LOGIN" },
+}) do
+   local addon, field, want = case[1], case[2], case[3]
+   local got = H.TocField(addon, field)
+   assert(got == want, addon .. ".toc " .. field .. ": " .. tostring(got) .. ", expected " .. tostring(want))
 end
 
 -- the widget toolkit is part of the core: there at login with no module loaded, free of Auction House code

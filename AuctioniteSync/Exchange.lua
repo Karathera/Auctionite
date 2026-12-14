@@ -25,7 +25,7 @@ Module.SHA256 = ns.SHA256
 ---@field stats { Sent: integer, Received: integer, Merged: integer, Rejected: integer }
 ---@field tokens number send budget, BURST at most
 local Exchange = Module:NewComponent("Exchange", {
-   deps = { "Auctions.ScanData" },
+   deps = { "Data.ScanData" },
    toggleable = true,
    description = "Peer-to-peer sync of scan data with guild and group members",
    defaults = {
@@ -198,7 +198,7 @@ end
 
 ---@return Auctionite.ScanData
 function Exchange:ScanData()
-   return nite.Module.Auctions.ScanData
+   return nite.Module.Data.ScanData
 end
 
 -- WARN: the window never reaches past RawDays: older points are thinned, so copies of one scan would differ.
@@ -224,7 +224,7 @@ local EVENTS = { "CHAT_MSG_ADDON", "GROUP_ROSTER_UPDATE", "PLAYER_REGEN_ENABLED"
 function Exchange:OnEnable()
    -- WARN: Sync exchanges the player's home house only, so peers of one faction share one data set; a
    -- neutral house visited later is scanned but not synced.
-   self.houseKey = nite.Module.Auctions.AH:GetHomeHouseKey()
+   self.houseKey = nite.Module.Data.AH:GetHomeHouseKey()
    self.playerName = FullName(UnitName("player"))
    self.groupSize = GetNumGroupMembers(HOME)
    self.classes = Exchange.ParseClasses(self.config.Classes)

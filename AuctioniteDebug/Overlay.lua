@@ -16,7 +16,7 @@ local Overlay = Debug:NewComponent("Overlay", {
 })
 
 function Overlay:OnInitialize()
-   AuctionFrame, AH = nite.Module.Auctions.AuctionFrame, nite.Module.Auctions.AH
+   AuctionFrame, AH = nite.Module.Auctions.AuctionFrame, nite.Module.Data.AH
 end
 
 local READ_BATCH = 1000
@@ -72,7 +72,8 @@ function Overlay:FinishDump()
    local api = nite.API
    if api.UpdateAddOnMemoryUsage and api.GetAddOnMemoryUsage then
       api.UpdateAddOnMemoryUsage()
-      perf.MemoryKB = api.GetAddOnMemoryUsage("AuctioniteAuctions")
+      perf.DataMemoryKB = api.GetAddOnMemoryUsage("AuctioniteData")
+      perf.AuctionsMemoryKB = api.GetAddOnMemoryUsage("AuctioniteAuctions")
    end
    local db = Debug:GetDB()
    db.Dumps[#db.Dumps + 1] = record
@@ -80,7 +81,8 @@ function Overlay:FinishDump()
       "without a link; /reload or log out to write the file")
    Overlay:Print(string.format("dump: wait %.1f s, %d events over %.1f s, read %.1f s in %d frames, peak frame %.0f ms%s",
       perf.WaitMs / 1000, record.Events, perf.EventsMs / 1000, perf.ReadMs / 1000, perf.Frames, perf.PeakFrameMs,
-      perf.MemoryKB and string.format(", AuctioniteAuctions memory %.1f MB", perf.MemoryKB / 1024) or ""))
+      perf.DataMemoryKB and string.format(", memory Data %.1f MB, Auctions %.1f MB",
+         perf.DataMemoryKB / 1024, perf.AuctionsMemoryKB / 1024) or ""))
 end
 
 function Overlay:ReadDump()

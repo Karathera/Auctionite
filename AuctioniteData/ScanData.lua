@@ -1,6 +1,6 @@
 local addonName = ...
 local nite = Auctionite
-local Auctions = nite.Module.Auctions
+local Data = nite.Module.Data
 
 local DB_VERSION = 2
 local DAY = 86400
@@ -20,7 +20,7 @@ nite:AddEnums(Enums)
 ---@field db table AuctioniteDB
 ---@field PointFields string[] the fields of a point, in wire order
 ---@field scanIndex table? GetScanIndex per house key
-local ScanData = Auctions:NewComponent("ScanData", {
+local ScanData = Data:NewComponent("ScanData", {
    deps = { "AH" },
    description = "Scan data storage in AuctioniteDB (Scan and Stats will build on it)",
    defaults = { Retention = Enums.ScanRetention.Tiered, RawDays = 7, DailyDays = 90 },
@@ -31,7 +31,7 @@ ScanData.Migrations = {
    [1] = function(saved) saved.ScanData = {} end,
 }
 
--- WARN: AuctioniteDB belongs to this module's toc, so it only exists once AuctioniteAuctions has loaded.
+-- WARN: AuctioniteDB belongs to this module's toc, so it only exists once AuctioniteData has loaded.
 function ScanData:OnInitialize()
    self.db = nite:InitSavedVariable("AuctioniteDB", DB_VERSION, { ScanData = {} }, self.Migrations)
 end
@@ -43,7 +43,7 @@ end
 ---@return table # the house: { Local, Remote }
 ---@return string # the house key
 function ScanData:Get(houseKey)
-   houseKey = houseKey or Auctions.AH:GetHouseKey()
+   houseKey = houseKey or Data.AH:GetHouseKey()
    local all = self.db.ScanData
    local house = all[houseKey]
    if not house then
@@ -410,9 +410,9 @@ function ScanData:Prune()
    local queue = {}
    EachSeries(db, function(series) queue[#queue + 1] = series end)
    local position = 1
-   local total = nite:StartTimer("Auctions.ScanData.Prune")
+   local total = nite:StartTimer("Data.ScanData.Prune")
    local function Step()
-      local frame = nite:StartTimer("Auctions.ScanData.PruneFrame")
+      local frame = nite:StartTimer("Data.ScanData.PruneFrame")
       local last, budget = math.min(position + PRUNE_BATCH - 1, #queue), nite:GetMaxFrameTime()
       while position <= last and frame:Elapsed() < budget do
          self:Compact(queue[position], rethin)
@@ -587,7 +587,7 @@ function ScanData:GetScanIndex(houseKey)
    self.scanIndex = self.scanIndex or {}
    local index = self.scanIndex[key]
    if index then return index end
-   local timer = nite:StartTimer("Auctions.ScanData.BuildScanIndex")
+   local timer = nite:StartTimer("Data.ScanData.BuildScanIndex")
    index = {}
    local from = GetServerTime() - self.config.RawDays * DAY
    for itemKey, series in pairs(house.Local) do

@@ -12,11 +12,13 @@ Settings.RegisterCanvasLayoutSubcategory = function(parent, frame, name)
 end
 local files = {
    Auctionite = H.CoreFiles,
+   AuctioniteData = H.DataFiles,
    AuctioniteAuctions = H.AuctionsFiles,
    AuctioniteBlocklist = { "AuctioniteBlocklist/Players.lua" },
 }
 local env = H.NewPeer("Alice", { files = files, settings = Settings, addons = {
-   { name = "AuctioniteAuctions", module = "1", lod = true, commands = "show" },
+   { name = "AuctioniteData", module = "1", lod = true },
+   { name = "AuctioniteAuctions", module = "1", lod = true, deps = { "AuctioniteData" }, commands = "show" },
    { name = "AuctioniteBlocklist", module = "1", lod = true, loadOn = "PLAYER_LOGIN" },
 } })
 local nite = env.Auctionite

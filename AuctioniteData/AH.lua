@@ -7,12 +7,12 @@ local Enums = {
 }
 nite:AddEnums(Enums)
 
-local Auctions = nite.Module.Auctions --[[@as Auctionite.AuctionsModule]]
+local Data = nite.Module.Data --[[@as Auctionite.DataModule]]
 
 ---@class Auctionite.AH : Auctionite.Component
 ---@field SplitHouses boolean the client splits the Auction House by faction
 ---@field RegionCommodities boolean commodities trade on one house per region
-local AH = Auctions:NewComponent("AH", { description = "Auction House API wrappers and helpers" })
+local AH = Data:NewComponent("AH", { description = "Auction House API wrappers and helpers" })
 
 local GameClient = nite.Enums.GameClient
 local client = nite.API.Client
@@ -45,9 +45,9 @@ end
 ---@param ... any
 ---@return any ...
 local function call(name, ...)
-   local api = Auctions.ModernAPI
+   local api = Data.ModernAPI
    if not api then
-      return nite:Fail("Auctions.AH", "the Legacy backend is not implemented yet (AH:%s)", name)
+      return nite:Fail("Data.AH", "the Legacy backend is not implemented yet (AH:%s)", name)
    end
    return api[name](...)
 end
@@ -74,7 +74,7 @@ function AH:OnInitialize()
       self:SetState("IsOpen", true)
    end)
    nite:RegisterEvent("AUCTION_HOUSE_CLOSED", function() self:SetState("IsOpen", false) end)
-   if not Auctions:IsBackend(nite.Enums.Backend.Modern) then
+   if not Data:IsBackend(nite.Enums.Backend.Modern) then
       self:Warn("this client has the Legacy Auction House; AH wrappers are not available yet")
    end
 end
@@ -254,7 +254,7 @@ function AH:GetItemKeyRequiredLevel(itemKey) return call("GetItemKeyRequiredLeve
 ---@param itemKey ItemKey
 ---@return string?
 function AH:GetItemKeySampleLink(itemKey)
-   if Auctions.ModernAPI and not Auctions.ModernAPI.GetItemKeySampleLink then
+   if Data.ModernAPI and not Data.ModernAPI.GetItemKeySampleLink then
       return (select(2, nite.API.GetItemInfo(itemKey.itemID)))
    end
    return call("GetItemKeySampleLink", itemKey)

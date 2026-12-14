@@ -6,20 +6,16 @@
 ## X-Website: https://github.com/Karathera/Auctionite
 ## X-License: MIT
 ## Version: 0.9.0
-## Dependencies: Auctionite
+## Dependencies: Auctionite, AuctioniteData
 ## LoadOnDemand: 1
 ## X-Auctionite-Module: 1
-## SavedVariables: AuctioniteDB
 ## X-Auctionite-LoadOn: AUCTION_HOUSE_SHOW, Blizzard_AuctionHouseUI
 ## X-Auctionite-Commands: layout, show
 ## X-Auctionite-DebugCommands: show
-## X-Auctionite-Messages: Attached, TabShown, TabHidden, ScanDataUpdated
+## X-Auctionite-Messages: Attached, TabShown, TabHidden
 ## IconTexture: Interface\AddOns\AuctioniteAuctions\Icon
 
-Frames\AuctionFrame.xml
-Backend.lua
-AH.lua
 AuctionFrame.lua
+Frames\AuctionFrame.xml
 Tabs.lua
-ScanData.lua
 Window.lua

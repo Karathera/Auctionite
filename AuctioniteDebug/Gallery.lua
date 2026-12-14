@@ -15,10 +15,10 @@ local Gallery = Debug:NewComponent("Gallery", {
 
 local PLACEHOLDER_NODES = { { key = "none", text = "Open the Auction House once to load categories" } }
 
--- WARN: AH belongs to the AuctioniteAuctions module, which may not be loaded; resolve it at call time.
+-- WARN: AH belongs to the AuctioniteData module, which may not be loaded; resolve it at call time.
 ---@return Auctionite.AH?
 local function GetAH()
-   return nite.Module.Auctions and nite.Module.Auctions.AH
+   return nite.Module.Data and nite.Module.Data.AH
 end
 
 ---@return table[]

@@ -1,7 +1,11 @@
 -- WARN: only hooksecurefunc / HookScript are used on Blizzard frames. Never replace a Blizzard method here;
 -- AuctionHouseFrame is a UIPanel and replaced methods taint the panel manager.
+local addonName = ...
 local nite = Auctionite
-local Auctions = nite.Module.Auctions --[[@as Auctionite.AuctionsModule]]
+---@class Auctionite.AuctionsModule : Auctionite.Module
+local Auctions = nite:RegisterModule(addonName, {
+   description = "AuctionFrame overlay, tab containers and the Auctionite window",
+})
 
 -- WARN: the values are the Blizzard tab indexes, so TAB_KEYS[value] is the tab key.
 local Enums = {
@@ -21,7 +25,7 @@ nite:AddEnums(Enums)
 ---@field merged Frame holds the sub-tab row while MergeTabs is on
 ---@field subTabs table<string, Auctionite.Widget> TabGroup by side (top, bottom), each built on first use
 local AuctionFrame = Auctions:NewComponent("AuctionFrame", {
-   supported = function() return Auctions:IsBackend(nite.Enums.Backend.Modern), "needs the Modern backend" end,
+   supported = function() return nite.Module.Data:IsBackend(nite.Enums.Backend.Modern), "needs the Modern backend" end,
    toggleable = true,
    description = "Overlays AuctionHouseFrame and owns the tab containers",
    defaults = {

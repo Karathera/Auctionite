@@ -7,11 +7,11 @@
 ## X-License: MIT
 ## IconTexture: Interface\AddOns\AuctioniteSync\Icon
 ## Version: 0.9.0
-## Dependencies: Auctionite, AuctioniteAuctions
+## Dependencies: Auctionite, AuctioniteData
 ## LoadOnDemand: 1
 ## SavedVariablesPerCharacter: AuctioniteSyncDB
 ## X-Auctionite-Module: 1
-## X-Auctionite-LoadOn: AuctioniteAuctions
+## X-Auctionite-LoadOn: PLAYER_LOGIN
 ## X-Auctionite-Commands: sync
 
 SHA256.lua

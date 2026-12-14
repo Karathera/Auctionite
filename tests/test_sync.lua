@@ -3,40 +3,42 @@ ROOT = (arg[0]:match("^(.-)tests/[^/]*$") or "")
 dofile(ROOT .. "tests/harness.lua")
 local files = {
    Auctionite = H.CoreFiles,
+   AuctioniteData = H.DataFiles,
    AuctioniteAuctions = H.AuctionsFiles,
    AuctioniteSync = H.SyncFiles,
    AuctioniteBlocklist = { "AuctioniteBlocklist/Players.lua" },
 }
 local addons = {
-   { name = "AuctioniteAuctions", module = "1", lod = true, loadOn = "AUCTION_HOUSE_SHOW, Blizzard_AuctionHouseUI",
-     commands = "show" },
-   { name = "AuctioniteSync", module = "1", lod = true, deps = { "AuctioniteAuctions" }, loadOn = "AuctioniteAuctions", commands = "sync" },
+   { name = "AuctioniteData", module = "1", lod = true },
+   { name = "AuctioniteAuctions", module = "1", lod = true, deps = { "AuctioniteData" },
+     loadOn = "AUCTION_HOUSE_SHOW, Blizzard_AuctionHouseUI", commands = "show" },
+   { name = "AuctioniteSync", module = "1", lod = true, deps = { "AuctioniteData" }, loadOn = "PLAYER_LOGIN",
+     commands = "sync" },
    { name = "AuctioniteBlocklist", module = "1", lod = true, loadOn = "PLAYER_LOGIN" },
 }
 local function Peer(n)
    local env = H.NewPeer(n, { files = files, addons = addons })
-   assert(env.Auctionite.Module.Auctions == nil, "Auctions is load-on-demand")
-   env.FireEvent("AUCTION_HOUSE_SHOW")
-   assert(env.Auctionite.Module.Sync == nil, "a load triggered by another addon waits one frame")
-   H.Step(0)
    local m = env.Auctionite.Module
-   assert(m.Auctions and m.Sync and not m.Frame, "AH visit loads Auctions and Sync")
-   assert(env.AuctioniteDB.version == 2, "AuctioniteDB owned by Auctions")
-   assert(m.Sync.Exchange.isEnabled, "Exchange enabled")
+   assert(m.Data and m.Sync and m.Auctions == nil, "login loads Data and Sync; Auctions waits for the Auction House")
+   assert(env.AuctioniteDB.version == 2, "AuctioniteDB owned by Data")
+   assert(m.Sync.Exchange.isEnabled, "Exchange enabled at login")
+   env.FireEvent("AUCTION_HOUSE_SHOW")
+   assert(m.Auctions and m.Auctions.AuctionFrame and not m.Frame, "an AH visit loads Auctions")
    return env
 end
 local A, B, C = Peer("Alice"), Peer("Bob"), Peer("Cara")
 A.SlashCmdList.AUCTIONITE("enable debug")
 
 -- AH state lives in Auctionite.State
-local AH = A.Auctionite.Module.Auctions.AH
+local AH = A.Auctionite.Module.Data.AH
 A.FireEvent("AUCTION_HOUSE_SHOW")
-assert(AH:IsOpen() and A.Auctionite.State.Auctions.AH.IsOpen == true)
+assert(AH:IsOpen() and A.Auctionite.State.Data.AH.IsOpen == true)
 A.FireEvent("AUCTION_HOUSE_CLOSED")
-assert(not AH:IsOpen() and A.Auctionite:GetState("Auctions.AH.IsOpen") == false)
+assert(not AH:IsOpen() and A.Auctionite:GetState("Data.AH.IsOpen") == false)
+assert(A.Auctionite.State.Auctions == nil or A.Auctionite.State.Auctions.AH == nil, "no AH state under Auctions")
 local sc = H.serverClock
 
-local function SD(env) return env.Auctionite.Module.Auctions.ScanData end
+local function SD(env) return env.Auctionite.Module.Data.ScanData end
 local function EX(env) return env.Auctionite.Module.Sync.Exchange end
 local house = "Realm-Shared"
 local log = {}
@@ -102,7 +104,7 @@ end
 assert(Messages("S", "Alice-Realm", t1, "GUILD") > 0 and Messages("S", "Alice-Realm", t1, "WHISPER") == 0,
    "Bob and Cara both wanted Alice's scan, so it went out once on the guild channel")
 for _, label in ipairs({ "Sync.Exchange.HashScan", "Sync.Exchange.EncodeScan", "Sync.Exchange.VerifyScan",
-                         "Sync.Exchange.WorkFrame", "Auctions.ScanData.BuildScanIndex" }) do
+                         "Sync.Exchange.WorkFrame", "Data.ScanData.BuildScanIndex" }) do
    assert(A.Auctionite.Perf[label] and A.Auctionite.Perf[label].Count > 0, "debug mode times " .. label)
 end
 assert(next(B.Auctionite.Perf) == nil, "no timings recorded outside debug mode")
@@ -847,7 +849,7 @@ local E = H.NewPeer("Eve",
 E.FireEvent("AUCTION_HOUSE_SHOW")
 H.Step(0)
 local exE = E.Auctionite.Module.Sync.Exchange
-assert(E.Auctionite.Module.Auctions.AH:GetHouseKey() == "Realm-Neutral" and exE.houseKey == "Realm-Horde")
+assert(E.Auctionite.Module.Data.AH:GetHouseKey() == "Realm-Neutral" and exE.houseKey == "Realm-Horde")
 -- without AuctioniteBlocklist installed, Sync runs and blocks no one
 local noBlocklist = {}
 for _, addon in ipairs(addons) do
@@ -859,14 +861,25 @@ H.Step(0)
 H.ignored["Quinn"] = true
 assert(not F.Auctionite.Module.Blocklist and F.Auctionite.Module.Sync.Exchange.isEnabled
    and F.Auctionite.Module.Sync.Exchange:IsBlocked("Quinn-Realm") == false, "Sync works without Blocklist")
+-- with Sync disabled, Data waits for the Auction House and loads there with Auctions
+local syncOff = {}
+for _, addon in ipairs(addons) do
+   syncOff[#syncOff + 1] = addon.name == "AuctioniteSync" and Copy(addon) or addon
+   if addon.name == "AuctioniteSync" then syncOff[#syncOff].enabled = false end
+end
+local O = H.NewPeer("Ola", { files = files, addons = syncOff, interacting = true })
+H.Step(0)
+assert(not O.loadedAddOns.AuctioniteData and not O.Auctionite.Module.Sync, "nothing loads Data at login without Sync")
+O.FireEvent("AUCTION_HOUSE_SHOW")
+assert(O.Auctionite.Module.Data and O.Auctionite.Module.Auctions and O.Auctionite.Module.Data.AH:IsOpen(),
+   "the Auction House loads Data with Auctions, and Data sees it open")
 -- a player who logs in with the setting on and blocked data stored
 local G = H.NewPeer("Gil", { files = files, addons = addons, db = blockedDB, cfg = blockedCFG })
-assert(not G.Auctionite.Module.Auctions and G.AuctioniteCFG.Blocklist.Players.PurgeBlockedData)
-G.FireEvent("AUCTION_HOUSE_SHOW")
 H.Step(0)
-local gilScanData = G.Auctionite.Module.Auctions.ScanData
+assert(not G.Auctionite.Module.Auctions and G.AuctioniteCFG.Blocklist.Players.PurgeBlockedData)
+local gilScanData = G.Auctionite.Module.Data.ScanData
 assert(#G.popups == 0 and gilScanData:GetScannerPoints()["Alice-Realm"]
-   and not gilScanData:GetScannerPoints()["Quinn-Realm"], "with the setting on, deleted once Auctions has loaded")
+   and not gilScanData:GetScannerPoints()["Quinn-Realm"], "with the setting on, deleted at login once Data has loaded")
 H.ignored = {}
 -- SHA-256: FIPS 180-4 test vectors and padding boundaries, with signed and unsigned bit results
 local function LoadSHA(bitlib)
