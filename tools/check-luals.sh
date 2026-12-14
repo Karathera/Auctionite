@@ -32,9 +32,12 @@ cat > "$tmp/luarc.json" <<JSON
 }
 JSON
 
+# WARN: --metapath is a temp folder: LuaLS writes its built-in library there, and an install owned by root cannot
+# take it, which leaves string, table and the other built-in types undefined.
 # WARN: lua-language-server exits non-zero when it finds problems; only a missing result file means it failed.
 lua-language-server --check="$ROOT" --configpath="$tmp/luarc.json" --checklevel=Information \
-   --logpath="$tmp/log" --check_format=json --check_out_path="$tmp/check.json" >"$tmp/out.txt" 2>&1 || true
+   --logpath="$tmp/log" --metapath="$tmp/meta" --check_format=json --check_out_path="$tmp/check.json" \
+   >"$tmp/out.txt" 2>&1 || true
 if [[ ! -f "$tmp/check.json" ]]; then
    cat "$tmp/out.txt" >&2
    echo "lua-language-server wrote no results" >&2

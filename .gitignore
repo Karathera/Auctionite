@@ -1,6 +1,9 @@
 *.zip
 tools/dumps/
 
+# Build zips from tools/build-zip.sh
+archive/*
+
 # Written and removed by tests/test_core.lua; left behind when a run stops early
 tests/TestModule.lua
 
