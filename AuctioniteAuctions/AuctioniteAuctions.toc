@@ -5,7 +5,7 @@
 ## Author: Karathera
 ## X-Website: https://github.com/Karathera/Auctionite
 ## X-License: MIT
-## Version: 0.9.0
+## Version: 0.10.0
 ## Dependencies: Auctionite, AuctioniteData
 ## LoadOnDemand: 1
 ## X-Auctionite-Module: 1
