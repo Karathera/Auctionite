@@ -2,7 +2,8 @@
 # Runs every check a commit needs and prints one line per check; the output of a failing check follows its line.
 #
 # Usage: tools/check.sh [--zip] [--mutate REF]
-#   (none)        the Lua test suites, tools/check-luals.sh, tools/gen_docs.py generate and check
+#   (none)        the Lua test suites, the Python tests of tools/, tools/check-luals.sh, tools/gen_docs.py generate
+#                 and check
 #   --zip         also builds the zip with tools/build-zip.sh (after the checks, only when they pass)
 #   --mutate REF  also runs tools/mutate.py on the addon lines changed against REF (slow; prints survivors)
 # Exit 0 when every check passes, 1 otherwise.
@@ -51,6 +52,21 @@ for suite in tests/test_*.lua; do
 done
 : >"$out"
 report suites "$passed/$total passed" "${#broken[@]}"
+
+py_passed=0
+py_total=0
+py_broken=0
+for suite in tests/test_*.py; do
+    py_total=$((py_total + 1))
+    if python3 "$suite" >"$out" 2>&1; then
+        py_passed=$((py_passed + 1))
+    else
+        py_broken=$((py_broken + 1))
+        report pytest "$suite" 1
+    fi
+done
+: >"$out"
+report pytests "$py_passed/$py_total passed" "$py_broken"
 
 tools/check-luals.sh >"$out" 2>&1
 status=$?
