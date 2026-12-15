@@ -210,7 +210,7 @@ python3 tools/gen_docs.py generate
 
 Other tools in `tools/`:
 
-- `check.sh [--zip] [--mutate REF]`: runs the tests, `check-luals.sh` and the docs check, one line per check; `--zip` builds the zip when they pass, `--mutate REF` adds the mutation checks.
+- `check.sh [--zip] [--mutate REF]`: runs the Lua tests, the Python tests of `tools/`, `check-luals.sh` and the docs check, one line per check; `--zip` builds the zip when they pass, `--mutate REF` adds the mutation checks.
 - `mutate.py`: mutation checks. Breaks the changed addon Lua lines (or `PATH:START-END`) one change at a time, runs the tests in a copy, and lists each change no test catches.
 - `coverage.py`: line coverage of the addon code by the tests, and the functions no test runs; `--lines PATH` lists the lines of one file no test runs. Needs luacov: `luarocks --lua-version 5.1 --local install luacov`.
 - `check-luals.sh`: runs lua-language-server over every addon file and fails on a warning not in `tools/luals/accepted.txt`.
@@ -219,6 +219,8 @@ Other tools in `tools/`:
 - `bump-version.sh`: sets the version in every toc (`bump-version.ps1` on Windows).
 - `build-icon.sh`: renders the icons from `images/` (needs rsvg-convert and ImageMagick 7).
 - `check-dumps.sh`, `extract-dumps.sh`: check the code against Blizzard's interface code dumps, which are not in the repository.
+- `sync_bandwidth.py DUMP`: bytes, messages and send time of one scan under each Sync wire encoding, from a `/nite dump` saved variables file; with two dumps, also as a delta.
+- `auctionator_data.py FILE...`: reads Auctionator's price history from its saved variables (CBOR) and prints item counts, history length, day-to-day change and the size of one day as a Sync transfer.
 
 ## License
 
