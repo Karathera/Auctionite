@@ -18,9 +18,10 @@ indent_size = 4
 [*.{yml,yaml,json,jsonc}]
 indent_size = 2
 
-# C. A .clang-format, where there is one, repeats the indent.
+# C. A .clang-format, where there is one, repeats the indent and the line length.
 [*.{c,h}]
 indent_size = 3
+max_line_length = 100
 
 # Lua: 3-space indent, and wrapped lines one level deeper. The keys after indent_size are read by
 # EmmyLuaCodeStyle, the formatter in lua-language-server; JetBrains' EmmyLua plugin reads only the standard keys.
