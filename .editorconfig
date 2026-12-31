@@ -8,7 +8,7 @@ insert_final_newline = true
 trim_trailing_whitespace = true
 indent_style = space
 indent_size = 4
-max_line_length = 120
+max_line_length = 100
 
 # gofmt, make and Odin's own style use tabs.
 [{*.go,go.mod,Makefile,*.mk,*.odin}]
@@ -21,7 +21,6 @@ indent_size = 2
 # C. A .clang-format, where there is one, repeats the indent and the line length.
 [*.{c,h}]
 indent_size = 3
-max_line_length = 100
 
 # Lua: 3-space indent, and wrapped lines one level deeper. The keys after indent_size are read by
 # EmmyLuaCodeStyle, the formatter in lua-language-server; JetBrains' EmmyLua plugin reads only the standard keys.
